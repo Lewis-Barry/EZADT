@@ -14,17 +14,11 @@ The wizard bundles [PSAppDeployToolkit](https://psappdeploytoolkit.com/) and gen
 
 **[Open Intune App Packager](https://lewis-barry.github.io/PSADT-Web/)**
 
-## First package
-
-1. In **Source files**, select **Load sample files**.
-2. Select **Review package**, then **Create package**.
-3. On **Download**, expand **View deployment script** to inspect the PowerShell that runs on the device.
-
-The browser builds the sample without running it. On Windows, the sample creates a text file under `%ProgramData%` during installation and removes it during uninstall.
-
 ## Your own app
 
-Drop your folder into **Source files**. In **App information**, enter the app name and version, then choose whether the installer runs as System or as the signed-in user.
+Drop your folder into **Source files**. In **App information**, check the required name, publisher and version. The wizard fills these in from the selected MSI when available. Choose whether the installer runs as System or as the signed-in user.
+
+If you already have a PSADT deployment, select **Package an existing PSADT folder** before adding files. The direct packager keeps your scripts and folder structure.
 
 - **Installation.** Run an MSI, EXE, PowerShell script or batch file. Apply an MSI transform or patch, copy a file or supply your own command.
 - **Additional actions.** Run PowerShell before an upgrade or copy a configuration file after installation.
@@ -39,6 +33,7 @@ Drop your folder into **Source files**. In **App information**, enter the app na
 | Install and uninstall commands | Paste both into **Program** and match the install behaviour shown in the wizard. |
 | Detection script (`.ps1`) | Under **Detection rules**, choose **Use a custom detection script** and upload the file. |
 | PSADT source (`.zip`) | Keep an editable copy of the deployment script, toolkit and original files. |
+| Intune settings (`.txt`) | Save the commands, detection filename, return codes and package checksum with your deployment records. |
 
 The wizard accepts up to **4,000 files totalling 128 MiB**. Test installation, detection and removal on a Windows device before assigning the app more widely.
 

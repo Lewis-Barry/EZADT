@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; img-src data:; object-src 'none'; form-action 'none'; base-uri 'none'">
-<title>Intune App Packager | Packaging test</title>
+<title>Intune App Packager | Direct packaging</title>
 <!-- LICENSES -->
 <style>
 :root{color-scheme:light;--bg:#fff;--text:#323130;--secondary:#605e5c;--border:#8a8886;--line:#e1dfdd;--blue:#0078d4;--link:#0067b8;--on:#fff;--bar:#0067b8;--rail:#f3f2f1;--soft:#faf9f8;--select:#eff6fc;--good:#107c10;--err:#a4262c;--panel:224px;--pad:clamp(26px,3.5vw,58px)}
@@ -24,6 +24,7 @@ button,a{border:0;padding:7px 11px;background:none;cursor:pointer;justify-conten
 button:hover,.outline:hover{background:var(--select)}
 button:disabled{opacity:.45;cursor:default}
 button:focus-visible,select:focus,input:focus,a:focus-visible,summary:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+header #home{margin-left:-6px;white-space:normal;text-align:left;line-height:1.15}
 header button:focus-visible{outline-color:white}
 aside{position:fixed;left:0;top:48px;bottom:0;width:var(--panel);padding-top:26px;background:var(--rail);border-right:1px solid var(--line)}
 aside b{display:block;padding:0 20px 12px;font-size:13px}
@@ -36,6 +37,7 @@ h2{font-size:17px;margin:27px 0 12px}
 p{margin:8px 0 18px;color:var(--secondary)}
 .link,summary,.tools svg,.hint svg,.output>svg,.drop svg{color:var(--link)}
 .link{padding:6px 0}
+#wizard{width:fit-content;text-decoration:underline}
 .link:hover{background:none;text-decoration:underline}
 .drop{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;border:1px dashed var(--border);min-height:185px;border-radius:2px;background:var(--soft);padding:18px;text-align:center}
 .drop.drag{background:var(--select);border:2px dashed var(--blue)}
@@ -83,7 +85,7 @@ dd{margin:0}
 </style>
 </head>
 <body>
-<header><i data-icon="Box"></i><b>Intune App Packager</b><span>Packaging test</span><button class="right" id="theme"></button><button id="system" title="Use system theme" aria-label="Use system theme" hidden><i data-icon="Desktop"></i></button></header>
+<header><button id="home" title="Home" aria-label="Intune App Packager home"><i data-icon="Box"></i><b>Intune App Packager</b></button><span>Direct packaging</span><button class="right" id="theme"></button><button id="system" title="Use system theme" aria-label="Use system theme" hidden><i data-icon="Desktop"></i></button></header>
 <aside aria-label="Packaging steps">
 <b>Create package</b>
 <button class="step" data-step="0"><i data-icon="Folder"></i>Source files</button>
@@ -93,7 +95,7 @@ dd{margin:0}
 <main>
 <section id="sources">
 <h1 tabindex="-1">Source files</h1>
-<p>Choose an installer and its supporting files, or select a prepared PSADT folder.</p>
+<p>Choose a PSADT folder or an installer and its supporting files. This packager keeps your scripts unchanged.</p>
 <div class="drop" id="drop">
 <i data-icon="Folder Open"></i><b>Drop files or a folder here</b>
 <div class="row"><button class="link" id="add">Choose files</button><button class="link" id="folder">Choose folder</button></div>
@@ -101,8 +103,9 @@ dd{margin:0}
 </div>
 <input id="pick" type="file" multiple hidden>
 <input id="dir" type="file" webkitdirectory multiple hidden>
-<div class="tools"><button class="link" id="sample"><i data-icon="Document"></i>Use sample files</button><b id="total" aria-live="polite"></b><button id="clear" hidden>Clear list</button></div>
+<div class="tools"><b id="total" aria-live="polite"></b><button id="clear" hidden>Clear list</button></div>
 <div id="list" hidden><table><thead><tr><th>Package path</th><th>Size</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<a id="wizard" class="link" href="./index.html">Create a PSADT deployment</a>
 <div class="hint"><i data-icon="Shield Checkmark"></i>Files stay on this device. The browser never runs them or connects to Intune.</div>
 </section>
 <section id="details" hidden>
@@ -118,17 +121,6 @@ dd{margin:0}
 <h1 tabindex="-1">Download</h1>
 <div class="output"><i data-icon="Box"></i><div><b id="ready"></b><small id="size"></small></div><a id="save" class="primary" download><i data-icon="Arrow Download"></i>Download .intunewin</a></div>
 <p id="notice">This package was built locally. Test it in Intune before deployment.</p>
-<div id="sampleGuide" hidden>
-<h2>Sample deployment</h2>
-<p>For a manual test on a Windows test device, use System install behaviour. The sample copies one text file. Uninstall removes it if its contents still match.</p>
-<dl>
-<dt>Install command</dt><dd><code>cmd.exe /d /c Install.cmd</code></dd>
-<dt>Uninstall command</dt><dd><code>cmd.exe /d /c Uninstall.cmd</code></dd>
-<dt>Detection rule</dt><dd>File exists</dd>
-<dt>Path</dt><dd><code>%ProgramData%\IntuneAppPackager-PoC</code></dd>
-<dt>File</dt><dd><code>installed-v1.txt</code></dd>
-</dl>
-</div>
 <details id="props"><summary>Package details</summary>
 <dl><dt>Setup file</dt><dd id="picked"></dd><dt>Source files</dt><dd id="count"></dd><dt>Package SHA-256</dt><dd><code id="hash"></code></dd></dl>
 </details>

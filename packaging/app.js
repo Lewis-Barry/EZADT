@@ -1,6 +1,6 @@
 const el = id=>document.getElementById(id);
 const pages=['sources','details','download'];
-let page=0, entries=[], sample=false, resultURL='', worker=null, scanning=false, edited=false;
+let page=0, entries=[], resultURL='', worker=null, scanning=false, edited=false;
 const steps=Array.from(document.querySelectorAll('.step'));
 const bytesText=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':(n/1048576).toFixed(2)+' MiB';
 const totalText=()=>entries.length+(entries.length===1?' file':' files')+' · '+bytesText(entries.reduce((n,e)=>n+e.file.size,0));
@@ -36,7 +36,7 @@ function controls(){
     step.disabled=locked||(i===1&&!entries.length)||(i===2&&!resultURL);
     if(i===page)step.setAttribute('aria-current','step');else step.removeAttribute('aria-current');
   });
-  for(const id of ['add','folder','clear','sample','setup','filename'])el(id).disabled=locked||(id==='setup'&&sample);
+  for(const id of ['add','folder','clear','setup','filename'])el(id).disabled=locked;
   el('back').hidden=page===0||locked;
   el('cancel').hidden=!worker;
   el('work').hidden=!worker;
@@ -56,31 +56,30 @@ function navigate(step){
   window.scrollTo(0,0);
 }
 steps.forEach((step,i)=>step.onclick=()=>navigate(i));
+el('home').onclick=()=>{if(worker)stopBuild();navigate(0);};
 el('back').onclick=()=>navigate(page-1);
 el('next').onclick=()=>{
   if(page===0)return navigate(1);
   if(page===1)return startBuild();
-  setSources([],false);
+  setSources([]);
   navigate(0);
 };
 function showSetup(){
   const path=el('setup').value;
-  if(!edited)el('filename').value=sample?'IntuneAppPackager-Test':path.split('/').pop().replace(/\.[^.]+$/,'');
+  if(!edited)el('filename').value=path.split('/').pop().replace(/\.[^.]+$/,'');
   el('how').textContent=!path?'Choose the file Intune should use as the setup file.':
-    sample?'The sample creates a text file on the test device. The download screen includes install and uninstall commands.':
     /(^|\/)Invoke-AppDeployToolkit\.exe$/i.test(path)?'The package keeps your existing PSADT scripts and folder structure.':
-    'This test packages your files as supplied. It does not generate PSADT scripts or read MSI properties.';
+    'Intune uses this file to identify the installer. Enter the install and uninstall commands in Intune.';
 }
 el('setup').onchange=()=>{invalidate();showSetup();};
 el('filename').oninput=()=>{edited=true;invalidate();};
 el('filename').onblur=()=>{el('filename').value=el('filename').value.trim().replace(/(?:\.intunewin)+$/i,'');};
-function setSources(items,isSample){
+function setSources(items){
   if(items.length)checkFiles(items);
   const previous=el('setup').value;
-  if(!items.length||isSample||sample)edited=false;
+  if(!items.length)edited=false;
   invalidate();
   entries=items;
-  sample=isSample;
   const list=document.createDocumentFragment();
   const options=document.createDocumentFragment();
   options.append(new Option('Choose a file',''));
@@ -92,29 +91,26 @@ function setSources(items,isSample){
     btn.innerHTML=icons.Delete;
     btn.title='Remove '+path;
     btn.setAttribute('aria-label',btn.title);
-    btn.onclick=()=>{if(!scanning)setSources(entries.filter(e=>e.path!==path),false);};
+    btn.onclick=()=>{if(!scanning)setSources(entries.filter(e=>e.path!==path));};
     row.insertCell().append(btn);
     list.append(row);
     options.append(new Option(path,path));
   }
   el('rows').replaceChildren(list);
   el('setup').replaceChildren(options);
-  el('setup').value=sample?'Install.cmd':entries.some(e=>e.path===previous)?previous:chooseSetup(entries);
+  el('setup').value=entries.some(e=>e.path===previous)?previous:chooseSetup(entries);
   el('total').textContent=entries.length?totalText():'';
   el('overview').textContent=totalText();
   el('clear').hidden=el('list').hidden=!entries.length;
-  el('sample').hidden=!!entries.length;
-  el('drop').hidden=sample;
-  el('setup').disabled=sample;
+  el('wizard').hidden=!!entries.length;
   showSetup();
   controls();
 }
 function addFiles(items){
   if(!items.length)throw Error('The folder is empty. Choose a folder that contains files.');
-  setSources(entries.concat(items),false);
+  setSources(entries.concat(items));
 }
-el('clear').onclick=()=>setSources([],false);
-el('sample').onclick=()=>setSources(sampleEntries(),true);
+el('clear').onclick=()=>setSources([]);
 el('add').onclick=()=>el('pick').click();
 el('folder').onclick=()=>el('dir').click();
 for(const id of ['pick','dir']){
@@ -155,7 +151,7 @@ document.ondrop=async event=>{
   event.preventDefault();
   el('drop').classList.remove('drag');
   if(scanning||worker)return;
-  if(page!==0||sample)return error(sample?'Clear the sample files before adding your own.':'Open Source files to add more files.');
+  if(page!==0)return error('Open Source files to add more files.');
   scanning=true;
   controls();
   el('total').textContent='Reading folder…';
@@ -207,7 +203,6 @@ function startBuild(){
       el('picked').textContent=setup;
       el('count').textContent=totalText();
       el('hash').textContent=data.sha256;
-      el('sampleGuide').hidden=!sample;
       navigate(2);
     };
     worker.postMessage({entries,setup});

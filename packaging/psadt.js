@@ -172,18 +172,18 @@ async function wrapDeployment(entries,d,archive) {
   // PSADT sends automatic balloons for progress. Enable them only during explicit notifications.
   let config=setProperty(decode('Config/config.psd1'),'BalloonNotifications','$false');
   const b=d.brand;
+  const image=(path,data)=>{kit['Assets/'+path]=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));};
   if(b.on){
+    if(b.appIcon)image('AppIcon.png',b.appIcon);
     config=setProperty(config,'DialogStyle',psLiteral(b.style));
     if(/[$`]/.test(b.org))throw Error('Remove dollar signs and backticks from the organisation name.');
     if(b.org.trim())config=setProperty(config,'CompanyName',psLiteral(b.org.trim()));
-    const image=(path,data)=>{kit['Assets/'+path]=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));};
     if(b.style==='Classic'){
       if(b.banner)image('Banner.Classic.png',b.banner);
     }else{
       if(!b.useDefault)config=setProperty(config,'FluentAccentColor','0xFF'+b.accent.slice(1));
-      if(b.logo==='Upload PNG')image('AppIcon.png',b.light);
-      if(b.darkLogo==='Upload PNG'){
-        image('AppIcon.Dark.png',b.dark);
+      if(b.darkIcon){
+        image('AppIcon.Dark.png',b.darkIcon);
         config=setProperty(config,'LogoDark',psLiteral('..\\Assets\\AppIcon.Dark.png'));
       }
     }

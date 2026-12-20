@@ -49,26 +49,6 @@ function chooseSetup(entries) {
   const root = entries.filter(e => !e.path.includes('/') && /\.(exe|msi|cmd|bat|ps1)$/i.test(e.path));
   return entries.length === 1 ? entries[0].path : root.length === 1 ? root[0].path : '';
 }
-function sampleEntries() {
-  // Explicit manual test fixture. The browser never executes these files.
-  const marker = '%ProgramData%\\IntuneAppPackager-PoC\\installed-v1.txt';
-  const data = {
-    'Install.cmd': [
-      '@echo off','setlocal','set "dest=' + marker + '"',
-      'if not exist "%ProgramData%\\IntuneAppPackager-PoC\\" mkdir "%ProgramData%\\IntuneAppPackager-PoC" || exit /b 1',
-      'if not exist "%dest%" copy /y "%~dp0Files\\marker.txt" "%dest%" >nul',
-      'fc /b "%dest%" "%~dp0Files\\marker.txt" >nul 2>&1 || exit /b 1','exit /b 0'
-    ],
-    'Uninstall.cmd': [
-      '@echo off','setlocal','set "dest=' + marker + '"','if not exist "%dest%" exit /b 0',
-      'fc /b "%dest%" "%~dp0Files\\marker.txt" >nul 2>&1 || exit /b 1',
-      'del "%dest%"','if exist "%dest%" exit /b 1','exit /b 0'
-    ],
-    'Files/marker.txt': ['Intune App Packager local package test v1']
-  };
-  return Object.entries(data).map(([path,lines])=>({path,file:new File([lines.join('\r\n')+'\r\n'],path.split('/').pop())}));
-}
-
 // Windows PowerShell also recognises typographic apostrophes as string delimiters.
 function psLiteral(text) {
   return "'" + String(text).replace(/['\u2018-\u201b]/g, c => c+c) + "'";

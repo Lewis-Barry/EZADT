@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; img-src data:; object-src 'none'; form-action 'none'; base-uri 'none'">
-<title>Intune App Packager | Packaging test</title>
+<title>Intune App Packager | Direct packaging</title>
 <!-- Microsoft Fluent UI System Icons
 MIT License
 
@@ -68,6 +68,7 @@ button,a{border:0;padding:7px 11px;background:none;cursor:pointer;justify-conten
 button:hover,.outline:hover{background:var(--select)}
 button:disabled{opacity:.45;cursor:default}
 button:focus-visible,select:focus,input:focus,a:focus-visible,summary:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+header #home{margin-left:-6px;white-space:normal;text-align:left;line-height:1.15}
 header button:focus-visible{outline-color:white}
 aside{position:fixed;left:0;top:48px;bottom:0;width:var(--panel);padding-top:26px;background:var(--rail);border-right:1px solid var(--line)}
 aside b{display:block;padding:0 20px 12px;font-size:13px}
@@ -80,6 +81,7 @@ h2{font-size:17px;margin:27px 0 12px}
 p{margin:8px 0 18px;color:var(--secondary)}
 .link,summary,.tools svg,.hint svg,.output>svg,.drop svg{color:var(--link)}
 .link{padding:6px 0}
+#wizard{width:fit-content;text-decoration:underline}
 .link:hover{background:none;text-decoration:underline}
 .drop{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;border:1px dashed var(--border);min-height:185px;border-radius:2px;background:var(--soft);padding:18px;text-align:center}
 .drop.drag{background:var(--select);border:2px dashed var(--blue)}
@@ -127,7 +129,7 @@ dd{margin:0}
 </style>
 </head>
 <body>
-<header><i data-icon="Box"></i><b>Intune App Packager</b><span>Packaging test</span><button class="right" id="theme"></button><button id="system" title="Use system theme" aria-label="Use system theme" hidden><i data-icon="Desktop"></i></button></header>
+<header><button id="home" title="Home" aria-label="Intune App Packager home"><i data-icon="Box"></i><b>Intune App Packager</b></button><span>Direct packaging</span><button class="right" id="theme"></button><button id="system" title="Use system theme" aria-label="Use system theme" hidden><i data-icon="Desktop"></i></button></header>
 <aside aria-label="Packaging steps">
 <b>Create package</b>
 <button class="step" data-step="0"><i data-icon="Folder"></i>Source files</button>
@@ -137,7 +139,7 @@ dd{margin:0}
 <main>
 <section id="sources">
 <h1 tabindex="-1">Source files</h1>
-<p>Choose an installer and its supporting files, or select a prepared PSADT folder.</p>
+<p>Choose a PSADT folder or an installer and its supporting files. This packager keeps your scripts unchanged.</p>
 <div class="drop" id="drop">
 <i data-icon="Folder Open"></i><b>Drop files or a folder here</b>
 <div class="row"><button class="link" id="add">Choose files</button><button class="link" id="folder">Choose folder</button></div>
@@ -145,8 +147,9 @@ dd{margin:0}
 </div>
 <input id="pick" type="file" multiple hidden>
 <input id="dir" type="file" webkitdirectory multiple hidden>
-<div class="tools"><button class="link" id="sample"><i data-icon="Document"></i>Use sample files</button><b id="total" aria-live="polite"></b><button id="clear" hidden>Clear list</button></div>
+<div class="tools"><b id="total" aria-live="polite"></b><button id="clear" hidden>Clear list</button></div>
 <div id="list" hidden><table><thead><tr><th>Package path</th><th>Size</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<a id="wizard" class="link" href="./index.html">Create a PSADT deployment</a>
 <div class="hint"><i data-icon="Shield Checkmark"></i>Files stay on this device. The browser never runs them or connects to Intune.</div>
 </section>
 <section id="details" hidden>
@@ -162,17 +165,6 @@ dd{margin:0}
 <h1 tabindex="-1">Download</h1>
 <div class="output"><i data-icon="Box"></i><div><b id="ready"></b><small id="size"></small></div><a id="save" class="primary" download><i data-icon="Arrow Download"></i>Download .intunewin</a></div>
 <p id="notice">This package was built locally. Test it in Intune before deployment.</p>
-<div id="sampleGuide" hidden>
-<h2>Sample deployment</h2>
-<p>For a manual test on a Windows test device, use System install behaviour. The sample copies one text file. Uninstall removes it if its contents still match.</p>
-<dl>
-<dt>Install command</dt><dd><code>cmd.exe /d /c Install.cmd</code></dd>
-<dt>Uninstall command</dt><dd><code>cmd.exe /d /c Uninstall.cmd</code></dd>
-<dt>Detection rule</dt><dd>File exists</dd>
-<dt>Path</dt><dd><code>%ProgramData%\IntuneAppPackager-PoC</code></dd>
-<dt>File</dt><dd><code>installed-v1.txt</code></dd>
-</dl>
-</div>
 <details id="props"><summary>Package details</summary>
 <dl><dt>Setup file</dt><dd id="picked"></dd><dt>Source files</dt><dd id="count"></dd><dt>Package SHA-256</dt><dd><code id="hash"></code></dd></dl>
 </details>
@@ -233,26 +225,6 @@ function chooseSetup(entries) {
   const root = entries.filter(e => !e.path.includes('/') && /\.(exe|msi|cmd|bat|ps1)$/i.test(e.path));
   return entries.length === 1 ? entries[0].path : root.length === 1 ? root[0].path : '';
 }
-function sampleEntries() {
-  // Explicit manual test fixture. The browser never executes these files.
-  const marker = '%ProgramData%\\IntuneAppPackager-PoC\\installed-v1.txt';
-  const data = {
-    'Install.cmd': [
-      '@echo off','setlocal','set "dest=' + marker + '"',
-      'if not exist "%ProgramData%\\IntuneAppPackager-PoC\\" mkdir "%ProgramData%\\IntuneAppPackager-PoC" || exit /b 1',
-      'if not exist "%dest%" copy /y "%~dp0Files\\marker.txt" "%dest%" >nul',
-      'fc /b "%dest%" "%~dp0Files\\marker.txt" >nul 2>&1 || exit /b 1','exit /b 0'
-    ],
-    'Uninstall.cmd': [
-      '@echo off','setlocal','set "dest=' + marker + '"','if not exist "%dest%" exit /b 0',
-      'fc /b "%dest%" "%~dp0Files\\marker.txt" >nul 2>&1 || exit /b 1',
-      'del "%dest%"','if exist "%dest%" exit /b 1','exit /b 0'
-    ],
-    'Files/marker.txt': ['Intune App Packager local package test v1']
-  };
-  return Object.entries(data).map(([path,lines])=>({path,file:new File([lines.join('\r\n')+'\r\n'],path.split('/').pop())}));
-}
-
 // Windows PowerShell also recognises typographic apostrophes as string delimiters.
 function psLiteral(text) {
   return "'" + String(text).replace(/['\u2018-\u201b]/g, c => c+c) + "'";
@@ -418,26 +390,6 @@ function chooseSetup(entries) {
   const root = entries.filter(e => !e.path.includes('/') && /\.(exe|msi|cmd|bat|ps1)$/i.test(e.path));
   return entries.length === 1 ? entries[0].path : root.length === 1 ? root[0].path : '';
 }
-function sampleEntries() {
-  // Explicit manual test fixture. The browser never executes these files.
-  const marker = '%ProgramData%\\IntuneAppPackager-PoC\\installed-v1.txt';
-  const data = {
-    'Install.cmd': [
-      '@echo off','setlocal','set "dest=' + marker + '"',
-      'if not exist "%ProgramData%\\IntuneAppPackager-PoC\\" mkdir "%ProgramData%\\IntuneAppPackager-PoC" || exit /b 1',
-      'if not exist "%dest%" copy /y "%~dp0Files\\marker.txt" "%dest%" >nul',
-      'fc /b "%dest%" "%~dp0Files\\marker.txt" >nul 2>&1 || exit /b 1','exit /b 0'
-    ],
-    'Uninstall.cmd': [
-      '@echo off','setlocal','set "dest=' + marker + '"','if not exist "%dest%" exit /b 0',
-      'fc /b "%dest%" "%~dp0Files\\marker.txt" >nul 2>&1 || exit /b 1',
-      'del "%dest%"','if exist "%dest%" exit /b 1','exit /b 0'
-    ],
-    'Files/marker.txt': ['Intune App Packager local package test v1']
-  };
-  return Object.entries(data).map(([path,lines])=>({path,file:new File([lines.join('\r\n')+'\r\n'],path.split('/').pop())}));
-}
-
 // Windows PowerShell also recognises typographic apostrophes as string delimiters.
 function psLiteral(text) {
   return "'" + String(text).replace(/['\u2018-\u201b]/g, c => c+c) + "'";
@@ -445,7 +397,7 @@ function psLiteral(text) {
 
 const el = id=>document.getElementById(id);
 const pages=['sources','details','download'];
-let page=0, entries=[], sample=false, resultURL='', worker=null, scanning=false, edited=false;
+let page=0, entries=[], resultURL='', worker=null, scanning=false, edited=false;
 const steps=Array.from(document.querySelectorAll('.step'));
 const bytesText=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':(n/1048576).toFixed(2)+' MiB';
 const totalText=()=>entries.length+(entries.length===1?' file':' files')+' · '+bytesText(entries.reduce((n,e)=>n+e.file.size,0));
@@ -481,7 +433,7 @@ function controls(){
     step.disabled=locked||(i===1&&!entries.length)||(i===2&&!resultURL);
     if(i===page)step.setAttribute('aria-current','step');else step.removeAttribute('aria-current');
   });
-  for(const id of ['add','folder','clear','sample','setup','filename'])el(id).disabled=locked||(id==='setup'&&sample);
+  for(const id of ['add','folder','clear','setup','filename'])el(id).disabled=locked;
   el('back').hidden=page===0||locked;
   el('cancel').hidden=!worker;
   el('work').hidden=!worker;
@@ -501,31 +453,30 @@ function navigate(step){
   window.scrollTo(0,0);
 }
 steps.forEach((step,i)=>step.onclick=()=>navigate(i));
+el('home').onclick=()=>{if(worker)stopBuild();navigate(0);};
 el('back').onclick=()=>navigate(page-1);
 el('next').onclick=()=>{
   if(page===0)return navigate(1);
   if(page===1)return startBuild();
-  setSources([],false);
+  setSources([]);
   navigate(0);
 };
 function showSetup(){
   const path=el('setup').value;
-  if(!edited)el('filename').value=sample?'IntuneAppPackager-Test':path.split('/').pop().replace(/\.[^.]+$/,'');
+  if(!edited)el('filename').value=path.split('/').pop().replace(/\.[^.]+$/,'');
   el('how').textContent=!path?'Choose the file Intune should use as the setup file.':
-    sample?'The sample creates a text file on the test device. The download screen includes install and uninstall commands.':
     /(^|\/)Invoke-AppDeployToolkit\.exe$/i.test(path)?'The package keeps your existing PSADT scripts and folder structure.':
-    'This test packages your files as supplied. It does not generate PSADT scripts or read MSI properties.';
+    'Intune uses this file to identify the installer. Enter the install and uninstall commands in Intune.';
 }
 el('setup').onchange=()=>{invalidate();showSetup();};
 el('filename').oninput=()=>{edited=true;invalidate();};
 el('filename').onblur=()=>{el('filename').value=el('filename').value.trim().replace(/(?:\.intunewin)+$/i,'');};
-function setSources(items,isSample){
+function setSources(items){
   if(items.length)checkFiles(items);
   const previous=el('setup').value;
-  if(!items.length||isSample||sample)edited=false;
+  if(!items.length)edited=false;
   invalidate();
   entries=items;
-  sample=isSample;
   const list=document.createDocumentFragment();
   const options=document.createDocumentFragment();
   options.append(new Option('Choose a file',''));
@@ -537,29 +488,26 @@ function setSources(items,isSample){
     btn.innerHTML=icons.Delete;
     btn.title='Remove '+path;
     btn.setAttribute('aria-label',btn.title);
-    btn.onclick=()=>{if(!scanning)setSources(entries.filter(e=>e.path!==path),false);};
+    btn.onclick=()=>{if(!scanning)setSources(entries.filter(e=>e.path!==path));};
     row.insertCell().append(btn);
     list.append(row);
     options.append(new Option(path,path));
   }
   el('rows').replaceChildren(list);
   el('setup').replaceChildren(options);
-  el('setup').value=sample?'Install.cmd':entries.some(e=>e.path===previous)?previous:chooseSetup(entries);
+  el('setup').value=entries.some(e=>e.path===previous)?previous:chooseSetup(entries);
   el('total').textContent=entries.length?totalText():'';
   el('overview').textContent=totalText();
   el('clear').hidden=el('list').hidden=!entries.length;
-  el('sample').hidden=!!entries.length;
-  el('drop').hidden=sample;
-  el('setup').disabled=sample;
+  el('wizard').hidden=!!entries.length;
   showSetup();
   controls();
 }
 function addFiles(items){
   if(!items.length)throw Error('The folder is empty. Choose a folder that contains files.');
-  setSources(entries.concat(items),false);
+  setSources(entries.concat(items));
 }
-el('clear').onclick=()=>setSources([],false);
-el('sample').onclick=()=>setSources(sampleEntries(),true);
+el('clear').onclick=()=>setSources([]);
 el('add').onclick=()=>el('pick').click();
 el('folder').onclick=()=>el('dir').click();
 for(const id of ['pick','dir']){
@@ -600,7 +548,7 @@ document.ondrop=async event=>{
   event.preventDefault();
   el('drop').classList.remove('drag');
   if(scanning||worker)return;
-  if(page!==0||sample)return error(sample?'Clear the sample files before adding your own.':'Open Source files to add more files.');
+  if(page!==0)return error('Open Source files to add more files.');
   scanning=true;
   controls();
   el('total').textContent='Reading folder…';
@@ -652,7 +600,6 @@ function startBuild(){
       el('picked').textContent=setup;
       el('count').textContent=totalText();
       el('hash').textContent=data.sha256;
-      el('sampleGuide').hidden=!sample;
       navigate(2);
     };
     worker.postMessage({entries,setup});

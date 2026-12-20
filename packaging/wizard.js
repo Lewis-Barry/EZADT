@@ -26,7 +26,7 @@ function deploymentOptions(){
     removal:{choice:r.choice,product:d.product,target:files[primary],file:files[r.files[r.choice]],
       args:r.choice===0?d.removeArgs:r.args[r.choice]||'',command:removeCommand(),
       name:(r.name??values.Name).trim(),vendor:(r.vendor??values.Publisher).trim(),path:r.path??copiedPath()},
-    plans,brand,
+    plans,brand:{...brand,appIcon:deploymentLogo(brand),darkIcon:darkCompanyLogo(brand)},
     close:{...close,message:close.messageEdited?message(close.message):close.message},
     restart:{...restart,message:message(restart.message)},
     progress:{...progress,title:values.Name+(progress.version?' '+values.Version:''),
@@ -52,12 +52,40 @@ function saveBuild(kind){
   link.download=packageName()+(kind==='package'?'.intunewin':'.zip')
   link.click()
 }
+function saveText(filename,text){
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob(['\ufeff',text],{type:'text/plain;charset=utf-8'}))
+  link.download=filename
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+function settingsText(sha256){
+  const plans=['Install','Uninstall'].map(plan)
+  const codes=returnCodeRows()
+  if(plans.some(p=>p.defer))codes.push([1602,'Retry'])
+  const fields=[
+    ['Name',values.Name.trim()],['Publisher',values.Publisher.trim()],
+    ['Version',values.Version.trim()],['App architecture',values.Architecture],
+    ['PSAppDeployToolkit',toolkitVersion],['Package',packageName()+'.intunewin'],
+    ['Package SHA-256',sha256],
+    ...plans.map(p=>[p.type+' command',p.command]),
+    ...intuneSettings(),['Detection script',scriptName()]
+  ]
+  return [
+    'Intune settings','',
+    ...fields.filter(([,value])=>value).map(([label,value])=>label+'\t'+value),
+    '','Return codes',...codes.map(([code,result])=>code+'\t'+result),''
+  ].join('\r\n')
+}
+function downloadSettings(){
+  if(downloads)saveText(packageName()+'-Intune.txt',settingsText(downloads.sha256))
+}
 function buildPanel(){
   if(downloads)return outputPreview()+'<details class="fold"><summary>'+I('Chevron Right')+'Package details</summary>'+
     '<p>PSAppDeployToolkit '+toolkitVersion+' · '+(downloads.size/1048576).toFixed(2)+' MiB</p><h3>SHA-256</h3><pre>'+downloads.sha256+'</pre></details>'+
     '<details class="fold"><summary>'+I('Chevron Right')+'View deployment script</summary><pre>'+esc(downloads.script)+'</pre></details>'
   return '<section id="buildPanel"><h2>'+esc(packageName())+'.intunewin</h2>'+
-    '<div role="status" id="buildStatus"></div><progress id="buildProgress" max="100" hidden></progress>'+
+    '<div role="status" id="buildStatus"></div><progress id="buildProgress" aria-label="Packaging progress" max="100" hidden></progress>'+
     '<div class="bar">'+B('Create package','buildDeployment()','primary','Box')+
     '<button hidden class="link" onclick="clearBuild();show(7)">Cancel</button></div></section>'
 }
@@ -107,4 +135,102 @@ function buildDeployment(){
   }catch(e){
     fail(e.message)
   }
+}
+
+// User edits take priority over both the filename and late MSI results.
+const appFields={Name:'Enter the app name.',Publisher:'Enter the publisher.',Version:'Enter the app version.'}
+const editedAppFields=new Set()
+let metadataWorker=null,metadataStatus=''
+function applyAppDefaults(properties){
+  const linked=values.Name===values['Display name']
+  for(const key of Object.keys(appFields)){
+    if(!editedAppFields.has(key))values[key]=properties[key]||''
+  }
+  if(linked)values['Display name']=values.Name
+  syncCloseDefaults()
+}
+function readTargetInfo(i){
+  metadataWorker?.terminate()
+  metadataWorker=null
+  metadataStatus=''
+  const filename=i==null?'':files[i].split('\\').pop().replace(/\.[^.]+$/,'')
+  applyAppDefaults({Name:filename})
+  if(i==null||extension(files[i])!=='msi')return
+  const fallback='Some MSI details are unavailable. Fill in the missing fields.'
+  if(typeof Worker==='undefined'){
+    metadataStatus=fallback
+    return
+  }
+  let worker
+  function finish(properties){
+    if(worker!==metadataWorker)return
+    worker.terminate()
+    metadataWorker=null
+    metadataStatus=Object.keys(appFields).every(k=>properties[k])?'':fallback
+    applyAppDefaults({Name:filename,...properties})
+    syncRemoval()
+    if(page===1){
+      $('#metadataStatus').textContent=metadataStatus
+      for(const key of Object.keys(appFields)){
+        const input=$('#app-'+key)
+        if(!editedAppFields.has(key))input.value=values[key]
+        if(input.hasAttribute('aria-invalid'))validateAppField(input)
+      }
+      if(!customPackageName)restorePackageName()
+    }else if([4,6,7].includes(page))show(page)
+  }
+  try{
+    const url=URL.createObjectURL(new Blob([$('#msiWorker').textContent],{type:'text/javascript'}))
+    try{metadataWorker=worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    metadataStatus='Reading MSI details…'
+    worker.onmessage=event=>finish(event.data)
+    worker.onerror=()=>finish({})
+    worker.postMessage(sourceFiles[i])
+  }catch{
+    worker?.terminate()
+    metadataWorker=null
+    metadataStatus=fallback
+  }
+}
+function appInformation(){
+  const pick=active.length>1&&active.some(i=>extension(files[i])==='msi')
+  return (pick?targetPicker():'')+'<div role="status" id="metadataStatus">'+metadataStatus+'</div>'+
+    Object.keys(appFields).map(key=>'<div class="field app-field"><label for="app-'+key+'">'+fieldLabel(key)+
+      '<span class="required-mark" aria-hidden="true">*</span></label><div><input id="app-'+key+'" required data-key="'+key+
+      '" value="'+v(key)+'" aria-describedby="issue-'+key+'" oninput="update(this)" onblur="validateAppField(this)">'+
+      '<div class="app-issue" id="issue-'+key+'" role="alert"></div></div></div>').join('')+
+    field('Architecture',['x64','x86','ARM64','Architecture independent'])+field('Install behaviour',['System','User'])+packageField()
+}
+function validateAppField(input){
+  const key=input.dataset.key
+  const message=input.value.trim()?'':appFields[key]
+  $('#issue-'+key).textContent=message
+  if(message)input.setAttribute('aria-invalid','true')
+  else input.removeAttribute('aria-invalid')
+  return !message
+}
+function continueFromApp(){
+  const invalid=Array.from(document.querySelectorAll('.app-field input')).filter(input=>!validateAppField(input))
+  if(invalid.length)return invalid[0].focus()
+  show(2)
+}
+
+// PSADT shares Assets.Logo between Fluent dialogs and the notification tray.
+// The dark variant only applies to dialogs, never to the tray.
+const logoChoices=['PSADT default','Upload company logo']
+function darkCompanyLogo(brand){
+  return brand.on&&brand.style==='Fluent'&&brand.logo==='Upload company logo'&&brand.darkLogo==='Upload PNG'?brand.dark:''
+}
+function deploymentLogo(brand,dark=false){
+  if(!brand.on)return ''
+  if(brand.logo==='Upload company logo')return (dark&&darkCompanyLogo(brand))||brand.light
+  return ''
+}
+function brandingIssue(brand){
+  if(!brand.on)return ''
+  if(brand.logo==='Upload company logo'){
+    if(!brand.light)return 'Choose a PNG for the company logo.'
+    if(brand.style==='Fluent'&&brand.darkLogo==='Upload PNG'&&!brand.dark)return 'Choose a dark logo or use the company logo in both modes.'
+  }
+  return ''
 }

@@ -7,8 +7,8 @@ import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 const read = path=>readFileSync(new URL('../packaging/'+path,import.meta.url),'utf8');
 const zip=createRequire(import.meta.url)('../packaging/fflate-0.8.3.js');
-const {createPackage,chooseSetup,checkFiles,outputName,sampleEntries}=new Function('fflate','self',
-  read('core.js')+'\n'+read('worker.js')+'\nreturn {createPackage,chooseSetup,checkFiles,outputName,sampleEntries}')(zip,{});
+const {createPackage,chooseSetup,checkFiles,outputName}=new Function('fflate','self',
+  read('core.js')+'\n'+read('worker.js')+'\nreturn {createPackage,chooseSetup,checkFiles,outputName}')(zip,{});
 
 // Verify only freshly produced fixtures, using unrelated ZIP, XML and crypto APIs.
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -62,6 +62,8 @@ async function verify(entries,setup,engine=createPackage,save=false,source=null)
   return sha256;
 }
 const item=(path,data='text')=>({path,file:new File([data],path.split('/').pop())});
+const sampleEntries=()=>['Install.cmd','Uninstall.cmd','Files/marker.txt'].map(path=>
+  item(path,readFileSync(new URL('../example/source/'+path,import.meta.url))));
 test('sample package round trips, each build is unique',async()=>{
   const entries=sampleEntries();
   assert.notEqual(await verify(entries,'Install.cmd'),await verify(entries,'Install.cmd'));
@@ -118,14 +120,30 @@ const template=zip.unzipSync(Buffer.from(archive,'base64'));
 const workerSource=getBlock('deploymentWorker');
 const wizardSource=wizardPage.split('<script>').pop().split('</script>')[0];
 const shared={File,Blob,TextEncoder,TextDecoder,atob,btoa,crypto,Uint8Array,ArrayBuffer,structuredClone};
-function wizard(setup='loadFiles(1)'){
+const fixtureSetup=String.raw`
+  function loadFixture(){
+    clearSources()
+    addFiles(sampleEntries())
+    selectTarget(0)
+    values.Name='Intune App Packager Test'
+    values.Publisher='Intune App Packager'
+    values.Version='1.0'
+    values.Architecture='Architecture independent'
+    values['Detection method']=methods[3]
+    values['File or folder path']='%ProgramData%\\IntuneAppPackager-PoC\\installed-v1.txt'
+    draft().uninstall.cmd='Uninstall.cmd'
+    syncTarget()
+    values['Display name']=values.Name
+  }
+`
+function wizard(setup='loadFixture()'){
   const nodes=new Map();
   const document={
     documentElement:{dataset:{}},addEventListener(){},querySelectorAll:()=>[],
     querySelector(key){if(!nodes.has(key))nodes.set(key,{});return nodes.get(key);}
   };
-  return runInNewContext(wizardSource+'\n'+setup+'\n;({entries:sourceEntries(),settings:deploymentOptions(),issues:downloadIssues(),detection:scriptText(),name:packageName()})',
-    {...shared,document,item,preference:'system',systemTheme:{addEventListener(){}}});
+  return runInNewContext(wizardSource+fixtureSetup+'\n'+setup+'\n;({entries:sourceEntries(),settings:deploymentOptions(),issues:downloadIssues(),detection:scriptText(),name:packageName(),report:downloadIssues().length?null:settingsText("checksum")})',
+    {...shared,document,item,sampleEntries,preference:'system',systemTheme:{addEventListener(){}}});
 }
 async function runWorker({entries,settings},data=archive){
   let result;
@@ -228,7 +246,7 @@ test('PowerShell, EXE, file copy, custom command and uninstaller choices stay di
 });
 test('managed restart is limited to soft reboot codes and an active user',()=>{
   const {settings}=wizard(`
-    loadFiles(1)
+    loadFixture()
     values['Restart behaviour']='Managed by PSADT'
     draft().options['Restart required']='3010, 3011'
     ux.restart.seconds=210
@@ -239,17 +257,91 @@ test('managed restart is limited to soft reboot codes and an active user',()=>{
   assert.doesNotMatch(script,/-SilentRestart/);
   assert.match(script,/\$adtSession.SetExitCode\(\$failureCode\)/);
 });
-test('a new folder replaces sample settings and incomplete choices block creation',()=>{
+test('clearing the list resets settings and incomplete choices block creation',()=>{
   const state=wizard(`
-    loadFiles(1)
+    loadFixture()
+    clearSources()
     addFiles([item('Payload/Reader.exe'),item('Payload/Uninstall.exe')])
     selectTarget(0)
   `);
   assert.equal(state.entries.length,2);
   assert.equal(state.settings.target,'Payload\\Reader.exe');
   assert.equal(state.settings.version,'');
+  assert.equal(state.report,null);
   assert.equal(state.detection,'');
   assert(!JSON.stringify(state.settings).includes('installed-v1.txt'));
   assert(state.issues.some(x=>x.step===1));
   assert(state.issues.some(x=>x.step===3));
 });
+
+test('settings export follows custom codes, postponements and deployment commands',()=>{
+  const {report,issues,settings}=wizard(`
+    addFiles([item('Editor.msi')])
+    Object.assign(values,{Name:'Éditeur',Publisher:'Exemple',Version:'2.0','Display name':'Editor','Install behaviour':'User'})
+    customPackageName='Editor_2'
+    Object.assign(draft().options,{'Success codes':'0, 42','Retry codes':'999','Timeout (minutes)':'90'})
+    Object.assign(ux.close,{on:true,defer:true})
+    syncCloseDefaults()
+    syncTarget()
+  `)
+  assert.equal(issues.length,0,JSON.stringify(issues))
+  const lines=report.split('\r\n')
+  for(const expected of ['Name\tÉditeur','Install behaviour\tUser','Package\tEditor_2.intunewin',
+    'Detection script\tDetect-Editor_2.ps1','Installation time required\t90 minutes',
+    '42\tSuccess','999\tRetry','1618\tFailed','1602\tRetry',
+    ...settings.plans.map(p=>p.type+' command\t'+p.command)])assert(lines.includes(expected),expected)
+  assert(!report.includes('1618\tRetry'))
+})
+
+import {msiFixture} from './msi-fixture.mjs'
+
+test('published MSI reader decodes mini streams, regular streams and wide references',()=>{
+  const source=getBlock('msiWorker')
+  assert(source.includes(read('msi.js')))
+  const parse=new Function('self',source+'\nreturn msiMetadata')({})
+  const readInfo=b=>parse(b.length,(offset,n)=>new DataView(b.buffer,b.byteOffset+offset,n))
+  for(const fixture of [msiFixture(),msiFixture({wide:true,regular:true})]){
+    assert.deepEqual(readInfo(fixture),{Name:'Editor',Publisher:'Éditeur',Version:'2.1'})
+  }
+  assert.equal(readInfo(msiFixture({publisher:''})).Publisher,undefined)
+  assert.throws(()=>readInfo(Buffer.alloc(512)))
+  const cycle=msiFixture()
+  cycle.writeUInt32LE(1,516)
+  assert.throws(()=>readInfo(cycle))
+})
+
+test('required publisher blocks packaging even when the user skips App information',()=>{
+  for(const publisher of ['', '   ']){
+    const state=wizard('loadFixture();values.Publisher='+JSON.stringify(publisher))
+    assert(state.issues.some(x=>x.step===1&&x.reason==='Enter the publisher.'))
+    assert.equal(state.report,null)
+  }
+})
+
+test('Dialog branding packages only the selected logo',async()=>{
+  const setup=`
+    loadFixture()
+    Object.assign(ux.brand,{on:true,light:'data:image/png;base64,Y29tcGFueQ==',
+      darkLogo:'Upload PNG',dark:'data:image/png;base64,ZGFyaw=='})
+  `
+  const light='Assets/AppIcon.png',dark='Assets/AppIcon.Dark.png'
+  for(const [action,icon,hasDark=false] of [
+    ['',null],
+    ["ux.brand.logo='Upload company logo'",'company',true],
+    ["ux.brand.logo='Upload company logo';ux.brand.darkLogo='Use company logo'",'company'],
+    ["ux.brand.logo='Upload company logo';ux.brand.style='Classic'",'company'],
+    ["ux.brand.logo='Upload company logo';ux.brand.on=false",null],
+    ["ux.brand.logo='Upload company logo';loadFixture()",null]
+  ]){
+    const {entries,settings,issues}=wizard(setup+action)
+    assert.equal(issues.length,0)
+    const wrapped=await runtime.wrapDeployment(entries,settings,Buffer.from(archive,'base64'))
+    const asset=path=>wrapped.find(e=>e.path===path)?.file
+    if(icon)assert.equal(await asset(light).text(),icon)
+    else assert.deepEqual(new Uint8Array(await asset(light).arrayBuffer()),template[light])
+    if(hasDark)assert.equal(await asset(dark).text(),'dark')
+    else assert.equal(asset(dark),undefined)
+  }
+  const state=wizard("loadFixture();ux.brand.on=true;ux.brand.logo='Upload company logo'")
+  assert(state.issues.some(x=>x.step===5&&x.reason.includes('company logo')))
+})

@@ -34,7 +34,11 @@ if(!archive)throw Error('Place PSAppDeployToolkit_Template_v4.zip from release 4
 
 const digest=createHash('sha256').update(archive).digest('hex');
 if(!psadt.includes("const PSADT_SHA256 = '"+digest+"'"))throw Error('Unexpected PSADT template checksum.');
+const wordmark=theme=>readFileSync(file(`../docs/assets/psadt-${theme}-navheader.png`),'base64');
 const wizard=base
+  .replace('/*PSADT LIGHT*/',()=>wordmark('light'))
+  .replace('/*PSADT DARK*/',()=>wordmark('dark'))
+  .replace('<!-- MSI WORKER -->',()=>'<script id="msiWorker" type="text/plain">'+read('msi.js')+'</script>')
   .replace('<!-- DEPLOYMENT WORKER -->',()=>'<script id="deploymentWorker" type="text/plain">\n'+
     read('fflate-0.8.3.js')+'\n;\n'+core+'\n'+psadt+'\n'+read('worker.js')+'\n</script>')
   .replace('/*DEPLOYMENT CORE*/',()=>core)

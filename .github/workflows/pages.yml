@@ -1,0 +1,56 @@
+name: GitHub Pages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Rebuild and check committed pages
+        run: |
+          node packaging/build.mjs
+          git diff --exit-code -- docs/index.html docs/packager.html
+      - name: Test both packagers
+        run: node --test tests/*.test.mjs
+      - name: Stage public files
+        run: |
+          mkdir _site
+          cp docs/index.html docs/packager.html docs/.nojekyll docs/GPL-3.0.txt _site/
+          cp LICENSE _site/LGPL-3.0.txt
+          cp packaging/fflate-LICENSE.txt _site/
+          sed -e 's|(../LICENSE)|(LGPL-3.0.txt)|g' -e 's|(../packaging/fflate-LICENSE.txt)|(fflate-LICENSE.txt)|g' docs/ATTRIBUTIONS.md > _site/ATTRIBUTIONS.md
+      - uses: actions/upload-pages-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish site
+        id: deployment
+        uses: actions/deploy-pages@v4
