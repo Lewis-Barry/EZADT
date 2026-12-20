@@ -18,7 +18,7 @@ function python(program,bytes) {
   assert.equal(run.status,0,run.stderr.toString());
   return run.stdout;
 }
-async function verify(entries,setup,engine=createPackage,save=false){
+async function verify(entries,setup,engine=createPackage,save=false,source=null){
   const stages=[];
   const {bytes,sha256}=await engine(entries,setup,(_,pct)=>stages.push(pct));
   assert.deepEqual(stages,stages.slice().sort((a,b)=>a-b));
@@ -46,6 +46,7 @@ async function verify(entries,setup,engine=createPackage,save=false){
   assert.deepEqual(createHmac('sha256',key('MacKey')).update(payload.subarray(32)).digest(),key('Mac'));
   const cipher=createDecipheriv('aes-256-cbc',key('EncryptionKey'),key('InitializationVector'));
   const plain=Buffer.concat([cipher.update(payload.subarray(48)),cipher.final()]);
+  if(source)assert.deepEqual(plain,Buffer.from(source));
   assert.equal(+info.UnencryptedContentSize,plain.length);
   assert.equal(key('FileDigest').toString('hex'),sha(plain));
   const unpacked=JSON.parse(python('assert z.testzip() is None\nprint(json.dumps([[n,hashlib.sha256(z.read(n)).hexdigest()] for n in z.namelist()]))',plain));
@@ -91,7 +92,7 @@ if (process.env.LARGE) test('128 MiB incompressible file, then over the limit',a
   await verify([f],f.path);
 });
 test('standalone Pages build runs the bundled worker without external scripts',async()=>{
-  const page=readFileSync(new URL('../docs/index.html',import.meta.url),'utf8');
+  const page=readFileSync(new URL('../docs/packager.html',import.meta.url),'utf8');
   assert(!/<(?:link|script|img)\b[^>]*(?:src|href)=/i.test(page));
   assert(page.includes("connect-src 'none'"));
   const body=page.match(/<script id="worker" type="text\/plain">([\s\S]*?)<\/script>/)[1];
@@ -107,4 +108,148 @@ test('standalone Pages build runs the bundled worker without external scripts',a
     return result;
   };
   await verify(sampleEntries(),'Install.cmd',engine,process.env.SAVE_SAMPLE==='1');
+});
+
+// Exercise the published wizard and its actual worker, without a tenant or installer.
+const wizardPage=readFileSync(new URL('../docs/index.html',import.meta.url),'utf8');
+const getBlock=id=>wizardPage.split('<script id="'+id+'" type="text/plain">')[1].split('</script>')[0];
+const archive=getBlock('toolkit');
+const template=zip.unzipSync(Buffer.from(archive,'base64'));
+const workerSource=getBlock('deploymentWorker');
+const wizardSource=wizardPage.split('<script>').pop().split('</script>')[0];
+const shared={File,Blob,TextEncoder,TextDecoder,atob,btoa,crypto,Uint8Array,ArrayBuffer,structuredClone};
+function wizard(setup='loadFiles(1)'){
+  const nodes=new Map();
+  const document={
+    documentElement:{dataset:{}},addEventListener(){},querySelectorAll:()=>[],
+    querySelector(key){if(!nodes.has(key))nodes.set(key,{});return nodes.get(key);}
+  };
+  return runInNewContext(wizardSource+'\n'+setup+'\n;({entries:sourceEntries(),settings:deploymentOptions(),issues:downloadIssues(),detection:scriptText(),name:packageName()})',
+    {...shared,document,item,preference:'system',systemTheme:{addEventListener(){}}});
+}
+async function runWorker({entries,settings},data=archive){
+  let result;
+  const self={...shared,postMessage(v){if(!v.status)result=v;}};
+  self.self=self;
+  runInNewContext(workerSource,self);
+  await self.onmessage({data:{entries,deployment:settings,archive:data}});
+  return result;
+}
+const runtime=new Function('fflate',read('core.js')+'\n'+read('psadt.js')+
+  '\nreturn {deploymentScript,installationLines,removalLines,wrapDeployment}')(zip);
+const text=bytes=>new TextDecoder().decode(bytes);
+const frontend='Invoke-AppDeployToolkit.ps1';
+test('published wizard wraps the sample with the original PSADT release and returns the exact source ZIP',async()=>{
+  assert(wizardPage.includes("connect-src 'none'"));
+  assert(workerSource.includes(read('psadt.js')));
+  assert(wizardSource.includes(read('wizard.js')));
+  const sample=wizard();
+  assert.equal(sample.issues.length,0);
+  assert.match(sample.detection,/installed-v1\.txt/);
+  const result=await runWorker(sample);
+  assert.equal(result.error,undefined);
+  const unpacked=zip.unzipSync(new Uint8Array(result.source));
+  for(const [path,bytes] of Object.entries(template)){
+    if([frontend,'Config/config.psd1'].includes(path))continue;
+    if(path.startsWith('Files/')||path.startsWith('SupportFiles/'))assert(!(path in unpacked));
+    else assert.deepEqual(unpacked[path],bytes,path);
+  }
+  for(const {path,file} of sample.entries)assert.deepEqual(unpacked['Files/'+path],new Uint8Array(await file.arrayBuffer()));
+  assert.deepEqual(Array.from(unpacked[frontend].slice(0,3)),[239,187,191]);
+  const script=text(unpacked[frontend]);
+  assert.equal(result.script,script);
+  assert.match(script,/AppName = 'Intune App Packager Test'/);
+  assert.match(script,/RequireAdmin = \$true/);
+  assert.match(script,/Install\.cmd[\s\S]*Uninstall\.cmd/);
+  assert.doesNotMatch(script,/^\s*Show-ADT|Contoso|UseDefaultMsi/m);
+  assert.match(text(unpacked['Config/config.psd1']),/BalloonNotifications = \$false/);
+  const expected=Object.entries(unpacked).map(([path,bytes])=>item(path,bytes));
+  await verify(expected,'Invoke-AppDeployToolkit.exe',async()=>result,false,result.source);
+});
+test('worker rejects corrupt templates and missing targets',async()=>{
+  const sample=wizard();
+  assert.match((await runWorker(sample,'YQ==')).error,/checksum/);
+  sample.entries=sample.entries.slice(1);
+  assert.match((await runWorker(sample)).error,/setup file/);
+});
+test('MSI wizard maps nested files, user scope, escaped data, stages and selected dialogs',async()=>{
+  const {entries,settings,issues}=wizard(`
+    addFiles([item("Tools/O'Brien.msi"),item("Custom.mst"),item("Updates/1.msp"),item("settings.ini")])
+    selectTarget(0)
+    Object.assign(values,{Name:"Reader's App",Publisher:'Publisher',Version:'3.1','Display name':'Reader','Install behaviour':'User'})
+    draft().transform=1;draft().patch=2
+    draft().stages[0].items.push({kind:'folder',path:'%AppData%\\\\Reader'})
+    draft().stages[1].items.push({kind:'copy',source:3,destination:'%AppData%\\\\Reader'})
+    draft().stages[2].items.push({kind:'command',command:'Write-Output 42'})
+    draft().stages[3].items.push({kind:'delete',path:'%AppData%\\\\Reader\\\\settings.ini'})
+    ux.progress.on=true;ux.notices.on=true;ux.close.on=true;ux.close.defer=true
+    syncCloseDefaults()
+    Object.assign(ux.brand,{on:true,org:'My Company',useDefault:false,accent:'#008899'})
+    draft().options['Success codes']='0, 42'
+    syncTarget()
+  `);
+  assert.equal(issues.length,0);
+  const wrapped=await runtime.wrapDeployment(entries,settings,Buffer.from(archive,'base64'));
+  const get=path=>wrapped.find(e=>e.path===path).file.text();
+  const config=await get('Config/config.psd1'), script=await get(frontend);
+  assert.match(config,/CompanyName = 'My Company'/);
+  assert.match(config,/FluentAccentColor = 0xFF008899/);
+  assert.match(script,/RequireAdmin = \$false/);
+  assert.match(script,/AppSuccessExitCodes = @\(0, 42\)/);
+  assert.match(script,/Description = 'Reader''s App'/);
+  assert.match(script,/AllowDeferCloseProcesses -DeferTimes 3/);
+  assert.match(script,/Show-ADTBalloonTip -Force/);
+  assert.match(script,/Show-ADTInstallationProgress -Title 'Reader''s App 3.1'/);
+  assert.match(script,/New-ADTFolder[\s\S]*Start-ADTMsiProcess -Action Install.*O''Brien.msi.*-Transforms .*Custom.mst.*-Patches .*1.msp[\s\S]*Copy-Item .*settings.ini/);
+  assert.match(script,/Write-Output 42[\s\S]*Start-ADTMsiProcess -Action Uninstall[\s\S]*Remove-ADTFile/);
+  assert.doesNotMatch(script.split('function Uninstall-ADTDeployment')[1].split('$ErrorActionPreference')[0],/Show-ADT/);
+});
+test('PowerShell, EXE, file copy, custom command and uninstaller choices stay distinct',()=>{
+  const {settings:d}=wizard(`
+    addFiles([item("bin/App.ps1")])
+    draft().args.ps1="-Label 'Test'"
+    draft().options['Wait for child processes']='Yes'
+    draft().ps.architecture='32-bit'
+    draft().uninstall.ps1='Remove.cmd'
+  `);
+  const install=changes=>runtime.installationLines({...d,...changes}).join('\n');
+  assert.match(install({}),/SysWOW64.*-File ".+App.ps1" -Label ''Test''.*-WaitForChildProcesses/);
+  assert.doesNotMatch(install({}),/ExecutionPolicy/);
+  assert.match(install({method:'exe',target:'App.exe',args:'/quiet'}),/Join-Path .*App.exe.*-ArgumentList '\/quiet'/);
+  assert.match(install({method:'copy',destination:'%AppData%'}),/Copy-Item -LiteralPath/);
+  assert.match(install({method:'custom',command:'reg import "file.reg"'}),/ComSpec.*reg import/);
+  const remove=(choice,props={})=>runtime.removalLines({choice,...props}).join('\n');
+  assert.match(remove(0,{product:'{test}'}),/-ProductCode/);
+  assert.match(remove(1,{name:'App',vendor:'Vendor'}),/NameMatch Exact.*Publisher[\s\S]*Count -ne 1[\s\S]*QuietUninstallStringFilePath/);
+  assert.match(remove(2,{file:'Remove.exe'}),/Join-Path .*Remove.exe/);
+  assert.match(remove(3,{file:'Remove.ps1',args:''}),/-File .*Remove.ps1/);
+  assert.match(remove(4,{command:'Uninstall.cmd'}),/ComSpec.*Uninstall.cmd/);
+  assert.match(remove(5,{path:'%AppData%\\a.ini'}),/Remove-ADTFile -LiteralPath/);
+});
+test('managed restart is limited to soft reboot codes and an active user',()=>{
+  const {settings}=wizard(`
+    loadFiles(1)
+    values['Restart behaviour']='Managed by PSADT'
+    draft().options['Restart required']='3010, 3011'
+    ux.restart.seconds=210
+  `);
+  const script=runtime.deploymentScript(text(template[frontend]),settings);
+  assert.match(script,/if \(\$installerCode -in @\(3010, 3011\) -and \(Get-ADTLoggedOnUser \| Where-Object IsActiveUserSession\)\)/);
+  assert.match(script,/Show-ADTInstallationRestartPrompt -CustomText -CountdownSeconds 210/);
+  assert.doesNotMatch(script,/-SilentRestart/);
+  assert.match(script,/\$adtSession.SetExitCode\(\$failureCode\)/);
+});
+test('a new folder replaces sample settings and incomplete choices block creation',()=>{
+  const state=wizard(`
+    loadFiles(1)
+    addFiles([item('Payload/Reader.exe'),item('Payload/Uninstall.exe')])
+    selectTarget(0)
+  `);
+  assert.equal(state.entries.length,2);
+  assert.equal(state.settings.target,'Payload\\Reader.exe');
+  assert.equal(state.settings.version,'');
+  assert.equal(state.detection,'');
+  assert(!JSON.stringify(state.settings).includes('installed-v1.txt'));
+  assert(state.issues.some(x=>x.step===1));
+  assert(state.issues.some(x=>x.step===3));
 });

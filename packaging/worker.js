@@ -48,8 +48,8 @@ async function compress(entries, total, progress) {
   if (!complete) throw Error('The archive is incomplete. Choose the files again.');
   return new Blob(chunks).arrayBuffer();
 }
-async function createPackage(entries, setup, progress=()=>{}) {
-  const total = checkFiles(entries);
+async function createPackage(entries, setup, progress=()=>{},includeSource=false) {
+  const total = checkFiles(entries,includeSource);
   checkSetup(entries,setup);
   if (!globalThis.crypto?.subtle) throw Error('Open this page over HTTPS or localhost to use browser encryption.');
   progress('Reading files',0);
@@ -65,6 +65,7 @@ async function createPackage(entries, setup, progress=()=>{}) {
   progress('Encrypting the archive',70);
   // Web Crypto applies PKCS#7 padding. The MAC covers the IV and ciphertext.
   let encrypted = await subtle.encrypt({name:'AES-CBC',iv},cipher,plain);
+  const source=includeSource?plain:null;
   plain = null;
   const payload = new Uint8Array(48+encrypted.byteLength);
   payload.set(iv,32);
@@ -81,12 +82,23 @@ async function createPackage(entries, setup, progress=()=>{}) {
   const bytes = fflate.zipSync({[CONTENT]:payload,[METADATA]:new TextEncoder().encode(xml)},{level:0});
   progress('Calculating package checksum',97);
   const sha256 = Array.from(new Uint8Array(await subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
-  return {bytes,sha256};
+  return {bytes,sha256,source};
 }
 self.onmessage = async ({data})=>{
   try {
-    const result=await createPackage(data.entries,data.setup,(status,percent)=>self.postMessage({status,percent}));
-    self.postMessage(result,[result.bytes.buffer]);
+    const progress=(status,percent)=>self.postMessage({status,percent});
+    let {entries,setup}=data;
+    if(data.deployment){
+      progress('Checking the toolkit',0);
+      const raw=atob(data.archive);
+      const archive=new Uint8Array(raw.length);
+      for(let i=0;i<raw.length;i++)archive[i]=raw.charCodeAt(i);
+      entries=await wrapDeployment(entries,data.deployment,archive);
+      setup=LAUNCHER;
+    }
+    const result=await createPackage(entries,setup,progress,!!data.deployment);
+    if(data.deployment)result.script=await entries.find(e=>e.path===FRONTEND).file.text();
+    self.postMessage(result,result.source?[result.bytes.buffer,result.source]:[result.bytes.buffer]);
   } catch(error) {
     self.postMessage({error:error.name==='NotReadableError'?'A file is no longer readable. Choose the files again.':error.message||'Packaging failed. Try a smaller folder.'});
   }

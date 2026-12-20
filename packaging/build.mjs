@@ -1,10 +1,9 @@
-// Build the standalone static page. The optional bridge lets the original single-file
-// mockup server present the same page at /#packager without changing its root route.
-import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+// Build the deployment wizard and preserve the standalone raw packager.
+import {createHash} from 'node:crypto';
+import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 const file=path=>new URL(path,import.meta.url);
 const read=path=>readFileSync(file(path),'utf8');
-const preview=read('../Intune-Mockup.html');
-const base=preview.split('<!-- BEGIN PACKAGING TEST -->')[0].trimEnd().replace(/<\/html>$/i,'');
+const base=read('wizard.html');
 const sourceIcons=JSON.parse(base.match(/^const icons=(.*);$/m)[1]);
 const iconNames=['Box','Desktop','Folder','Arrow Download','Folder Open','Document','Shield Checkmark','Info','Weather Sunny','Weather Moon','Delete'];
 const icons=Object.fromEntries(iconNames.map(name=>{
@@ -21,27 +20,27 @@ const page=read('shell.html')
   .replace('/*WORKER*/',()=>worker)
   .replace('/*APP*/',()=>read('app.js'));
 mkdirSync(file('../docs/'),{recursive:true});
-writeFileSync(file('../docs/index.html'),page);
-writeFileSync(file('../docs/.nojekyll'),'');
-if(process.argv.includes('--preview')){
-  const bridge=[
-    '<!-- BEGIN PACKAGING TEST -->',
-    '<script>',
-    ';(function(){',
-    '  if(typeof location==="undefined"||!window.addEventListener)return;',
-    '  function mount(){',
-    '    if(location.hash!=="#packager"){if(document.getElementById("localPackageTest"))location.reload();return;}',
-    '    if(document.getElementById("localPackageTest"))return;',
-    '    const frame=document.createElement("iframe");',
-    '    frame.title=document.title="Intune App Packager | Packaging test";',
-    '    frame.id="localPackageTest";',
-    '    frame.style.cssText="position:fixed;inset:0;width:100%;height:100%;border:0";',
-    '    frame.srcdoc='+JSON.stringify(page).replaceAll('<','\\u003c')+';',
-    '    document.body.replaceChildren(frame);',
-    '  }',
-    '  window.addEventListener("hashchange",mount);mount();',
-    '})();',
-    '</script></html>',''
-  ].join('\n');
-  writeFileSync(file('../Intune-Mockup.html'),base+'\n'+bridge);
+const psadt=read('psadt.js');
+// The official release is also embedded in the checked-in page. Reuse that copy
+// on clean checkouts to keep offline builds reproducible without a second 9 MiB binary.
+const local=file('PSAppDeployToolkit-4.1.8.zip');
+let archive;
+if(existsSync(local))archive=readFileSync(local);
+else if(existsSync(file('../docs/index.html'))){
+  const embedded=read('../docs/index.html').match(/<script id="toolkit" type="text\/plain">([A-Za-z0-9+/=]+)<\/script>/);
+  if(embedded)archive=Buffer.from(embedded[1],'base64');
 }
+if(!archive)throw Error('Place PSAppDeployToolkit_Template_v4.zip from release 4.1.8 at packaging/PSAppDeployToolkit-4.1.8.zip.');
+
+const digest=createHash('sha256').update(archive).digest('hex');
+if(!psadt.includes("const PSADT_SHA256 = '"+digest+"'"))throw Error('Unexpected PSADT template checksum.');
+const wizard=base
+  .replace('<!-- DEPLOYMENT WORKER -->',()=>'<script id="deploymentWorker" type="text/plain">\n'+
+    read('fflate-0.8.3.js')+'\n;\n'+core+'\n'+psadt+'\n'+read('worker.js')+'\n</script>')
+  .replace('/*DEPLOYMENT CORE*/',()=>core)
+  .replace('/*DEPLOYMENT UI*/',()=>read('wizard.js'))
+  .replace('<!-- TOOLKIT ARCHIVE -->',()=>'<script id="toolkit" type="text/plain">'+archive.toString('base64')+'</script>')
+  .replace('<!-- LICENSES -->',()=>'<!-- fflate 0.8.3\n'+read('fflate-LICENSE.txt')+'-->');
+writeFileSync(file('../docs/index.html'),wizard);
+writeFileSync(file('../docs/packager.html'),page);
+writeFileSync(file('../docs/.nojekyll'),'');

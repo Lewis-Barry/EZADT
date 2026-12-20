@@ -2,3 +2,6 @@
 node_modules/
 *.intunewin
 !example/IntuneAppPackager-Test.intunewin
+
+/.psadt-git/
+/packaging/PSAppDeployToolkit-*.zip

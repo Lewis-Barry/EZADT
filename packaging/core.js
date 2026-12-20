@@ -10,9 +10,9 @@ function validSegment(segment) {
     !/[\\\/:*?"<>|\x00-\x1f\ufffe\uffff]|[. ]$|[\ud800-\udfff]/u.test(segment) &&
     !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:[ .]|$)/i.test(segment);
 }
-function checkFiles(entries) {
+function checkFiles(entries,wrapped=false) {
   if (!entries.length) throw Error('Add a file or choose a folder.');
-  if (entries.length > MAX_FILES) throw Error('Choose up to 4,000 files for this test.');
+  if (entries.length > MAX_FILES + (wrapped?256:0)) throw Error('Choose up to 4,000 files.');
   const paths = new Set(), folders = new Set();
   let size = 0;
   for (const {path, file} of entries) {
@@ -28,7 +28,7 @@ function checkFiles(entries) {
     }
     paths.add(key);
     size += file.size;
-    if (size > MAX_BYTES) throw Error('Choose files totalling 128 MiB or less for this test.');
+    if (size > MAX_BYTES + (wrapped?32*1024*1024:0)) throw Error('Choose files totalling 128 MiB or less.');
   }
   return size;
 }
@@ -67,4 +67,9 @@ function sampleEntries() {
     'Files/marker.txt': ['Intune App Packager local package test v1']
   };
   return Object.entries(data).map(([path,lines])=>({path,file:new File([lines.join('\r\n')+'\r\n'],path.split('/').pop())}));
+}
+
+// Windows PowerShell also recognises typographic apostrophes as string delimiters.
+function psLiteral(text) {
+  return "'" + String(text).replace(/['\u2018-\u201b]/g, c => c+c) + "'";
 }
