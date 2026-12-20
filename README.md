@@ -1,69 +1,51 @@
+<p>
+  <a href="https://psappdeploytoolkit.com/"><img src="docs/assets/psadt.png" alt="PSAppDeployToolkit" height="64" align="middle"></a>
+  &nbsp; + &nbsp;
+  <a href="https://learn.microsoft.com/intune/"><img src="docs/assets/intune.svg" alt="Microsoft Intune" height="56" align="middle"></a>
+</p>
+
 # Intune App Packager
 
-Create a Win32 app package with PSAppDeployToolkit 4.1.8 in your browser. The site needs no tenant access, sign-in or upload service. A web worker builds the deployment and encrypts the package locally. Closing or reloading the tab clears the current files and settings.
+Build a Win32 app for Microsoft Intune without writing a PowerShell wrapper. Drop in an installer and its supporting files, then choose how to install, detect and remove the app.
 
-## Local preview
+The wizard bundles [PSAppDeployToolkit](https://psappdeploytoolkit.com/) and generates the `.intunewin` package, detection script and commands to paste into Intune.
 
-Run `node preview.cjs` and open [the wizard](http://127.0.0.1:4173/). The server reads the built files in `docs/`. The original preview filename links to the compiled wizard for older local servers. On Windows, use `docs/index.html` or the server directly.
+**Your files stay on your device.** The wizard never connects to your Intune tenant.
 
-1. Drop files onto **Source files**. A single folder becomes the payload root. Nested paths stay intact under `Files\`. Drop multiple folders together to keep them as siblings.
-2. Check the app name, version, architecture and install behaviour. The suggested package name is editable.
-3. Choose a target in **Installation**. Check silent arguments and the removal method. Custom commands use cmd.exe in the payload folder. The before and after PowerShell editors insert your code into the deployment script.
-4. Set a detection rule and choose any prompts or notifications. The default is silent deployment with Intune managing restarts.
-5. Select **Package review** and **Create package**. Download the `.intunewin` and detection `.ps1`. Copy the install and uninstall commands into Intune. The optional ZIP contains the same source files as the package. You can inspect the generated deployment script on **Download**.
+**[Open Intune App Packager](https://lewis-barry.github.io/PSADT-Web/)**
 
-For a prepared PSADT folder or a package that needs no wrapper, use [the original packager](http://127.0.0.1:4173/packager.html). It packages the selected files as supplied.
+## First package
 
-## Windows test
+1. In **Source files**, select **Load sample files**.
+2. Select **Review package**, then **Create package**.
+3. On **Download**, expand **View deployment script** to inspect the PowerShell that runs on the device.
 
-Choose **Load sample files**, then **Review package** and **Create package**. The sample wraps the files in `example/source`. Test the new output on an isolated Windows device. Use a device without an existing marker. An earlier raw package was accepted by Intune. The wrapped package still needs Windows installation, detection and removal tests.
+The browser builds the sample without running it. On Windows, the sample creates a text file under `%ProgramData%` during installation and removes it during uninstall.
 
-| Intune field | Sample value |
+## Your own app
+
+Drop your folder into **Source files**. In **App information**, enter the app name and version, then choose whether the installer runs as System or as the signed-in user.
+
+- **Installation.** Run an MSI, EXE, PowerShell script or batch file. Apply an MSI transform or patch, copy a file or supply your own command.
+- **Additional actions.** Run PowerShell before an upgrade or copy a configuration file after installation.
+- **Detection.** Match an exact version or accept newer releases. For per-user apps, check the signed-in user’s registry or AppData folders.
+- **User experience.** Keep installation silent or preview the progress window, notifications and prompts. Give users time to save their work before an app closes.
+
+## Intune settings
+
+| From the Download screen | Where to use it |
 | --- | --- |
-| App type | Windows app (Win32) |
-| Install behaviour | System |
-| Install command | `Invoke-AppDeployToolkit.exe -DeploymentType Install -DeployMode Silent` |
-| Uninstall command | `Invoke-AppDeployToolkit.exe -DeploymentType Uninstall -DeployMode Silent` |
-| Detection | Upload the downloaded detection script, run as 64-bit |
-| Device restart behaviour | Determine behavior based on return codes |
+| `.intunewin` | Upload it as a **Windows app (Win32)**. |
+| Install and uninstall commands | Paste both into **Program** and match the install behaviour shown in the wizard. |
+| Detection script (`.ps1`) | Under **Detection rules**, choose **Use a custom detection script** and upload the file. |
+| PSADT source (`.zip`) | Keep an editable copy of the deployment script, toolkit and original files. |
 
-Check that installation creates `%ProgramData%\IntuneAppPackager-PoC\installed-v1.txt` with the contents of `example/source/Files/marker.txt`. Detection should print `Detected` and return 0. Uninstall should remove the matching file and leave the folder. Detection should then return 1 with no output. The sample leaves a file with different contents alone and reports failure. The older `example/IntuneAppPackager-Test.intunewin` is a raw packaging fixture and uses different commands.
+The wizard accepts up to **4,000 files totalling 128 MiB**. Test installation, detection and removal on a Windows device before assigning the app more widely.
 
-## Packaging limits
+[Technical guide](docs/README.md) · [Windows test](docs/README.md#windows-test)
 
-- Add up to 4,000 source files totalling 128 MiB. The toolkit has its own allowance. Peak memory can be several times the input size. Empty folders, links and file permissions are omitted.
-- Check the app metadata, detection paths, installer arguments and process names yourself. The browser does not inspect MSI databases, sign your generated script or run Windows installers. Test custom code, user-context installs, exit codes, prompts and restart behaviour on Windows before assigning the app.
-- Treat both downloads as sensitive. The Intune package includes its content keys. Keep credentials, private keys, logs and unrelated files out of the source folder.
-- The site uses the ProfileVersion1 format with the 1.8.7.0 metadata layout. It runs independently of Microsoft's Content Prep Tool.
-- The plaintext ZIP is compressed with fflate. Web Crypto generates independent 32-byte encryption and MAC keys, a 16-byte IV and a SHA-256 digest of the ZIP. The payload contains HMAC-SHA256 over IV plus AES-256-CBC ciphertext, followed by the IV and ciphertext. The outer ZIP stores that payload and Detection.xml.
-- Format references include the [Microsoft Graph encryption metadata](https://learn.microsoft.com/en-us/graph/api/resources/intune-apps-fileencryptioninfo?view=graph-rest-1.0), [Microsoft Content Prep Tool](https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool) and [gotunewin format notes](https://github.com/jojonas/gotunewin/blob/main/doc/file_format.md).
+## Credits and licence
 
-## GitHub Pages
+The [PSAppDeployToolkit team](https://github.com/PSAppDeployToolkit/PSAppDeployToolkit) provides the Windows deployment engine. [fflate](https://github.com/101arrowz/fflate) handles ZIP compression. Microsoft provides the [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons).
 
-The deployment folder is `docs/`. It contains the wizard, the raw packager and `.nojekyll`. Both pages use embedded assets and local workers. No build step is needed on Pages.
-
-1. Check the site's intended visibility before publishing. Keep input folders and test packages outside the repository.
-2. In **Settings → Pages**, choose **Deploy from a branch**, the branch containing the files and **/docs**.
-3. Save, enable HTTPS and open the Pages URL. Test with the sample before using your own files.
-
-Review the [GitHub Pages publishing instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) and [usage limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). Protect publishing access. A future change to a hosted page can change how it handles files. For sensitive workloads, use a reviewed offline copy.
-
-## Development
-
-Edit `packaging/wizard.html` and `packaging/wizard.js` for the wizard. The PSADT generator lives in `packaging/psadt.js`. Both packagers use `core.js` and `worker.js`. The original raw packager uses `shell.html` and `app.js`. Use Node.js 22 or later and Python 3. No npm install is required.
-
-```sh
-node packaging/build.mjs
-node --test tests/package.test.mjs
-LARGE=1 node --test tests/package.test.mjs
-```
-
-Commit the updated static pages after building. Tests use the published worker, Python's zipfile and XML parser, and Node's crypto APIs to check package structure, metadata, integrity, file bytes and the source ZIP. They also check script generation, selected actions, detection, app settings and template rejection. The large test adds 128 MiB of random data.
-
-## Bundled dependencies
-
-The wizard includes the official [PSAppDeployToolkit 4.1.8 release](https://github.com/PSAppDeployToolkit/PSAppDeployToolkit/releases/tag/4.1.8). The [corresponding source](https://github.com/PSAppDeployToolkit/PSAppDeployToolkit/tree/4.1.8) is available from the PSADT project. The signed module and its `COPYING.Lesser` licence are preserved. The generator changes the editable front end, configuration and selected branding assets, removes the two empty placeholders and adds your payload.
-
-The builder reuses the verified template in `docs/index.html` on a clean checkout. To rebuild without the generated page, download `PSAppDeployToolkit_Template_v4.zip` from the release above and save it as `packaging/PSAppDeployToolkit-4.1.8.zip`. Both the builder and the worker verify SHA-256 `50cb8d32973fc7648060a48cad63912ecb5caca5a70754f37e83aa06bd380283`. Review the script generator, parameter changes and licence notices when upgrading the toolkit.
-
-The static pages also include fflate 0.8.3 and Microsoft Fluent UI System Icons with their MIT notices.
+Intune App Packager is licensed under the [GNU Lesser General Public License, version 3 or later](LICENSE) (`LGPL-3.0-or-later`). See the [GPLv3 terms](docs/GPL-3.0.txt) and [third-party credits and licences](docs/ATTRIBUTIONS.md).
