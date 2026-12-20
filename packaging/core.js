@@ -1,6 +1,5 @@
 // Shared by the browser UI, its dedicated worker and the Node interoperability test.
 'use strict';
-const MAX_BYTES = 128 * 1024 * 1024;
 const MAX_FILES = 4000;
 const CONTENT = 'IntuneWinPackage/Contents/IntunePackage.intunewin';
 const METADATA = 'IntuneWinPackage/Metadata/Detection.xml';
@@ -28,7 +27,6 @@ function checkFiles(entries,wrapped=false) {
     }
     paths.add(key);
     size += file.size;
-    if (size > MAX_BYTES + (wrapped?32*1024*1024:0)) throw Error('Choose files totalling 128 MiB or less.');
   }
   return size;
 }

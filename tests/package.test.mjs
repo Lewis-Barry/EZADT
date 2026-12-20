@@ -88,30 +88,11 @@ test('invalid input and missing setup stop packaging',async()=>{
   await assert.rejects(createPackage([item('test')],'other'));
   await assert.rejects(createPackage([item('empty','')],'empty'));
 });
-if (process.env.LARGE) test('128 MiB incompressible file, then over the limit',async()=>{
-  const f=item('setup.exe',randomBytes(128*1024*1024));
-  assert.throws(()=>checkFiles([f,item('extra.txt')]),/128 MiB/);
+if (process.env.LARGE) test('161 MiB payload round trips above the former size limits',async()=>{
+  const f=item('setup.exe',randomBytes(161*1024*1024));
+  assert.equal(checkFiles([f],true),f.file.size);
   await verify([f],f.path);
 });
-test('standalone Pages build runs the bundled worker without external scripts',async()=>{
-  const page=readFileSync(new URL('../docs/packager.html',import.meta.url),'utf8');
-  assert(!/<(?:link|script|img)\b[^>]*(?:src|href)=/i.test(page));
-  assert(page.includes("connect-src 'none'"));
-  const body=page.match(/<script id="worker" type="text\/plain">([\s\S]*?)<\/script>/)[1];
-  assert(body.includes(read('worker.js'))&&body.includes(read('core.js')));
-  assert(page.includes(read('app.js')));
-  const engine=async(entries,setup,progress)=>{
-    let result;
-    const self={postMessage(v){if(v.status)progress(v.status,v.percent);else result=v;}};
-    Object.assign(self,{self,crypto,Blob,File,TextEncoder,Uint8Array,ArrayBuffer,btoa});
-    runInNewContext(body,self);
-    await self.onmessage({data:{entries,setup}});
-    assert.equal(result.error,undefined);
-    return result;
-  };
-  await verify(sampleEntries(),'Install.cmd',engine,process.env.SAVE_SAMPLE==='1');
-});
-
 // Exercise the published wizard and its actual worker, without a tenant or installer.
 const wizardPage=readFileSync(new URL('../docs/index.html',import.meta.url),'utf8');
 const getBlock=id=>wizardPage.split('<script id="'+id+'" type="text/plain">')[1].split('</script>')[0];
@@ -136,14 +117,17 @@ const fixtureSetup=String.raw`
     values['Display name']=values.Name
   }
 `
-function wizard(setup='loadFixture()'){
+function runWizard(setup){
   const nodes=new Map();
   const document={
     documentElement:{dataset:{}},addEventListener(){},querySelectorAll:()=>[],
     querySelector(key){if(!nodes.has(key))nodes.set(key,{});return nodes.get(key);}
   };
-  return runInNewContext(wizardSource+fixtureSetup+'\n'+setup+'\n;({entries:sourceEntries(),settings:deploymentOptions(),issues:downloadIssues(),detection:scriptText(),name:packageName(),report:downloadIssues().length?null:settingsText("checksum")})',
+  return runInNewContext(wizardSource+fixtureSetup+'\n'+setup,
     {...shared,document,item,sampleEntries,preference:'system',systemTheme:{addEventListener(){}}});
+}
+function wizard(setup='loadFixture()'){
+  return runWizard(setup+'\n;({entries:sourceEntries(),settings:deploymentOptions(),issues:downloadIssues(),detection:scriptText(),name:packageName(),report:downloadIssues().length?null:settingsText("checksum")})')
 }
 async function runWorker({entries,settings},data=archive){
   let result;
@@ -159,7 +143,7 @@ const text=bytes=>new TextDecoder().decode(bytes);
 const frontend='Invoke-AppDeployToolkit.ps1';
 test('published wizard wraps the sample with the original PSADT release and returns the exact source ZIP',async()=>{
   assert(wizardPage.includes("connect-src 'none'"));
-  assert(workerSource.includes(read('psadt.js')));
+  for(const file of ['core.js','worker.js','psadt.js'])assert(workerSource.includes(read(file)));
   assert(wizardSource.includes(read('wizard.js')));
   const sample=wizard();
   assert.equal(sample.issues.length,0);
@@ -344,4 +328,41 @@ test('Dialog branding packages only the selected logo',async()=>{
   }
   const state=wizard("loadFixture();ux.brand.on=true;ux.brand.logo='Upload company logo'")
   assert(state.issues.some(x=>x.step===5&&x.reason.includes('company logo')))
+})
+
+test('all tooltip references cover the active installation, removal and registry methods',()=>{
+  const tips=runWizard(`
+    loadFixture()
+    draft().method="msi"
+    installation()
+    const tips=[]
+    const collect=(key,action)=>tips.push([key,fieldLabel(key,'',action)])
+    for(const key of Object.keys(toolkitFields))collect(key)
+    page=4
+    for(const key of Object.keys(intuneFields))collect(key)
+    page=2
+    for(const kind of Object.keys(installers)){
+      draft().method=kind
+      collect('Target file')
+      collect('Installation method')
+      if(kind!=='copy')collect('Installation arguments')
+    }
+    for(const action of ['set','unset']){
+      collect('Registry key',action)
+      collect('Value name',action)
+    }
+    page=3
+    for(let choice=0;choice<removalMethods.length;choice++){
+      removal().choice=choice
+      collect('Uninstall method')
+      if([2,3].includes(choice))collect('Uninstaller')
+      if([0,2,3].includes(choice))collect('Uninstallation arguments')
+    }
+    selectTarget(null)
+    collect('Target file')
+    tips
+  `)
+  for(const [key,html] of tips){
+    assert.match(html,/href="https:\/\/(psappdeploytoolkit\.com|learn\.microsoft\.com)\/[^"]+#[\w-]+" target="_blank" rel="noopener noreferrer"/,key)
+  }
 })

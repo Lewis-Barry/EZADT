@@ -1,8 +1,7 @@
 const http=require('node:http')
 const fs=require('node:fs')
 const project='/PSADT-Web/'
-const routes=new Map([['','index.html'],['index.html','index.html'],['Intune-Mockup.html','index.html'],
-  ['packager.html','packager.html']])
+const routes=new Map([['','index.html'],['index.html','index.html'],['Intune-Mockup.html','index.html']])
 
 function preview(){
   return http.createServer((req,res)=>{

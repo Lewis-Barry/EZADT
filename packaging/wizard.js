@@ -83,7 +83,7 @@ function downloadSettings(){
 function buildPanel(){
   if(downloads)return outputPreview()+'<details class="fold"><summary>'+I('Chevron Right')+'Package details</summary>'+
     '<p>PSAppDeployToolkit '+toolkitVersion+' · '+(downloads.size/1048576).toFixed(2)+' MiB</p><h3>SHA-256</h3><pre>'+downloads.sha256+'</pre></details>'+
-    '<details class="fold"><summary>'+I('Chevron Right')+'View deployment script</summary><pre>'+esc(downloads.script)+'</pre></details>'
+    '<details class="fold"><summary>'+I('Chevron Right')+'View deployment script</summary><pre class="powershell" id="deploymentScript" tabindex="0">'+highlightScript(downloads.script)+'</pre></details>'
   return '<section id="buildPanel"><h2>'+esc(packageName())+'.intunewin</h2>'+
     '<div role="status" id="buildStatus"></div><progress id="buildProgress" aria-label="Packaging progress" max="100" hidden></progress>'+
     '<div class="bar">'+B('Create package','buildDeployment()','primary','Box')+

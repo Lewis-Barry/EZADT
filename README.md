@@ -18,8 +18,6 @@ The wizard bundles [PSAppDeployToolkit](https://psappdeploytoolkit.com/) and gen
 
 Drop your folder into **Source files**. In **App information**, check the required name, publisher and version. The wizard fills these in from the selected MSI when available. Choose whether the installer runs as System or as the signed-in user.
 
-If you already have a PSADT deployment, select **Package an existing PSADT folder** before adding files. The direct packager keeps your scripts and folder structure.
-
 - **Installation.** Run an MSI, EXE, PowerShell script or batch file. Apply an MSI transform or patch, copy a file or supply your own command.
 - **Additional actions.** Run PowerShell before an upgrade or copy a configuration file after installation.
 - **Detection.** Match an exact version or accept newer releases. For per-user apps, check the signed-in user’s registry or AppData folders.
@@ -35,7 +33,7 @@ If you already have a PSADT deployment, select **Package an existing PSADT folde
 | PSADT source (`.zip`) | Keep an editable copy of the deployment script, toolkit and original files. |
 | Intune settings (`.txt`) | Save the commands, detection filename, return codes and package checksum with your deployment records. |
 
-The wizard accepts up to **4,000 files totalling 128 MiB**. Test installation, detection and removal on a Windows device before assigning the app more widely.
+The wizard accepts up to **4,000 files**. Test installation, detection and removal on a Windows device before assigning the app more widely.
 
 [Technical guide](docs/README.md) · [Windows test](docs/README.md#windows-test)
 

@@ -87,18 +87,14 @@ async function createPackage(entries, setup, progress=()=>{},includeSource=false
 self.onmessage = async ({data})=>{
   try {
     const progress=(status,percent)=>self.postMessage({status,percent});
-    let {entries,setup}=data;
-    if(data.deployment){
-      progress('Checking the toolkit',0);
-      const raw=atob(data.archive);
-      const archive=new Uint8Array(raw.length);
-      for(let i=0;i<raw.length;i++)archive[i]=raw.charCodeAt(i);
-      entries=await wrapDeployment(entries,data.deployment,archive);
-      setup=LAUNCHER;
-    }
-    const result=await createPackage(entries,setup,progress,!!data.deployment);
-    if(data.deployment)result.script=await entries.find(e=>e.path===FRONTEND).file.text();
-    self.postMessage(result,result.source?[result.bytes.buffer,result.source]:[result.bytes.buffer]);
+    progress('Checking the toolkit',0);
+    const raw=atob(data.archive);
+    const archive=new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++)archive[i]=raw.charCodeAt(i);
+    const entries=await wrapDeployment(data.entries,data.deployment,archive);
+    const result=await createPackage(entries,LAUNCHER,progress,true);
+    result.script=await entries.find(e=>e.path===FRONTEND).file.text();
+    self.postMessage(result,[result.bytes.buffer,result.source]);
   } catch(error) {
     self.postMessage({error:error.name==='NotReadableError'?'A file is no longer readable. Choose the files again.':error.message||'Packaging failed. Try a smaller folder.'});
   }

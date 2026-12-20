@@ -19,16 +19,16 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Rebuild and check committed pages
+      - name: Rebuild and check committed page
         run: |
           node packaging/build.mjs
-          git diff --exit-code -- docs/index.html docs/packager.html
-      - name: Test both packagers
+          git diff --exit-code -- docs/index.html
+      - name: Test the wizard
         run: node --test tests/*.test.mjs
       - name: Stage public files
         run: |
           mkdir _site
-          cp docs/index.html docs/packager.html docs/.nojekyll docs/GPL-3.0.txt _site/
+          cp docs/index.html docs/.nojekyll docs/GPL-3.0.txt _site/
           cp LICENSE _site/LGPL-3.0.txt
           cp packaging/fflate-LICENSE.txt _site/
           sed -e 's|(../LICENSE)|(LGPL-3.0.txt)|g' -e 's|(../packaging/fflate-LICENSE.txt)|(fflate-LICENSE.txt)|g' docs/ATTRIBUTIONS.md > _site/ATTRIBUTIONS.md

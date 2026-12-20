@@ -20,7 +20,7 @@ The wizard bundles the official v4 template. It generates a deployment script an
 | [GitHub logo](https://github.com/simple-icons/simple-icons/blob/13.21.0/icons/github.svg) | GitHub, via Simple Icons | [GitHub logos](https://github.com/logos) |
 | [Microsoft Intune icon](https://commons.wikimedia.org/wiki/File:Microsoft-intune.svg) | Microsoft, via Wikimedia Commons | [File details and usage notices](https://commons.wikimedia.org/wiki/File:Microsoft-intune.svg#Licensing) |
 
-Both HTML pages include the MIT notices for fflate and Fluent UI System Icons. The Microsoft Intune and PSADT logos identify which product each setting belongs to. Their respective owners retain their trademark rights.
+The wizard includes the MIT notices for fflate and Fluent UI System Icons. The Microsoft Intune and PSADT logos identify which product each setting belongs to. Their respective owners retain their trademark rights.
 
 ## Technical and design references
 
