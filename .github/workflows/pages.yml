@@ -25,6 +25,12 @@ jobs:
           git diff --exit-code -- docs/index.html
       - name: Test the wizard
         run: node --test tests/*.test.mjs
+      - name: Verify the wizard and downloads in Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.66.1
+          npx playwright install --with-deps chromium
+          node tests/browser.mjs
+          node tests/lifecycle-browser.mjs
       - name: Stage public files
         run: |
           mkdir _site
@@ -37,9 +43,23 @@ jobs:
         with:
           path: _site
 
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check generated scripts with Windows PowerShell
+        env:
+          PWSH: powershell.exe
+        run: node --test --test-name-pattern="PowerShell parses" tests/package.test.mjs
+
   deploy:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: check
+    needs: [check, windows]
     runs-on: ubuntu-latest
     permissions:
       pages: write

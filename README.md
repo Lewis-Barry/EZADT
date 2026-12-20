@@ -20,10 +20,12 @@ Drop your folder into **Source files**. In **App information**, check the requir
 
 - **Installation.** Run an MSI, EXE, PowerShell script or batch file. Apply an MSI transform or patch, copy a file or supply your own command.
 - **Additional actions.** Run PowerShell before an upgrade or copy a configuration file after installation.
-- **Detection.** Match an exact version or accept newer releases. For per-user apps, check the signed-in user’s registry or AppData folders.
+- **Detection.** Match an MSI product or related releases, check a copied file’s contents or look for an installed app. For per-user apps, check the signed-in user’s registry or AppData folders.
 - **User experience.** Keep installation silent or preview the progress window, notifications and prompts. Give users time to save their work before an app closes.
 
 ## Intune settings
+
+Review the [detection and removal rules](docs/README.md#detection-and-removal) before building. With MSI upgrade code detection, removal can uninstall a newer release. Choose **MSI product code** to limit removal to one product.
 
 | From the Download screen | Where to use it |
 | --- | --- |

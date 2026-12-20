@@ -41,17 +41,46 @@ function deploymentAction(a) {
       const key = ' -Key '+psLiteral(a.key.replace(':\\','\\'))+' -Name '+psLiteral(a.name);
       if(a.kind==='unset')return ['Remove-ADTRegistryKey'+key+' -ErrorAction Stop'];
       const type=a.type==='DWord'?'DWord':'String';
-      return ['Set-ADTRegistryKey'+key+' -Type '+type+' -Value '+psLiteral(a.data)+' -ErrorAction Stop'];
+      const value=type==='DWord'?String(Number(a.data)|0):psLiteral(a.data);
+      return ['Set-ADTRegistryKey'+key+' -Type '+type+' -Value '+value+' -ErrorAction Stop'];
     }
     default: throw Error('An action is missing. Check the installation and removal steps.');
   }
 }
+function msiProperties(args) {
+  return args?.trim()?' -AdditionalArgumentList '+psLiteral(args.trim()):'';
+}
+function msiInstallation(d,target) {
+  const install='Start-ADTMsiProcess -Action Install -FilePath '+target+
+    (d.transform?' -Transforms '+windowsPath(d.transform):'')+
+    (d.patch?' -Patches '+windowsPath(d.patch):'')+msiProperties(d.args)+' -ErrorAction Stop';
+  if(!d.patch)return [install];
+  if(!d.patchProduct||!d.patchedVersion)throw Error('Enter the MSI product code and patched version.');
+  const hive=d.system?'HKLM':'HKCU';
+  const paths=['','WOW6432Node\\'].map(view=>psLiteral(hive+':\\Software\\'+view+'Microsoft\\Windows\\CurrentVersion\\Uninstall\\'+d.patchProduct));
+  const query='@(Get-ItemProperty -LiteralPath '+paths.join(', ')+' -ErrorAction SilentlyContinue)';
+  const patch='Start-ADTMsiProcess -Action Patch -FilePath '+windowsPath(d.patch)+
+    (d.method==='msp'?msiProperties(d.args):'')+' -ErrorAction Stop';
+  return [
+    '$requiredVersion = [version]'+psLiteral(d.patchedVersion),
+    '$baseProducts = '+query,
+    "if ($baseProducts.Count -gt 1) { throw 'Multiple MSI registrations found. Check the product code.' }",
+    'if (!$baseProducts.Count) {',
+    '    '+(d.method==='msp'?"throw 'Install the base MSI before applying this patch.'":install),
+    '} elseif (($baseProducts[0].DisplayVersion -as [version]) -lt $requiredVersion) {',
+    '    '+patch,
+    '}',
+    '$updatedProducts = '+query,
+    'if ($updatedProducts.Count -ne 1 -or ($updatedProducts[0].DisplayVersion -as [version]) -lt $requiredVersion) {',
+    "    throw 'Windows Installer did not register the required patched version. Check the patch and MSI log.'",
+    '}'
+  ];
+}
 function installationLines(d) {
   const target=windowsPath(d.target);
   switch(d.method) {
-    case 'msi':return ['Start-ADTMsiProcess -Action Install -FilePath '+target+
-      (d.transform?' -Transforms '+windowsPath(d.transform):'')+
-      (d.patch?' -Patches '+windowsPath(d.patch):'')+argumentsFor(d.args)+' -ErrorAction Stop'];
+    case 'msi':
+    case 'msp':return msiInstallation(d,target);
     case 'exe':return [processLine(target,d.args,d.wait)];
     case 'ps1':return [processLine('"'+d.ps.executable+'"',d.ps.arguments,d.wait)];
     case 'cmd':
@@ -62,19 +91,52 @@ function installationLines(d) {
 }
 function removalLines(r) {
   switch(r.choice) {
-    case 0:return ['Start-ADTMsiProcess -Action Uninstall '+(r.product?'-ProductCode '+psLiteral(r.product):'-FilePath '+windowsPath(r.target))+argumentsFor(r.args)+' -ErrorAction Stop'];
-    case 1:return [
-      '$matchesFound = @(Get-ADTApplication -Name '+psLiteral(r.name)+' -NameMatch Exact'+
-        (r.vendor?' | Where-Object { $_.Publisher -eq '+psLiteral(r.vendor)+' }':'')+')',
-      "if ($matchesFound.Count -ne 1) { throw 'Expected one installed app.' }",
-      '$app = $matchesFound[0]',
-      "if (!$app.WindowsInstaller -and !$app.QuietUninstallStringFilePath) { throw 'No silent uninstaller found.' }",
-      "if ($app.WindowsInstaller -and !$app.ProductCode) { throw 'Missing MSI product code.' }",
-      'Uninstall-ADTApplication -InstalledApplication $app -ErrorAction Stop'
-    ];
+    case 0:{
+      const uninstall='Start-ADTMsiProcess -Action Uninstall ';
+      const suffix=msiProperties(r.args)+' -ErrorAction Stop';
+      if(r.family)return [
+        ...r.family,
+        "if ($matchedProducts.Count -gt 1) { throw 'Multiple matching MSI releases found. Select a product code.' }",
+        'if ($matchedProducts.Count -eq 1) {',
+        '    '+uninstall+'-ProductCode $matchedProducts[0]'+suffix,
+        '}'
+      ];
+      return [uninstall+(r.product?'-ProductCode '+psLiteral(r.product):'-FilePath '+windowsPath(r.target))+suffix];
+    }
+    case 1:{
+      const hive=r.scope==='User'?'HKEY_CURRENT_USER':'HKEY_LOCAL_MACHINE';
+      return [
+        '$matchesFound = @(Get-ADTApplication -Name '+psLiteral(r.name)+' -NameMatch Exact -IncludeUpdatesAndHotfixes'+
+          ' | Where-Object { '+(r.vendor?'$_.Publisher -eq '+psLiteral(r.vendor)+' -and ':'')+
+          '$_.PSPath -like '+psLiteral('*Registry::'+hive+'\\*')+' })',
+        'if ($matchesFound.Count) {',
+        "    if ($matchesFound.Count -ne 1) { throw 'Multiple installed apps match. Check the name and publisher.' }",
+        '    $app = $matchesFound[0]',
+        "    if (!$app.WindowsInstaller -and !$app.QuietUninstallStringFilePath) { throw 'No silent uninstaller found.' }",
+        "    if ($app.WindowsInstaller -and !$app.ProductCode) { throw 'Missing MSI product code.' }",
+        ...(r.blocked?.length?[
+          '    if (!$app.WindowsInstaller -and [IO.Path]::GetFileName($app.QuietUninstallStringFilePath) -in @('+r.blocked.map(psLiteral).join(', ')+')) {',
+          "        throw 'The list of blocked apps includes the silent uninstaller. Change Close applications.'",
+          '    }'
+        ]:[]),
+        // Internal EXE calls do not update the session. Collect the child result
+        // and classify it explicitly, including retry and reboot requests.
+        "    $removed = Uninstall-ADTApplication -InstalledApplication $app -PassThru -IgnoreExitCodes '*' -ErrorAction Stop",
+        "    if ($null -eq $removed.ExitCode) { throw 'The uninstaller returned no result. Check the deployment log.' }",
+        '    $adtSession.SetExitCode($removed.ExitCode)',
+        '    if ($removed.ExitCode -notin $adtSession.AppSuccessExitCodes -and $removed.ExitCode -notin $adtSession.AppRebootExitCodes) {',
+        '        throw "Uninstallation failed with code $($removed.ExitCode). Check the deployment log."',
+        '    }',
+        '}'
+      ];
+    }
     case 2:return [processLine(windowsPath(r.file),r.args)];
-    case 3:return [processLine('"$env:SystemRoot\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"',
-      ('-NoProfile -NonInteractive -File ".\\'+r.file+'" '+r.args).trim())];
+    case 3:{
+      const folder=r.ps?.architecture==='32-bit'?'SysWOW64':'System32';
+      const policy=r.ps?.policy==='Bypass'?' -ExecutionPolicy Bypass':'';
+      return [processLine('"$env:SystemRoot\\'+folder+'\\WindowsPowerShell\\v1.0\\powershell.exe"',
+        ('-NoProfile -NonInteractive'+policy+' -File ".\\'+r.file+'" '+r.args).trim())];
+    }
     case 4:return [cmdLine(r.command)];
     case 5:return ['Remove-ADTFile -LiteralPath '+expanded(r.path)+' -ErrorAction Stop'];
     default:throw Error('Choose an uninstallation method.');
@@ -96,7 +158,7 @@ function deploymentFunction(d,p) {
   const lines=['$adtSession.InstallPhase = "Pre-$($adtSession.DeploymentType)"'];
   if(p.close){
     const c=d.close;
-    const apps=c.apps.map(a=>'@{ Name = '+psLiteral(a.name)+(a.description?' ; Description = '+psLiteral(a.description):'')+' }');
+    const apps=c.apps.map(a=>'@{ Name = '+psLiteral(a.name.trim())+(a.description?' ; Description = '+psLiteral(a.description):'')+' }');
     if(p.prompt)lines.push('(Get-ADTStringTable).CloseAppsPrompt.CustomMessage = '+psLiteral(c.message));
     lines.push('Show-ADTInstallationWelcome -CloseProcesses @('+apps.join(', ')+')'+
       (c.block?' -BlockExecution':'')+(p.prompt?' -CustomText -CloseProcessesCountdown '+Number(c.seconds):' -Silent')+
@@ -160,6 +222,9 @@ function deploymentScript(template,d) {
 async function wrapDeployment(entries,d,archive) {
   checkFiles(entries);
   checkSetup(entries,d.target.replaceAll('\\','/'));
+  if(d.method==='msi'||d.method==='msp'){
+    for(const path of [d.transform,d.patch])if(path)checkSetup(entries,path.replaceAll('\\','/'));
+  }
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',archive)),n=>n.toString(16).padStart(2,'0')).join('');
   if(hash!==PSADT_SHA256)throw Error('The toolkit checksum does not match. Restore the PSADT 4.1.8 ZIP and try again.');
   const kit=fflate.unzipSync(new Uint8Array(archive));

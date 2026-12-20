@@ -114,13 +114,35 @@ function msiMetadata(size,read){
     if(length>2048)return ''
     return decoder.decode(new Uint8Array(data.buffer,offsets[id],length)).trim()
   }
-  const fields=new Map([['ProductName','Name'],['Manufacturer','Publisher'],['ProductVersion','Version']])
+  const fields=new Map([['ProductName','Name'],['Manufacturer','Publisher'],['ProductVersion','Version'],
+    ['ProductCode','ProductCode'],['UpgradeCode','UpgradeCode']])
   const result={}
   for(let i=0;i<rows;i++){
     const key=fields.get(cell(i))
     if(!key)continue
     const value=cell(rows+i)
     if(value&&!/[\x00-\x1f]/.test(value))result[key]=value
+  }
+  // SummaryInformation property 7 (PID_TEMPLATE) is independent of the MSI
+  // string pool. Ignore a missing or malformed summary without losing properties.
+  if(streams.has('\u0005SummaryInformation')){
+    try{
+      const summary=stream('\u0005SummaryInformation',1024*1024)
+      const section=u32(summary,44),count=u32(summary,section+4)
+      check(u16(summary,0)===0xfffe&&count<=256)
+      for(let i=0;i<count;i++){
+        const entry=section+8+i*8
+        if(u32(summary,entry)!==7)continue
+        const offset=section+u32(summary,entry+4),type=u32(summary,offset)
+        const size=u32(summary,offset+4)*(type===31?2:1)
+        check((type===30||type===31)&&size>0&&size<=512)
+        const bytes=new Uint8Array(summary.buffer,summary.byteOffset+offset+8,size)
+        const platform=new TextDecoder(type===31?'utf-16le':'windows-1252').decode(bytes).split(/[;\0]/)[0].trim().toLowerCase()
+        const arch=new Map([['intel','x86'],['','x86'],['x64','x64'],['arm64','ARM64']]).get(platform)
+        if(arch)result.Architecture=arch
+        break
+      }
+    }catch{ /* Unsupported platform metadata. The user can still set Architecture. */ }
   }
   return result
 }

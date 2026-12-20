@@ -9,8 +9,8 @@ Hover over a field icon or focus it with Tab. Select **View documentation** to o
 ## Package configuration
 
 1. Drop files onto **Source files**. A single folder becomes the payload root. Nested paths stay intact under `Files\`. Drop multiple folders together to keep them as siblings.
-2. In **App information**, check the name, publisher and version. All three are required. For MSI targets, the wizard reads ProductName, Manufacturer and ProductVersion from the base installer on your device. Select the target if the folder contains multiple installers. Manual edits take priority. Check the architecture, install behaviour and suggested package name.
-3. Choose a target in **Installation**. Check silent arguments and the removal method. Custom commands use cmd.exe in the payload folder. The before and after PowerShell editors insert your code into the deployment script.
+2. In **App information**, check the required name, publisher and version. For MSI targets, the wizard reads those fields, the product and upgrade codes and the platform from the base installer. Manual edits take priority. Set device requirements separately in Intune.
+3. Choose a target in **Installation**. For MSI files, enter properties such as `ALLUSERS=1`. PSADT adds quiet and restart suppression options. For EXE files, verify unattended operation before confirming the install and removal commands. Custom commands use cmd.exe in the payload folder. The before and after PowerShell editors insert your code into the deployment script.
 4. Set a detection rule and choose any prompts or notifications. The default is silent deployment with Intune managing restarts.
 5. Select **Package review** and **Create package**. Download the `.intunewin` and detection `.ps1`. Copy the install and uninstall commands into Intune. The optional ZIP contains the same source files as the package. You can inspect the generated deployment script on **Download**.
 6. Select **Download settings (.txt)** to keep the commands, return codes, detection filename and SHA-256 checksum. This file is for your records. It cannot restore a session.
@@ -22,9 +22,27 @@ In **User experience**, turn on **Dialog branding** and select **Edit** to choos
 
 Classic dialogs use a banner. The tray uses the main logo in both modes.
 
+## Detection and removal
+
+- **MSI releases.** When both codes are available, the wizard defaults to **MSI upgrade code**. It looks for one related product matching the installed publisher, version, account and registry view. Default removal targets that product, including a newer release. Multiple matches stop removal. Use **Edition text** to require a fixed part of the installed name when editions share an upgrade code. Use **MSI product code** if you only own one product. A friendly app name can differ from the installed name. Switching targets resets the detection rule.
+- **Patches.** Select an MSP alongside an MSI and enter the version that Windows will report after patching. A fresh installation applies both files. An existing product below the target version receives the patch. The wrapper checks the resulting version. Default removal uninstalls the product. A standalone MSP needs an installed base product, its product code, the patched version and a vendor-supported removal command. For patches that leave the version unchanged, use a custom command and a patch-specific detection script. Check any identity changes from transforms manually. Reselect any replaced MST or MSP.
+- **Installed apps.** Match the exact name and publisher in the install account. Removal skips absent apps, stops on multiple matches and requires a quiet uninstaller for an EXE. Use **User** for HKCU or profile locations. A 32-bit PowerShell installation defaults to a 32-bit removal host and registry value check. You can override these separately.
+- **Files and markers.** Copying a file links detection and removal to its destination. SHA-256 checks its contents. Choose **File exists** if the app changes the file. Accept a suggested registry value or shortcut only if the package owns it. That choice adds cleanup after removal. When the MSI product or installed app is known, the marker check also requires its registration.
+- **Timing and results.** Enter process names from Task Manager without `.exe`. Leave enough time after the close countdown for all deployment actions. Review the retry limits before enabling postponement. Enter successful child codes in **Installation** and use the exported wrapper codes in Intune. Keep 0 as success and 1618 as retry.
+
+Reviewing a finished build preserves the files and checksum. Changing package inputs requires a new build.
+
 ## Windows test
 
 On an isolated Windows device, test installation with the settings from **Download**. Run the detection script under the same account. Check that it prints `Detected` and returns 0. After uninstalling, check that detection returns 1 with no output.
+
+To record detection results, review the exported script and run this command in a 64-bit Windows PowerShell session under the intended account. The helper runs the script with your current permissions and reports the host, account, exit code, stdout and stderr.
+
+```powershell
+.\tests\Test-IntuneDetection.ps1 -Path .\Detect-Example.ps1
+```
+
+Repeat with a previous version and a newer release. Test any MST and MSP on both a clean device and one with the base MSI installed. Compare the PSADT log and launcher result with the Intune Management Extension logs on a pilot device.
 
 ## Packaging limits
 
@@ -39,7 +57,7 @@ On an isolated Windows device, test installation with the settings from **Downlo
 
 Run `node preview.cjs` and open the URL it prints. The server uses port 4173 when available. The wizard includes its assets and workers. The project path matches GitHub Pages.
 
-The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git and runs the packaging tests on pull requests and pushes to `main`. The workflow publishes only on a manual run from `main`. It stages the HTML file, credits, licences and `.nojekyll`. Keep installers and generated packages out of the repository.
+The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git and runs the packaging, Chromium and Windows PowerShell tests on pull requests and pushes to `main`. The workflow publishes only on a manual run from `main`. It stages the HTML file, credits, licences and `.nojekyll`. Keep installers and generated packages out of the repository.
 
 1. Once the workflow is on `main`, open **Settings > Pages** and choose **GitHub Actions** as the source. A branch source has its own automatic publishing rules.
 2. In **Actions > GitHub Pages**, select **Run workflow** on `main`.
@@ -47,7 +65,7 @@ The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard,
 
 ## Development
 
-Edit `packaging/wizard.html` and `packaging/wizard.js` for the wizard. The PSADT generator lives in `packaging/psadt.js`. The packaging logic lives in `core.js` and `worker.js`. The build and packaging tests require Node.js 22 or later and Python 3.
+Edit `packaging/wizard.html` and `packaging/wizard.js` for the wizard. Shared detection and validation rules live in `packaging/lifecycle.js`. The PSADT generator lives in `packaging/psadt.js`. The packaging logic lives in `core.js` and `worker.js`. The build and packaging tests require Node.js 22 or later and Python 3.
 
 ```sh
 node packaging/build.mjs
@@ -55,12 +73,15 @@ node --test tests/package.test.mjs
 LARGE=1 node --test tests/package.test.mjs
 ```
 
-The optional Chromium test starts a local server, opens the wizard and checks the downloads. Run it from the repository root.
+The PowerShell test runs when `pwsh` is on PATH or `PWSH` points to a PowerShell executable. It parses the generated scripts, checks file detection and uses stand-ins for installation and removal. On Windows it also queries the Windows Installer COM API. It never runs an installer.
+
+The Chromium tests start a local server, open the wizard and check the downloads. Run them from the repository root.
 
 ```sh
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 node tests/browser.mjs
+node tests/lifecycle-browser.mjs
 ```
 
 Commit the updated static page after building. Tests use the published worker, Python's zipfile and XML parser, and Node's crypto APIs to check package structure, metadata, integrity, file bytes and the source ZIP. They also check script generation, selected actions, detection, app settings and template rejection. The large test adds 161 MiB of random data.

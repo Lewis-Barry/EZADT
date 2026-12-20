@@ -18,14 +18,18 @@ function deploymentOptions(){
     name:values.Name.trim(),publisher:values.Publisher.trim(),version:values.Version.trim(),
     system:values['Install behaviour']==='System',arch:values.Architecture==='Architecture independent'?'':values.Architecture,
     target:files[primary],method:kind,args:d.args[kind],ps:kind==='ps1'?powerShellLaunch():null,
-    transform:files[transformIndex()],patch:active.includes(d.patch)?files[d.patch]:null,
+    transform:files[transformIndex()],patch:patched()?(kind==='msp'?files[primary]:files[d.patch]):null,
+    patchProduct:patched()?productCode():null,patchedVersion:patched()?d.patchedVersion:null,
     command:kind==='cmd'?('"'+files[primary]+'" '+(d.args.cmd||'')).trim():installCommand(),
     destination:d.destination.trim(),wait:processTarget()&&o['Wait for child processes']==='Yes',
     success:codeList(o[codeKeys[0]]),softReboot:codeList(o[codeKeys[1]]),reboot:codeList(o[codeKeys[1]]).concat(codeList(o[codeKeys[2]])),
-    stages:d.stages.map(s=>s.items.map(a=>({...a,file:files[a.source]}))),
+    stages:deploymentStages().map(items=>items.map(a=>({...a,file:files[a.source]}))),
     removal:{choice:r.choice,product:d.product,target:files[primary],file:files[r.files[r.choice]],
+      family:r.choice===0&&familyRule()?familyLines():null,ps:powerShellRemoval(),
+      scope:values['Install behaviour'],
+      blocked:r.choice===1&&plans[1].close&&close.block?close.apps.map(a=>a.name.trim()+'.exe'):[],
       args:r.choice===0?d.removeArgs:r.args[r.choice]||'',command:removeCommand(),
-      name:(r.name??values.Name).trim(),vendor:(r.vendor??values.Publisher).trim(),path:r.path??copiedPath()},
+      name:removeName(),vendor:removeVendor(),path:r.path??copiedPath()},
     plans,brand:{...brand,appIcon:deploymentLogo(brand),darkIcon:darkCompanyLogo(brand)},
     close:{...close,message:close.messageEdited?message(close.message):close.message},
     restart:{...restart,message:message(restart.message)},
@@ -62,12 +66,14 @@ function saveText(filename,text){
 function settingsText(sha256){
   const plans=['Install','Uninstall'].map(plan)
   const codes=returnCodeRows()
-  if(plans.some(p=>p.defer))codes.push([1602,'Retry'])
   const fields=[
     ['Name',values.Name.trim()],['Publisher',values.Publisher.trim()],
     ['Version',values.Version.trim()],['App architecture',values.Architecture],
     ['PSAppDeployToolkit',toolkitVersion],['Package',packageName()+'.intunewin'],
-    ['Package SHA-256',sha256],
+    ['Package SHA-256',sha256],['Detection',detectionSummaryText()],
+    ['Installation',installCommand().replaceAll('\n',' | ')],['Removal',removeCommand()],
+    ['Installer success codes',method()==='copy'?'0':draft().options['Success codes']],
+    ['MSI product code',meta().ProductCode],['MSI upgrade code',meta().UpgradeCode],
     ...plans.map(p=>[p.type+' command',p.command]),
     ...intuneSettings(),['Detection script',scriptName()]
   ]
@@ -92,7 +98,7 @@ function buildPanel(){
 function buildDeployment(){
   if(job)return
   show(7)
-  if(downloadIssues().length)return
+  if(downloadIssues().length||downloads)return
   const current=job={}
   const status=$('#buildStatus'), progress=$('#buildProgress')
   const [create,cancel]=document.querySelectorAll('#buildPanel button')
@@ -124,12 +130,13 @@ function buildDeployment(){
       current.worker.terminate()
       job=null
       downloads={
+        signature:buildSignature(),
         source:URL.createObjectURL(new Blob([data.source],{type:'application/zip'})),
         package:URL.createObjectURL(new Blob([data.bytes],{type:'application/octet-stream'})),
         size:data.bytes.length,sha256:data.sha256,script:data.script
       }
       show(7)
-      toast('Package ready.')
+      if(!window.matchMedia('(max-width: 640px)').matches)toast('Package ready.')
     }
     current.worker.postMessage({entries:sourceEntries(),deployment:deploymentOptions(),archive})
   }catch(e){
@@ -142,11 +149,11 @@ const appFields={Name:'Enter the app name.',Publisher:'Enter the publisher.',Ver
 const editedAppFields=new Set()
 let metadataWorker=null,metadataStatus=''
 function applyAppDefaults(properties){
-  const linked=values.Name===values['Display name']
   for(const key of Object.keys(appFields)){
     if(!editedAppFields.has(key))values[key]=properties[key]||''
   }
-  if(linked)values['Display name']=values.Name
+  if(!draft()?.manualDetection)values['Display name']=properties.Name||values.Name
+  if(properties.Architecture&&!draft()?.archEdited)values.Architecture=properties.Architecture
   syncCloseDefaults()
 }
 function readTargetInfo(i){
@@ -167,7 +174,13 @@ function readTargetInfo(i){
     worker.terminate()
     metadataWorker=null
     metadataStatus=Object.keys(appFields).every(k=>properties[k])?'':fallback
+    for(const key of ['ProductCode','UpgradeCode'])if(!validProductCode(properties[key]||''))delete properties[key]
+    draft().metadata=properties
     applyAppDefaults({Name:filename,...properties})
+    if(!draft().manualDetection){
+      values['Detection method']=identityDefault()
+      values['Product code']=properties.ProductCode||''
+    }
     syncRemoval()
     if(page===1){
       $('#metadataStatus').textContent=metadataStatus
@@ -176,8 +189,10 @@ function readTargetInfo(i){
         if(!editedAppFields.has(key))input.value=values[key]
         if(input.hasAttribute('aria-invalid'))validateAppField(input)
       }
+      $('[data-key="Architecture"]').value=values.Architecture
+      $('#architectureNote').innerHTML=architectureNote()
       if(!customPackageName)restorePackageName()
-    }else if([4,6,7].includes(page))show(page)
+    }else if([2,3,4,6,7].includes(page))show(page)
   }
   try{
     const url=URL.createObjectURL(new Blob([$('#msiWorker').textContent],{type:'text/javascript'}))
@@ -199,7 +214,7 @@ function appInformation(){
       '<span class="required-mark" aria-hidden="true">*</span></label><div><input id="app-'+key+'" required data-key="'+key+
       '" value="'+v(key)+'" aria-describedby="issue-'+key+'" oninput="update(this)" onblur="validateAppField(this)">'+
       '<div class="app-issue" id="issue-'+key+'" role="alert"></div></div></div>').join('')+
-    field('Architecture',['x64','x86','ARM64','Architecture independent'])+field('Install behaviour',['System','User'])+packageField()
+    field('Architecture',['x64','x86','ARM64','Architecture independent'])+'<div id="architectureNote">'+architectureNote()+'</div>'+field('Install behaviour',['System','User'])+packageField()
 }
 function validateAppField(input){
   const key=input.dataset.key

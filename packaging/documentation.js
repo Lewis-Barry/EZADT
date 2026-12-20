@@ -40,7 +40,9 @@ const fieldDocs={
   'App name':commandDoc('Get-ADTApplication','-name'),
   'App publisher':commandDoc('Get-ADTApplication','-filterscript'),
   'File to remove':commandDoc('Remove-ADTFile','-literalpath'),
-  'PowerShell architecture':processDoc('filepath'),
+  'PowerShell architecture':processDoc('filepath'),'Removal PowerShell':processDoc('filepath'),
+  'Removal policy':powershellGuide+'-executionpolicy-executionpolicy',
+  'Patched version':intuneGuide+'step-4-detection-rules',
   'Execution policy':powershellGuide+'-executionpolicy-executionpolicy',
   'Command template':commandGuide,'Removal command':commandGuide,
   'Windows notifications':balloonDoc('force'),'Installation progress':commandDoc('Show-ADTInstallationProgress'),
@@ -61,7 +63,8 @@ const fieldDocs={
   'PSADT logo':configGuide+'assets','Dark logo':configGuide+'assets','Classic banner':configGuide+'assets'
 }
 const installerDocs={
-  msi:[msiDoc('action'),msiDoc('filepath'),msiDoc('argumentlist')],
+  msi:[msiDoc('action'),msiDoc('filepath'),msiDoc('additionalargumentlist')],
+  msp:[msiDoc('action'),msiDoc('filepath'),msiDoc('additionalargumentlist')],
   exe:[commandDoc('Start-ADTProcess'),processDoc('filepath'),processDoc('argumentlist')],
   ps1:[powershellGuide+'syntax',powershellGuide+'-file----filepath-args',powershellGuide+'-file----filepath-args'],
   cmd:[commandGuide,processDoc('argumentlist'),commandGuide],

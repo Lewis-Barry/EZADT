@@ -367,6 +367,7 @@ main .field:has(.filename) .filename input{width:0}
 main .fold summary,main #advanced summary{padding:15px 0}
 main pre{padding:16px 18px;line-height:1.7}
 main .target-fields{margin-top:0}
+main .target-fields input[type=checkbox]{width:auto;min-height:0}
 main .install-stages{margin-top:26px;gap:20px}
 main .install-stage h2{font-size:16px;padding:18px 20px 10px;margin:0}
 main .stage-picker{padding:0 20px 14px}
@@ -554,17 +555,17 @@ const icons={"Timer":"<svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill
 const $=s=>document.querySelector(s), I=n=>icons[n]||'', B=(label,action,c='',icon='')=>'<button class="'+c+'" onclick="'+action+'">'+I(icon)+label+'</button>', go=(label,n,c='',i)=>B(label,'show('+n+')',c,i)
 const titles=['Source files','App information','Installation','Uninstallation','Detection','User experience','Package review','Download','Help','About'], symbols=['Folder','Apps','Box','Subtract Circle','Document Search','Person','Clipboard Task','Arrow Download','Question Circle','Info']
 let page=0,files=[],sizes=[],active=[],primary=null,timer
-const values={Name:'',Publisher:'',Version:'',Architecture:'x64','Install behaviour':'System','Display name':'','Version comparison':'This version or newer','Installation arguments':'/qn /norestart','Uninstallation arguments':'/qn /norestart','Restart behaviour':'Managed by Intune'}
+const values={Name:'',Publisher:'',Version:'',Architecture:'x64','Install behaviour':'System','Display name':'','Version comparison':'This version or newer','Installation arguments':'','Uninstallation arguments':'','Restart behaviour':'Managed by Intune'}
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'), v=k=>esc(values[k]),app=()=>v('Name')+' '+v('Version')
 // Original 32px PNG from https://github.com/PSAppDeployToolkit/PSAppDeployToolkit/blob/main/src/PSADT.Invoke/Properties/appIcon.ico
 const toolkitIcon='data:image/png;base64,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'
 const toolkitFields={
   Name:['AppName','PSADT uses this name to identify the app in logs and messages.'],
   Publisher:['AppVendor','PSADT records the company that publishes the app in the deployment log.'],
-  Version:['AppVersion','PSADT records the release you’re deploying. Changing this value also updates the detection script.'],
+  Version:['AppVersion','PSADT records this version in the deployment log.'],
   Architecture:['AppArch','Records the app architecture in the log and default filename. Choose device requirements separately in Intune.'],
-  'Installation arguments':['Start-ADTMsiProcess -ArgumentList','These options tell Windows Installer how to install the app. /qn hides the installer and /norestart prevents an automatic restart.'],
-  'Uninstallation arguments':['Start-ADTMsiProcess -ArgumentList','These options control how Windows Installer removes the app. /qn hides the uninstaller and /norestart prevents an automatic restart.'],
+  'Installation arguments':['Start-ADTMsiProcess -AdditionalArgumentList','Enter properties such as ALLUSERS=1. PSADT keeps its silent installation settings.'],
+  'Uninstallation arguments':['Start-ADTMsiProcess -AdditionalArgumentList','Enter any MSI properties needed for removal.'],
   'Source file':['Copy-Item -LiteralPath','Choose a file from the package to copy to the device.'],
   'PowerShell command':['Install-ADTDeployment','PSADT runs this PowerShell code in the order shown. Your browser never runs it.']
 
@@ -596,7 +597,7 @@ const intuneFields={
   'Package name':['Package filename · .intunewin','Names the file you upload to Intune. The packager adds the extension. Changing the filename leaves the app name unchanged.'],
   'Install behaviour':['Intune · Program · Install behavior','System runs the installer for the device. User runs it as the signed-in user. This sets the default detection scope.'],
   'Display name':['Detection script · $n · DisplayName','Enter the app name exactly as Windows lists it under Installed apps. The script checks for a matching registry entry.'],
-  Version:['Detection script · $v · DisplayVersion','The script compares the installed version with this number. Changing it also updates the version in App information.'],
+  Version:['Detection script · $v · DisplayVersion','The script compares the installed version with this number.'],
   'Version comparison':['Detection script · -ge or -eq','Choose “This version or newer” to accept later releases. Choose “Exact version” to accept only the version you entered.']
 }
 function fieldLabel(k,index='',action){
@@ -613,7 +614,7 @@ function fieldLabel(k,index='',action){
   const link='<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer" aria-label="View documentation for '+esc(k)+' on '+docName+' (opens in a new tab)">View documentation <span aria-hidden="true">↗</span></a>'
   return '<span class="field-name">'+k+'<img class="field-mark" src="'+icon+'" alt="'+name+'" tabindex="0" aria-describedby="'+id+'" onmouseenter="positionTip(this)" onfocus="positionTip(this)" onclick="event.preventDefault();this.focus();positionTip(this)"><span class="field-tip" role="group" id="'+id+'">'+esc(description)+'<code>'+esc(parameter)+'</code>'+link+'</span></span>'
 }
-function field(k,opts){let attr=' data-key="'+k+'" oninput="update(this)"';return '<label class=field>'+fieldLabel(k)+(opts?'<select'+attr+'>'+opts.map(o=>'<option '+(o===values[k]?'selected':'')+'>'+esc(o)+'</option>').join('')+'</select>':'<input'+attr+' value="'+v(k)+'">')+'</label>'}
+function field(k,opts,current=values[k]){let attr=' data-key="'+k+'" oninput="update(this)"';return '<label class=field>'+fieldLabel(k)+(opts?'<select'+attr+'>'+opts.map(o=>'<option '+(o===current?'selected':'')+'>'+esc(o)+'</option>').join('')+'</select>':'<input'+attr+' value="'+esc(current??'')+'">')+'</label>'}
 let customPackageName=''
 function defaultPackageName(){
   if(!values.Name.trim())return ''
@@ -632,18 +633,32 @@ function packageField(){
     '<div class="field"><span></span><div>'+B('Restore default name','restorePackageName()','link')+'</div></div>'
 }
 function update(el){
-let k=el.dataset.key
-if(Object.hasOwn(appFields,k)){
-  editedAppFields.add(k)
-  if(page===1)validateAppField(el)
+  const k=el.dataset.key
+  if(Object.hasOwn(appFields,k)){
+    editedAppFields.add(k)
+    if(page===1)validateAppField(el)
+  }
+  if(k==='Architecture'&&draft()){
+    draft().archEdited=true
+    draft().architecture=el.value
+  }
+  values[k]=el.value
+  if(page===1&&k==='Architecture')$('#architectureNote').innerHTML=architectureNote()
+  if(page===4&&draft()){
+    draft().manualDetection=true
+    delete draft().markerChanged
+  }
+  updateTarget(k,el.value)
+  if(!customPackageName&&$('#packageName')&&['Name','Version','Architecture'].includes(k))restorePackageName()
+  if(['Name','Executable','File path','File or folder path','Detection method'].includes(k))syncCloseDefaults()
+  if(k==='Install behaviour'){values['Installation scope']=scopes[el.value==='User'?1:0];if(detectionError())advancedOpen=true}
+  if(page===4&&draft()?.linkedRule&&Object.hasOwn(draft().linkedRule,k))delete draft().linkedRule
+  if(k==='File check')readCopyHash()
+  if(k==='Detection method'&&el.value===methods[6]&&!values['Product code'])values['Product code']=productCode()
+  if(k==='Detection method'||k==='Installation scope'){if(k==='Installation scope'&&el.value===scopes[0]&&extraPaths.some(p=>userRoot.test(p)))advancedOpen=true;refreshDetection(k);return}
+  if(page===4)editDetection()
 }
-if(k==='Name'&&values.Name===values['Display name'])values['Display name']=el.value;values[k]=el.value;updateTarget(k,el.value);if(!customPackageName&&$('#packageName')&&['Name','Version','Architecture'].includes(k))restorePackageName();
-if(['Name','Executable','File path','File or folder path','Detection method'].includes(k))syncCloseDefaults()
-if(k==='Install behaviour'){values['Installation scope']=scopes[el.value==='User'?1:0];if(detectionError())advancedOpen=true}
-if(page===4&&draft()?.linkedRule&&Object.hasOwn(draft().linkedRule,k))delete draft().linkedRule
-if(k==='Detection method'||k==='Installation scope'){if(k==='Installation scope'&&el.value===scopes[0]&&extraPaths.some(p=>userRoot.test(p)))advancedOpen=true;refreshDetection(k);return}
-if(page===4)editDetection();}
-const methods=['Automatic','Registry','File version','File or folder','Custom PowerShell','Registry value','MSI product code']
+const methods=['Automatic','Registry','File version','File or folder','Custom PowerShell','Registry value','MSI product code','MSI upgrade code']
 const scopes=['System only','User only','Either']
 const roots=['%LOCALAPPDATA%\\Programs','%LOCALAPPDATA%','%APPDATA%']
 const selectedRoots=new Set(roots)
@@ -654,59 +669,82 @@ Object.assign(values,{
   'Custom script':'','Check file version':'Yes'
 })
 Object.assign(intuneFields,{
+  'Detection version':['Detection script · DisplayVersion','Set the minimum or exact installed version. This leaves the app version unchanged.'],
+  'Installed publisher':['Detection script · Publisher','Enter the publisher shown in Installed apps.'],
+  'Edition text':['Detection script · DisplayName','If editions share an upgrade code, enter the part of the installed name that identifies this edition. Omit the version.'],
+  'File check':['Get-FileHash · SHA-256','Check the file contents to detect changes. Choose File exists if the app edits the file.'],
+  'Registry view':['Detection script · RegistryView','Select the view where the app writes the value. Native uses the device architecture.'],
   'Detection method':['Intune · Custom detection script','Automatic checks the registry first. If no version matches, it checks the files you select.'],
   'Installation scope':['Detection script · HKLM and HKCU','System checks the device. User checks the account running the script. Either accepts a match in either location.'],
   'Folder name':['Detection script · Relative folder','The script looks for this folder under each selected location. Leave it blank if the file sits directly in that location.'],
   Executable:['Detection script · FileVersion','Enter the filename, including .exe. The script reads the file version without running the app.'],
   'File path':['Detection script · Get-Item','Enter the full path to the installed file. The script reads its Windows file version.'],
   'File or folder path':['Detection script · Test-Path','Enter an exact path. A leftover folder can still count as an installation.'],
-  'Check file version':['Detection script · FileVersion','Choose No to accept any version of the executable. The registry check still uses the app version.'],
+  'Check file version':['Detection script · FileVersion','Choose No to accept any version of the executable. The registry check still uses the detection version.'],
   'Custom script':['Intune · Script file','Intune expects output and exit code 0 for a match. Your browser never runs the script.'],
   'Custom path':['Detection script · Search location','Enter a base folder such as %ProgramData%. The script adds the folder name and executable.']
 })
 Object.assign(values,{'Registry key':'','Value name':'','Expected data':'','Product code':''})
 Object.assign(intuneFields,{
-  'Registry key':['Detection script · Get-ItemPropertyValue','Use HKLM for a device setting or HKCU for the current user. The script reads the native registry view.'],
+  'Registry key':['Detection script · OpenSubKey','Use HKLM for a device setting or HKCU for the current user. Select the registry view that contains the value.'],
   'Value name':['Detection script · -Name','Enter the value name under the registry key.'],
   'Expected data':['Detection script · -ceq','Enter the exact text or decimal number to match. Leave blank to accept any data.'],
-  'Product code':['Detection script · Uninstall registry key','The product code must match the installed MSI. Use Automatic if later versions have different codes.']
+  'Product code':['Detection script · Uninstall registry key','Enter the installed product code in braces. Choose MSI upgrade code to include related releases.']
 })
 function detectionSuggestion(){
   const d=draft()
-  if(!d)return
+  if(!d||patched())return
   const path=path=>({label:path,fields:{'Detection method':methods[3],'File or folder path':path}})
   if(method()==='copy'&&!installError())return path(copiedPath())
   for(const a of d.stages[1].items.slice().reverse()){
-    if(a.kind==='set')return {label:a.key+'\\'+a.name,fields:{'Detection method':methods[5],'Registry key':a.key,'Value name':a.name,'Expected data':a.data}}
+    if(a.kind==='set')return {label:a.key+'\\'+a.name,fields:{'Detection method':methods[5],'Registry key':a.key,'Value name':a.name,'Expected data':a.type==='DWord'?String(Number(a.data)):a.data,'Registry view':'Native'}}
     if(a.kind==='shortcut')return path(a.path)
   }
-  if(method()==='msi'&&validProductCode(d.product))return {label:'MSI product code',fields:{'Detection method':methods[6],'Product code':d.product}}
+  if(method()==='msi'&&!familyRule()&&validProductCode(productCode()))return {label:'MSI product code',fields:{'Detection method':methods[6],'Product code':productCode()}}
 }
 function useSuggestion(){
   const rule=detectionSuggestion()
   if(!rule)return
   Object.assign(values,rule.fields)
+  delete draft().markerChanged
   draft().linkedRule=rule.fields
+  draft().manualDetection=true
   syncCloseDefaults()
   show(page)
 }
 function syncSuggestedRule(){
   const d=draft(),previous=d?.linkedRule
-  if(!previous)return
+  if(!previous){
+    if(d&&method()==='copy'&&!d.manualDetection&&!installError()){
+      d.linkedRule=detectionSuggestion().fields
+      Object.assign(values,d.linkedRule)
+    }
+    return
+  }
   if(!Object.entries(previous).every(([k,v])=>values[k]===v)){delete d.linkedRule;return}
   const next=detectionSuggestion()?.fields
+  if(method()!=='copy'&&[methods[3],methods[5]].includes(previous['Detection method'])){
+    // Consent to clean up a specific value or shortcut never transfers to a new path.
+    if(!detectedMarker()){
+      delete d.linkedRule
+      d.markerChanged=true
+      return
+    }
+    if(['File or folder path','Registry key','Value name'].some(k=>previous[k]!==next?.[k]))return
+  }
   if(next&&next['Detection method']===previous['Detection method']){
     Object.assign(values,next)
     d.linkedRule=next
   }else{
     delete d.linkedRule
-    values['Detection method']=methods[0]
+    d.manualDetection=false
+    values['Detection method']=identityDefault()
   }
 }
 function suggestedRule(){
   const rule=detectionSuggestion()
-  if(!rule||Object.entries(rule.fields).every(([k,v])=>values[k]===v))return ''
-  return '<div class="rule-suggestion">'+B('Use '+esc(rule.label),'useSuggestion()','link','Checkmark Circle')+'</div>'
+  if(!rule||!markerError()&&Object.entries(rule.fields).every(([k,v])=>values[k]===v))return ''
+  return '<div class="rule-suggestion">'+B('Use '+esc(rule.label)+(method()!=='copy'&&[methods[3],methods[5]].includes(rule.fields['Detection method'])?' and remove it on uninstall':''),'useSuggestion()','link','Checkmark Circle')+'</div>'
 }
 function registryValuePath(){
   return values['Registry key'].trim().replace(/^(HKLM|HKCU):?/i,'$1:')
@@ -717,36 +755,66 @@ function extraDetection(method){
   if(method===methods[5]){
     const path=registryValuePath(),expected=values['Expected data']
     const guard=/^HKCU/i.test(path)?'if ([Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { exit 1 }\n':''
-    return guard+'$v=Get-ItemPropertyValue -LiteralPath '+q(path)+' -Name '+q(values['Value name'])+' -EA 0\nif ($null -ne $v'+(expected?' -and [string]$v -ceq '+q(expected):'')+') '+pass+'\nexit 1'
+    const view=registryView()==='32-bit'?'Registry32':'Default'
+    const marker=detectedMarker(),numeric=marker?.type==='DWord'
+    const predicate=!expected?'':numeric?' -and $v -is [int] -and ([int64]$v -band 4294967295L) -eq '+Number(expected):' -and [string]$v -ceq '+q(expected)
+    return guard+[
+      '$base=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::'+(/^HKCU/i.test(path)?'CurrentUser':'LocalMachine')+', [Microsoft.Win32.RegistryView]::'+view+')',
+      '$key=$base.OpenSubKey('+q(path.slice(6))+')',
+      'if (!$key) { exit 1 }',
+      '$v=$key.GetValue('+q(values['Value name'])+')',
+      'if ($null -ne $v'+predicate+') '+pass,'exit 1'
+    ].join('\n')
   }
   const hive=values['Install behaviour']==='User'?'HKCU':'HKLM'
-  const paths=['','WOW6432Node\\'].map(w=>q(hive+':\\Software\\'+w+'Microsoft\\Windows\\CurrentVersion\\Uninstall\\'+values['Product code'].trim()))
-  const op=values['Version comparison']==='Exact version'?'-eq':'-ge'
-  return '$v=[version]'+q(values.Version)+'\nif (Get-ItemProperty -LiteralPath '+paths.join(',\n    ')+' -EA 0 | Where-Object {\n    ($_.DisplayVersion -as [version]) '+op+' $v\n}) '+pass+'\nexit 1'
+  const paths=['','WOW6432Node\\'].map(w=>q(hive+':\\Software\\'+w+'Microsoft\\Windows\\CurrentVersion\\Uninstall\\'+(patched()?productCode():values['Product code'].trim())))
+  const op=!patched()&&values['Version comparison']==='Exact version'?'-eq':'-ge'
+  return (hive==='HKCU'?'if ([Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { exit 1 }\n':'')+'$v=[version]'+q(detectionVersion())+'\nif (Get-ItemProperty -LiteralPath '+paths.join(',\n    ')+' -EA 0 | Where-Object {\n    ($_.DisplayVersion -as [version]) '+op+' $v\n}) '+pass+'\nexit 1'
 }
 
 function detectionOptions(){
-  const method=values['Detection method'],scope=values['Installation scope']
+  const method=patched()?methods[6]:values['Detection method'],scope=automaticScope()
   const auto=method===methods[0],registry=auto||method===methods[1]
   const user=scope!==scopes[0],system=scope!==scopes[1]
-  const bases=auto?[...(user?selectedRoots:[]),...extraPaths]:[]
+  const bases=auto?[...(user&&values.Executable.trim()?selectedRoots:[]),...extraPaths.filter(p=>user||!userRoot.test(p))]:[]
   return {method,scope,auto,registry,user,system,bases}
 }
-const userRoot=/%(?:localappdata|appdata|userprofile)%/i
+const userRoot=/%(?:localappdata|appdata|userprofile|homepath|onedrive(?:consumer|commercial)?)%/i
 function detectionError(){
   const {method,registry,user,bases}=detectionOptions()
-  if(method===methods[4])return values['Custom script'].trim()?'':'Paste your PowerShell script to enable copying and downloading.'
+  if(patched())return patchError()
+  if(markerError())return markerError()
+  if(method===methods[4]){
+    const script=values['Custom script'].replace(/#.*$/gm,'').trim()
+    if(!script)return 'Paste a PowerShell detection script.'
+    if(/^(?:exit\s+0|return)\s*;?$/i.test(script))return 'This script writes no output. Write a message and exit with code 0 when the app is present.'
+    return ''
+  }
+  if(method===methods[0]&&systemInstall()&&extraPaths.some(path=>userRoot.test(path)))
+    return 'A custom path uses a user profile. Remove the path or choose User in App information.'
+  if(registry&&systemInstall()&&values['Installation scope']===scopes[1])return 'System cannot check a user-only rule. Select System only or change Install behaviour to User.'
+  if(method===methods[7]&&(!meta().UpgradeCode||!meta().ProductCode||!installedPublisher()))return 'Select an MSI with an upgrade code and publisher or choose another detection method.'
+  if(draft()?.method==='copy'&&registry)return 'A file copy creates no Installed apps entry. Use the copied file or choose another detection rule.'
+  if(method===methods[7]&&removal()?.choice===1)return 'Installed app removal matches an exact name. Choose MSI removal or Registry detection.'
+  if(registry&&draft()?.method==='exe'&&/^(setup|installer|install)$/i.test(installedName()))
+    return 'Enter the installed app name from Windows Settings or choose a file rule.'
+  if(registry&&removal()?.choice===1){
+    if(removeName().toLowerCase()!==installedName().toLowerCase()||removeVendor().toLowerCase()!==installedPublisher().toLowerCase())
+      return 'The name or publisher differs from Uninstallation. Match both fields.'
+    if(values['Installation scope']!==scopes[systemInstall()?0:1])return 'Match the detection scope to the install account for Installed app removal.'
+  }
   if(method===methods[5]){
     if(!validKey(values['Registry key'].trim()))return 'Enter a registry key such as HKLM\\Software\\Contoso.'
     if(!values['Value name'].trim())return 'Enter a registry value name.'
     if(/^HKCU/i.test(registryValuePath())&&values['Install behaviour']==='System')return 'Choose User in App information to check HKCU.'
     return ''
   }
+  if(method===methods[6]&&productCode()&&values['Product code'].trim().toLowerCase()!==productCode().toLowerCase())return 'The product code differs from the selected MSI. Use its product code or change the removal settings.'
   if(method===methods[6]&&!validProductCode(values['Product code'].trim()))return 'Enter the MSI product code in braces.'
+  if(registry&&!installedPublisher())return 'Enter the publisher shown in Installed apps.'
   if(registry&&!values['Display name'].trim())return 'Enter the app name shown in Windows Settings.'
-  if(method!==methods[3]&&!/^\d+(?:\.\d+){1,3}$/.test(values.Version))return 'Enter a numeric version such as 5.2.1.'
-  if(method!==methods[3]&&values.Version.split('.').some(part=>Number(part)>2147483647))return 'Enter version numbers below 2147483648.'
-  if(method===methods[6])return ''
+  if(method!==methods[3]&&!numericVersion(detectionVersion()))return 'Enter two to four version numbers below 2147483648, such as 5.2.1.'
+  if(method===methods[6]||method===methods[7])return ''
   if(bases.length){
     if(!/^[^\\/:*?"<>|]+\.exe$/i.test(values.Executable))return 'Enter an executable filename such as Reader.exe.'
     if(/[:*?"<>|]|^[/\\]|(?:^|[/\\])\.\.(?:[/\\]|$)/.test(values['Folder name']))return 'Enter a folder relative to each search location.'
@@ -757,19 +825,24 @@ function detectionError(){
     if(!registry&&userRoot.test(path)&&values['Install behaviour']==='System')return 'Choose User in App information to check a profile folder.'
     if(registry&&!user&&userRoot.test(path))return 'Select User only or Either to check a profile folder.'
   }
+  if(verifyCopy()&&!draft().digest)return draft().hashError||'Wait for the file checksum.'
   return ''
 }
 function scriptText(){
   if(detectionError())return ''
+  return (markerOwner()?.script||'')+detectionBody()
+}
+function detectionBody(){
   const {method,registry,user,system,bases}=detectionOptions()
   if(method===methods[4])return values['Custom script']
+  if(method===methods[7])return msiDetection()
   if(method===methods[5]||method===methods[6])return extraDetection(method)
   const q=psLiteral
   const op=values['Version comparison']==='Exact version'?'-eq':'-ge'
   const lines=[],pass="{ Write-Output 'Detected'; exit 0 }"
   const guard='-not [Security.Principal.WindowsIdentity]::GetCurrent().IsSystem'
-  if(registry)lines.push('$n='+q(values['Display name']))
-  if(method!==methods[3])lines.push('$v=[version]'+q(values.Version))
+  if(registry)lines.push('$n='+q(installedName()))
+  if(method!==methods[3])lines.push('$v=[version]'+q(detectionVersion()))
   if(registry){
     const keys=h=>['','WOW6432Node\\'].map(w=>q(h+':\\Software\\'+w+'Microsoft\\Windows\\CurrentVersion\\Uninstall\\*')).join(',\n   ')
     if(system)lines.push('$k='+keys('HKLM'))
@@ -777,9 +850,11 @@ function scriptText(){
       if(system)lines.push('if ('+guard+') { $k+='+keys('HKCU')+' }')
       else lines.push('if ([Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { exit 1 }','$k='+keys('HKCU'))
     }
-    lines.push('if (Get-ItemProperty $k -EA 0 | Where-Object {',
-      '    $_.DisplayName -eq $n -and ($_.DisplayVersion -as [version]) '+op+' $v',
-      '}) '+pass)
+    const publisher=installedPublisher()
+    lines.push('$apps = @(Get-ItemProperty $k -EA 0 | Where-Object {',
+      '    $_.DisplayName -eq $n'+(publisher?' -and $_.Publisher -eq '+q(publisher):''),'})')
+    if(removal()?.choice===1)lines.push('if ($apps.Count -ne 1) { exit 1 }')
+    lines.push('if ($apps | Where-Object { ($_.DisplayVersion -as [version]) '+op+' $v }) '+pass)
   }
   const paths=registry?bases.map(base=>[base.replace(/\\+$/,''),values['Folder name'].replace(/\\+$/,''),values.Executable].filter(Boolean).join('\\')):
     [values[method===methods[2]?'File path':'File or folder path']]
@@ -792,7 +867,8 @@ function scriptText(){
     const loop=paths.length>1,indent=loop?'    ':''
     if(loop)lines.push('foreach ($path in '+(shared.length&&profile.length?'$paths':paths.map(q).join(',\n                  '))+') {')
     lines.push(indent+'$p=[Environment]::ExpandEnvironmentVariables('+(loop?'$path':q(paths[0]))+')')
-    if(method===methods[3]||(registry&&values['Check file version']==='No'))lines.push(indent+'if (Test-Path -LiteralPath $p '+(registry?'-PathType Leaf ':'')+'-EA 0) '+pass)
+    if(verifyCopy())lines.push(indent+'if ((Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -eq '+q(draft().digest)+') '+pass)
+    else if(method===methods[3]||(registry&&values['Check file version']==='No'))lines.push(indent+'if (Test-Path -LiteralPath $p '+(registry?'-PathType Leaf ':'')+'-EA 0) '+pass)
     else lines.push(indent+'$f=Get-Item -LiteralPath $p -EA 0',indent+'if (($f.VersionInfo.FileVersion -as [version]) '+op+' $v) '+pass)
     if(loop)lines.push('}')
   }
@@ -808,7 +884,13 @@ function refreshDetection(key){
 }
 function editDetection(){
   const error=detectionError()
-  if(page===4)$('#report').innerHTML=detectionReport()
+  if(page===4){
+    $('#report').innerHTML=detectionReport()
+    $('#suggestion').innerHTML=suggestedRule()
+    $('#cleanup').innerHTML=cleanupNote()
+    const check=$('#copyCheck')
+    if(check)check.hidden=!isCopiedFileRule()
+  }
   else{
     $('#ps').innerHTML=highlightScript()
     $('#ps').hidden=!!error
@@ -848,7 +930,7 @@ function restoreDetection(){
   $('#advanced summary').focus()
 }
 function advancedDetection(){
-  const {auto,user,system,bases}=detectionOptions()
+  const {auto,user,system}=detectionOptions()
   const check=(key,label,checked,handler,disabled=false)=>
     '<label><input type="checkbox" data-key="'+key+'" '+(checked?'checked ':'')+(disabled?'disabled ':'')+'onchange="'+handler+'">'+esc(label)+'</label>'
   let html='<details id="advanced" '+(advancedOpen?'open':'')+' ontoggle="if(this.isConnected)advancedOpen=this.open"><summary>'+I('Chevron Right')+'Advanced detection settings</summary>'
@@ -857,25 +939,28 @@ function advancedDetection(){
   if(auto){
     html+='<fieldset><legend>File locations</legend>'
     if(user)html+='<div class="checks">'+roots.map((path,i)=>check('root'+i,path,selectedRoots.has(path),'toggleRoot('+i+',this.checked)')).join('')+'</div>'
-    else html+='<p>Select User only or Either to include AppData.</p>'
+    else html+='<p>'+(systemInstall()?'Choose User in App information to check AppData.':'Select User only or Either to include AppData.')+'</p>'
     html+=extraPaths.map((path,i)=>'<div class="field"><label for="path'+i+'">'+fieldLabel('Custom path',i)+'</label><div class="filename"><input id="path'+i+'" value="'+esc(path)+'" placeholder="C:\\Program Files" oninput="extraPaths['+i+']=this.value;editDetection()">'+B('Remove','removePath('+i+')','link')+'</div></div>').join('')+
       B('Add custom path','addPath()','link','Add')+'</fieldset>'
-    if(bases.length)html+=field('Folder name')+field('Executable')+field('Check file version',['Yes','No'])
+    if(user||extraPaths.length)html+=field('Folder name')+field('Executable')+field('Check file version',['Yes','No'])
   }
   return html+B('Restore defaults','restoreDetection()','link restore','Arrow Sync')+'</details>'
 }
 function detectionReport(){
   const {method,registry,system,user,bases}=detectionOptions()
   if(detectionError()||method===methods[4])return ''
-  const version='version '+v('Version')+(values['Version comparison']==='Exact version'?' only':' or newer')
+  const version='version '+esc(detectionVersion())+(values['Version comparison']==='Exact version'?' only':' or newer')
   const lines=[]
   if(method===methods[5]){
     lines.push('The script checks <b>'+esc(registryValuePath())+'</b> for <b>'+v('Value name')+'</b>.',values['Expected data']?'The data must match <b>'+v('Expected data')+'</b>.':'Any data qualifies.')
+  }else if(method===methods[7]){
+    lines.push('The script checks for one MSI from '+esc(installedPublisher())+' with upgrade code '+esc(meta().UpgradeCode)+' and '+version+'.')
+    if(editionText())lines.push('The installed name must include <b>'+esc(editionText())+'</b>.')
   }else if(method===methods[6]){
-    lines.push('The script checks the '+(values['Install behaviour']==='User'?'current user’s':'device’s')+' uninstall entries for <b>'+v('Product code')+'</b>.','It accepts '+version+' with the same product code.')
+    lines.push('The script checks the '+(values['Install behaviour']==='User'?'current user’s':'device’s')+' uninstall entries for <b>'+esc(patched()?productCode():values['Product code'])+'</b>.','It accepts '+version+' with the same product code.')
   }else if(registry){
     const who=system?(user?'the device and the current user':'the device'):'the current user'
-    lines.push('The script looks for <b>'+v('Display name')+'</b> in the 32-bit and 64-bit registry entries for '+who+'.',
+    lines.push('The script looks for <b>'+v('Display name')+'</b>'+(installedPublisher()?' by '+esc(installedPublisher()):'')+' in the 32-bit and 64-bit registry entries for '+who+'.',
       'It accepts '+version+'.')
     if(bases.length){
       const file=[values['Folder name'],values.Executable].filter(Boolean).map(esc).join('\\')
@@ -883,26 +968,40 @@ function detectionReport(){
       lines.push('If no registry entry matches, the script looks for <b>'+file+'</b> in '+where+'. '+(values['Check file version']==='Yes'?'The same version rule applies.':'Any file version qualifies.'))
     }
   }else if(method===methods[2])lines.push('Intune checks for <b>'+v('File path')+'</b> '+version+'.')
+  else if(verifyCopy())lines.push('Intune checks that <b>'+v('File or folder path')+'</b> matches the source file’s SHA-256 checksum.')
   else lines.push('Intune detects the app if <b>'+v('File or folder path')+'</b> exists.')
-  const profile=registry?user:[methods[2],methods[3]].includes(method)&&userRoot.test(values[method===methods[2]?'File path':'File or folder path'])
-  const warning=profile&&values['Install behaviour']==='System'
-    ?note('SYSTEM skips user profiles. Select User in App information to check the current user.'):''
-  return '<h2>Detection summary</h2><ol>'+lines.map(line=>'<li>'+line+'</li>').join('')+'</ol>'+warning
+  const owner=markerOwner()
+  if(owner)lines.push('Windows must also list '+esc(owner.label)+' as installed.')
+  const warning=registry&&systemInstall()&&values['Installation scope']===scopes[2]
+    ?note('System checks only the device. Choose User in App information to include the signed-in account.'):''
+  return '<h2>Detection summary</h2>'+(lines.length===1?'<p>'+lines[0]+'</p>':'<ol>'+lines.map(line=>'<li>'+line+'</li>').join('')+'</ol>')+warning
+}
+function cleanupNote(){
+  const action=markerCleanup()
+  return action?note('After uninstallation, PSADT removes '+esc(action.kind==='delete'?action.path:action.key+'\\'+action.name)+'.'):''
 }
 function detection(){
   const {method,registry}=detectionOptions()
-  let html=field('Detection method',methods)+suggestedRule()
-  if(method===methods[5])html+=field('Registry key')+field('Value name')+field('Expected data')
-  else if(method===methods[6])html+=field('Product code')+field('Version')+field('Version comparison',['This version or newer','Exact version'])
+  if(patched())return (patchError()?guidance(patchError(),'error'):note('The patch requires product '+esc(productCode())+' at version '+esc(detectionVersion())+' or newer. Change these values in Installation.'))+scriptActions(true)
+  let html=field('Detection method',meta().UpgradeCode&&draft().method==='msi'&&meta().ProductCode?methods:methods.slice(0,7))+'<div id="suggestion">'+suggestedRule()+'</div>'
+  const versionFields=()=>field('Detection version',null,detectionVersion())+field('Version comparison',['This version or newer','Exact version'])
+  if(method===methods[5])html+=field('Registry key')+field('Value name')+field('Expected data')+field('Registry view',['Native','32-bit'],registryView())
+  else if(method===methods[6])html+=field('Product code')+versionFields()
+  else if(method===methods[7]){
+    html+=field('Installed publisher',null,installedPublisher())+field('Edition text').replace('<input ','<input placeholder="Optional" ')+versionFields()
+    if(removal()?.choice===0)html+=note('PSADT can remove a newer release. Choose MSI product code to limit removal to one product.')
+  }
   else if(method===methods[4]){
     html+='<label class="custom-script">'+fieldLabel('Custom script')+'<textarea spellcheck="false" data-key="Custom script" oninput="update(this)">'+v('Custom script')+'</textarea></label>'+
       note('For a match, write a message to standard output and exit with code 0. Your browser never runs the script.')
   }else{
-    html+=registry?field('Display name'):field(method===methods[2]?'File path':'File or folder path')
-    if(method!==methods[3])html+=field('Version')+field('Version comparison',['This version or newer','Exact version'])
+    html+=registry?field('Display name')+field('Installed publisher',null,installedPublisher()):field(method===methods[2]?'File path':'File or folder path')
+    if(method===methods[3]&&draft()?.method==='copy')html+='<div id="copyCheck" '+(isCopiedFileRule()?'':'hidden')+'>'+field('File check',['SHA-256','File exists'],values['File check']||'SHA-256')+'</div>'
+    if(method!==methods[3])html+=versionFields()
     if(registry)html+=field('Installation scope',scopes)+advancedDetection()
   }
   const error=detectionError()
+  html+='<div id="cleanup">'+cleanupNote()+'</div>'
   return html+'<section id="report" aria-live="polite">'+detectionReport()+'</section><div id="scriptError" role="status">'+esc(error)+'</div>'+scriptActions(true)
 }
 function scriptActions(withView=false){
@@ -923,19 +1022,23 @@ function viewScript(){
   },{once:true})
   d.showModal()
 }
-function detectionSummary(){
+function detectionSummaryText(){
   const {method,scope,registry,bases}=detectionOptions()
-  if(detectionError())return esc(method)+' · '+esc(detectionError())
+  if(detectionError())return method+' · '+detectionError()
   const parts=[method]
-  if(method===methods[5])parts.push(registryValuePath(),values['Value name'],values['Expected data']||'Any data')
-  if(method===methods[6])parts.push(values['Product code'],values.Version,values['Version comparison'])
-  if(registry)parts.push(scope,values['Display name'])
+  const owner=markerOwner()
+  if(owner)parts.push(owner.label)
+  if(method===methods[5])parts.push(registryValuePath(),values['Value name'],values['Expected data']||'Any data',registryView())
+  if(method===methods[6])parts.push(patched()?productCode():values['Product code'],detectionVersion(),patched()?'This version or newer':values['Version comparison'])
+  if(method===methods[7])parts.push(meta().UpgradeCode,installedPublisher(),editionText(),detectionVersion(),values['Version comparison'])
+  if(registry)parts.push(scope,values['Display name'],installedPublisher())
   if(method===methods[2])parts.push(values['File path'])
-  if(method===methods[3])parts.push(values['File or folder path'])
-  if(registry||method===methods[2])parts.push(values.Version,values['Version comparison'])
+  if(method===methods[3])parts.push(values['File or folder path'],verifyCopy()?'SHA-256':'Exists')
+  if(registry||method===methods[2])parts.push(detectionVersion(),values['Version comparison'])
   if(bases.length)parts.push(values.Executable+' in '+bases.join(', ')+(values['Check file version']==='No'?' (any file version)':''))
-  return parts.map(esc).join(' · ')
+  return parts.filter(Boolean).join(' · ')
 }
+function detectionSummary(){return esc(detectionSummaryText())}
 
 function note(t){return '<div class=hint>'+I('Info')+t+'</div>'}
 function toast(t){$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2600)}
@@ -1200,6 +1303,7 @@ function stageError(start=0){
   if(!draft())return ''
   for(const [s,{items,editing}] of draft().stages.entries()){
     if(s<start||s>=start+2)continue
+    if(items.some(actionProfileIssue))return 'An action in '+stageNames[s]+' uses a user profile. Choose User or use a device path.'
     if(editing)return 'Save or cancel your changes under '+stageNames[s]+'.'
     if(items.some(a=>a.kind==='copy'&&!active.includes(a.source)))return 'Edit or remove the file copy under '+stageNames[s]+'.'
   }
@@ -1207,7 +1311,9 @@ function stageError(start=0){
 }
 function installationSummary(start=0){
   if(!draft())return start?'':guidance(installError(),'error')
-  const [before,after]=draft().stages.slice(start,start+2)
+  const [before,last]=draft().stages.slice(start,start+2)
+  const cleanup=start&&markerCleanup()
+  const after=cleanup?{...last,items:[...last.items,cleanup]}:last
   const detail=start?'':[method()==='ps1'?'Windows PowerShell · '+powerShellSummary():'',optionsSummary()].filter(Boolean).join(' · ')
   const error=start?removalError():installError()||codeError()
   const main=error?guidance(error,'error'):(detail?'<div class="muted">'+detail+'</div>':'')+'<code>'+esc(start?removeCommand():installCommand())+'</code>'
@@ -1217,7 +1323,7 @@ function installationSummary(start=0){
   return '<ol class="install-order">'+group(before,start)+'<li><b>'+titles[start?3:2]+'</b>'+main+'</li>'+group(after,start+1)+'</ol>'+pending
 }
 
-const installers={msi:'Windows Installer',exe:'Run a program',ps1:'Run a PowerShell script',cmd:'Run a batch file',copy:'Copy a file',custom:'Custom command'}
+const installers={msi:'Windows Installer',msp:'Apply an MSI patch',exe:'Run a program',ps1:'Run a PowerShell script',cmd:'Run a batch file',copy:'Copy a file',custom:'Custom command'}
 const drafts=new Map()
 const draft=()=>drafts.get(primary)
 const method=()=>draft()?.method
@@ -1226,7 +1332,7 @@ const transformIndex=()=>method()==='msi'&&active.includes(draft().transform)?dr
 function defaultMethod(path){
   const ext=extension(path)
   if(ext==='bat')return 'cmd'
-  return ['msi','exe','ps1','cmd'].includes(ext)?ext:'copy'
+  return ['msi','msp','exe','ps1','cmd'].includes(ext)?ext:'copy'
 }
 function resetTargets(){
   selectTarget(null)
@@ -1234,25 +1340,19 @@ function resetTargets(){
   selectTarget(active[0]??null)
 }
 function selectTarget(i){
-  if(draft()?.linkedRule&&i!==primary){
-    const linked=draft().linkedRule
-    if(Object.entries(linked).every(([k,v])=>values[k]===v)){
-      values['Detection method']=methods[0]
-      for(const k of Object.keys(linked))if(k!=='Detection method')values[k]=''
-    }
-    delete draft().linkedRule
-  }
-  if(i!==primary)readTargetInfo(i)
+  if(i===primary)return
   primary=i
-  if(i==null)return
-  if(!drafts.has(i))drafts.set(i,{
+  if(i!=null&&!drafts.has(i))drafts.set(i,{
     ps:extension(files[i])==='ps1'?{architecture:'64-bit',policy:'Inherit',open:false}:null,
-    product:'',removals:{},patch:null,options:defaultOptions(),
+    product:'',removals:{},patch:null,patchedVersion:'',options:defaultOptions(),
     stages:stageNames.map(()=>({items:[],editing:null})),
-    method:defaultMethod(files[i]),args:{msi:'/qn /norestart'},transform:null,
-    destination:'',custom:'',uninstall:{},removeArgs:'/qn /norestart'
+    method:defaultMethod(files[i]),args:{},transform:null,
+    destination:'',custom:'',uninstall:{},removeArgs:''
   })
-  syncTarget()
+  if(i!=null)values.Architecture=draft().architecture||draft().metadata?.Architecture||(extension(files[i])==='msi'?'x64':values.Architecture)
+  resetIdentity()
+  readTargetInfo(i)
+  if(i!=null)syncTarget()
 }
 function syncTarget(){
   const d=draft()
@@ -1283,16 +1383,20 @@ function changeTarget(el){
   if(el.id==='removeMethod'||el.id==='removeFile'){
     const r=removal()
     if(el.id==='removeMethod')r.choice=+el.value
-    else r.files[r.choice]=el.value===''?null:+el.value
+    else {r.files[r.choice]=el.value===''?null:+el.value;r.exeConfirmed=false}
     show(3)
     $('#'+el.id).focus()
     return
   }
-  if(el.id==='patchFile')draft().patch=el.value===''?null:+el.value
+  if(el.id==='patchFile'){
+    draft().patch=el.value===''?null:+el.value
+    draft().patchedVersion=''
+    syncRemoval()
+  }
   if(el.id==='targetFile'){
     selectTarget(el.value===''?null:+el.value)
   }
-  if(el.id==='installMethod'){draft().method=el.value;syncTarget()}
+  if(el.id==='installMethod'){draft().method=el.value;resetIdentity();syncTarget()}
   if(el.id==='transformFile')draft().transform=el.value===''?null:+el.value
   show(page)
   $('#'+el.id).focus()
@@ -1306,12 +1410,24 @@ function updateTarget(k,value){
     if(page===2)$('#codeIssue').innerHTML=codeError()?guidance(codeError(),'error'):''
     return
   }
-  if(k==='MSI product code')d.product=value.trim()
+  if(k==='MSI product code'){
+    d.product=value.trim()
+    if(!d.manualDetection)values['Product code']=productCode()
+  }
+  else if(k==='Patched version')d.patchedVersion=value.trim()
+  else if(k==='Removal PowerShell')r.architecture=value
+  else if(k==='Removal policy')r.policy=value
   else if(k==='App name')r.name=value
   else if(k==='App publisher')r.vendor=value
   else if(k==='File to remove')r.path=value.trim()
-  else if(k==='Uninstallation arguments'&&r.choice!==0)r.args[r.choice]=value
-  else if(k==='Installation arguments')d.args[d.method]=value
+  else if(k==='Uninstallation arguments'&&r.choice!==0){
+    r.args[r.choice]=value
+    if(r.choice===2){r.exeConfirmed=false;$('#quiet-remove').checked=false}
+  }
+  else if(k==='Installation arguments'){
+    d.args[d.method]=value
+    if(method()==='exe'){d.exeConfirmed=false;$('#quiet-install').checked=false}
+  }
   else if(k==='PowerShell architecture')d.ps.architecture=value
   else if(k==='Execution policy')d.ps.policy=value
   else if(k==='Uninstallation arguments')d.removeArgs=value
@@ -1332,6 +1448,10 @@ function validFolder(path){return /^(?:[a-z]:\\|%[\w()]+%(?:\\|$)|\\\\[^\\]+\\[^
 function installError(){
   if(!draft())return 'Choose a target file in Installation.'
   if(!sourceFiles[primary]?.size)return 'The target file is empty. Choose a different file.'
+  if(['msi','msp'].includes(method())){
+    const issue=dependencyIssue()||patchError()||msiSwitchError(draft().args[method()])
+    if(issue)return issue
+  }
   if(['cmd','custom'].includes(method())&&files[primary].includes('%'))return 'Rename the target file to remove the percent sign before using cmd.exe.'
   if(method()==='copy'&&!validFolder(draft().destination.trim()))return 'Enter a destination folder such as C:\\ProgramData\\Contoso.'
   if(method()==='custom'&&(!draft().custom.includes('{file}')||!draft().custom.replaceAll('{file}','').replaceAll('"','').trim()))return 'Enter a command with {file} where the file path belongs.'
@@ -1384,7 +1504,12 @@ function installCommand(){
   const d=draft(),file=files[primary],quoted='"'+file+'"',args=(d.args[d.method]||'').trim()
   const suffix=args?' '+args:'',mst=transformIndex()
   switch(d.method){
-    case 'msi':return 'msiexec /i '+quoted+suffix+(mst==null?'':' TRANSFORMS="'+files[mst]+'"')+(active.includes(d.patch)?' PATCH="'+files[d.patch]+'"':'')
+    case 'msi':{
+      const full='msiexec /i '+quoted+(mst==null?'':' TRANSFORMS="'+files[mst]+'" TRANSFORMSSECURE=1')
+      if(!patched())return full+msiDefaults+suffix
+      return 'New installation\n'+full+' PATCH="'+files[d.patch]+'"'+msiDefaults+suffix+'\nExisting product '+productCode()+'\nmsiexec /update "'+files[d.patch]+'"'+msiDefaults+' REINSTALLMODE=ecmus REINSTALL=ALL'
+    }
+    case 'msp':return 'msiexec /update '+quoted+msiDefaults+' REINSTALLMODE=ecmus REINSTALL=ALL'+suffix
     case 'exe':return quoted+suffix
     case 'ps1':return 'powershell.exe '+powerShellLaunch().arguments
     case 'cmd':return 'cmd.exe /d /v:off /s /c "'+quoted+suffix+'"'
@@ -1392,6 +1517,8 @@ function installCommand(){
     case 'copy':return 'Copy '+file+' to '+d.destination.trim()
   }
 }
+// Mirrors InstallParams, UninstallParams and SilentParams in the bundled config.
+const msiDefaults=' REBOOT=ReallySuppress /QN'
 const codeDefaults={'Success codes':'0','Restart required':'3010','Restart initiated':'1641','Retry codes':'1618'}
 const codeTypes=['Success','Soft reboot','Hard reboot','Retry']
 Object.assign(toolkitFields,{
@@ -1399,6 +1526,9 @@ Object.assign(toolkitFields,{
   'Success codes':['Open-ADTSession -AppSuccessExitCodes','These codes mean the installer finished successfully.'],
   'Restart required':['Open-ADTSession -AppRebootExitCodes','Installation succeeded. A restart is still needed.'],
   'Restart initiated':['Open-ADTSession -AppRebootExitCodes','The installer has already started a restart.'],
+  'Patched version':['DisplayVersion','Enter the version Windows lists after this patch. Detection accepts this version or newer.'],
+  'Removal PowerShell':['Start-ADTProcess -FilePath','Use the PowerShell host that can load the removal script’s modules.'],
+  'Removal policy':['PowerShell -ExecutionPolicy','Inherit uses the current policy. Group Policy takes precedence.'],
   'MSI patch':['Start-ADTMsiProcess -Patches','Apply this MSP file with the selected installer.'],
   'Uninstall method':['Uninstall-ADTDeployment','Choose how the package removes this app.'],
   'MSI product code':['Start-ADTMsiProcess -ProductCode','Enter the product code from the installed MSI. Leave it blank to use the packaged MSI when available.'],
@@ -1423,11 +1553,16 @@ function codeError(){
     if(opts[k].trim()&&!/^-?\d+(?:(?:\s*,\s*|\s+)-?\d+)*$/.test(opts[k].trim()))return 'Enter whole numbers separated by commas in '+k+'.'
     for(const code of codes){
       if(code<-2147483648||code>2147483647)return 'Enter a 32-bit integer in '+k+'.'
+      if(code===0&&k!==codeKeys[0])return 'Keep 0 in Success codes. PSADT returns 0 after a successful installation.'
+      if(code>=60000&&code<61000)return 'PSADT reserves codes 60000 to 60999 for errors. Remove '+code+'.'
+      if(code===1618&&k!==codeKeys[3])return 'Move 1618 to Retry codes. PSADT uses it when a prompt times out.'
       if(code===1602&&['Install','Uninstall'].some(t=>plan(t).defer))return 'Code 1602 is reserved for postponements. Remove it from '+k+'.'
       if(seen.has(code))return 'Code '+code+' appears twice. Assign it to one outcome.'
       seen.add(code)
     }
   }
+  if(!seen.has(0))return 'Include 0 in Success codes. PSADT returns 0 after a successful installation.'
+  if(!seen.has(1618))return 'Include 1618 in Retry codes for installer conflicts and prompt timeouts.'
   if(!opts['Restart required'].trim()&&!opts['Restart initiated'].trim())return 'Enter at least one restart code for PSADT.'
   const time=opts['Timeout (minutes)'].trim()
   if(time&&(!/^\d+$/.test(time)||+time<1||+time>1440))return 'Enter 1 to 1440 minutes or leave the timeout blank.'
@@ -1463,7 +1598,9 @@ function resetOptions(){
 function defaultOptions(){return {...codeDefaults,'Wait for child processes':'No','Timeout (minutes)':''}}
 function returnCodeRows(){
   const opts=method()==='copy'?codeDefaults:draft().options
-  const rows=codeKeys.flatMap((k,i)=>codeList(opts[k]).map(n=>[n,codeTypes[i]]))
+  // PSADT normalises ordinary successful child results to zero.
+  const rows=[[0,'Success'],...codeKeys.slice(1).flatMap((k,i)=>codeList(opts[k]).map(n=>[n,codeTypes[i+1]]))]
+  if(['Install','Uninstall'].some(t=>plan(t).defer))rows.push([1602,'Retry'])
   for(const code of Object.values(codeDefaults).map(Number)){
     if(!rows.some(([n])=>n===code))rows.push([code,'Failed'])
   }
@@ -1471,7 +1608,7 @@ function returnCodeRows(){
 }
 function returnCodeTable(){
   if(!draft()||method()==='copy'||codeError())return ''
-  return '<h3>Return codes</h3>'+table(['Installer code','Intune result'],returnCodeRows())
+  return '<h3>Intune return codes</h3><p>PSADT returns 0 for installer success codes '+esc(draft().options['Success codes'])+'.</p>'+table(['PSADT code','Intune result'],returnCodeRows())
 }
 const removalMethods=['MSI product code','Installed app','Executable','PowerShell script','Custom command','Remove a file']
 const validProductCode=s=>/^\{[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\}$/i.test(s)
@@ -1486,9 +1623,10 @@ function removal(){
 }
 function syncRemoval(){
   const d=draft(),r=removal()
-  values['MSI product code']=d.product
-  values['App name']=r.name??values.Name
-  values['App publisher']=r.vendor??values.Publisher
+  values['MSI product code']=productCode()
+  values['Patched version']=d.patchedVersion
+  values['App name']=removeName()
+  values['App publisher']=removeVendor()
   values['File to remove']=r.path??copiedPath()
   values['Uninstallation arguments']=r.choice===0?d.removeArgs:r.args[r.choice]||''
 }
@@ -1498,8 +1636,10 @@ function removalFiles(r){
 function removalError(){
   const r=removal()
   if(!r)return ''
+  if(r.choice===0&&msiSwitchError(draft().removeArgs))return msiSwitchError(draft().removeArgs)
   if(r.choice===0&&!(method()==='msi'&&!draft().product)&&!validProductCode(draft().product))return 'Enter the MSI product code in braces or choose another method.'
-  if(r.choice===1&&!(r.name??values.Name).trim())return 'Enter the name shown in Installed apps.'
+  if(r.choice===1&&!removeName())return 'Enter the name shown in Installed apps.'
+  if(r.choice===1&&!removeVendor())return 'Enter the publisher shown in Installed apps.'
   if((r.choice===2||r.choice===3)&&!removalFiles(r).includes(r.files[r.choice]))return 'Choose an uninstaller or add one in Source files.'
   if([2,3].includes(r.choice)&&!sourceFiles[r.files[r.choice]]?.size)return 'The uninstaller is empty. Choose a different file.'
   if(r.choice===4&&!draft().uninstall[method()]?.trim())return 'Enter a removal command or choose another method.'
@@ -1510,15 +1650,20 @@ function removeCommand(){
   const r=removal()
   if(!r||removalError())return ''
   const choice=r.choice
-  if(choice===0)return ('msiexec /x '+(draft().product||'"'+files[primary]+'"')+' '+draft().removeArgs).trim()
+  if(choice===0){
+    const target=familyRule()?'<matching product for '+meta().UpgradeCode+'>':draft().product||'"'+files[primary]+'"'
+    return ('msiexec /x '+target+msiDefaults+' '+draft().removeArgs).trim()
+  }
   if(choice===1){
-    const vendor=(r.vendor??values.Publisher).trim()
-    return 'Find one exact match for '+(r.name??values.Name)+(vendor?' by '+vendor:'')+' and run its silent uninstaller.'
+    const vendor=removeVendor()
+    return 'Find one exact match for '+removeName()+(vendor?' by '+vendor:'')+' and run its silent uninstaller.'
   }
   if(choice===4)return draft().uninstall[method()].trim()
   if(choice===5)return "Remove-ADTFile -LiteralPath '"+(r.path??copiedPath()).replaceAll("'","''")+"'"
   const path='".\\'+files[r.files[choice]]+'"'
-  return ((choice===3?'powershell.exe -NoProfile -NonInteractive -File ':'')+path+' '+(r.args[choice]||'')).trim()
+  const ps=powerShellRemoval()
+  const host='%SystemRoot%\\'+(ps.architecture==='32-bit'?'SysWOW64':'System32')+'\\WindowsPowerShell\\v1.0\\powershell.exe'
+  return ((choice===3?host+' -NoProfile -NonInteractive '+(ps.policy==='Bypass'?'-ExecutionPolicy Bypass ':'')+'-File ':'')+path+' '+(r.args[choice]||'')).trim()
 }
 function removalPreview(){
   const issue=removalError()
@@ -1528,19 +1673,26 @@ function uninstallation(){
   if(!draft())return go('Choose target file',2,'link')
   syncRemoval()
   const r=removal(),choice=r.choice
-  let html=targetSelect('removeMethod',removalMethods.map((x,i)=>[i,x]),choice)
+  let html=targetSelect('removeMethod',removalMethods.map((x,i)=>[i,i===0&&familyRule()?'Matching MSI release':x]),choice)
   if(choice===0){
     toolkitFields['Uninstallation arguments']=msiRemoveHelp
-    html+=field('MSI product code')+field('Uninstallation arguments')
-    if(method()==='msi')html+='<p class="muted">Leave the code blank to use the packaged MSI.</p>'
+    if(familyRule())html+=note('PSADT removes one release that matches the rule in Detection. Multiple matches stop removal.')
+    else if(!patched())html+=field('MSI product code')
+    html+=field('Uninstallation arguments')+note('Enter MSI properties only. PSADT suppresses prompts and restarts.')
   }else if(choice===1){
-    html+=field('App name')+field('App publisher')+note('Removal stops if no app matches, several apps match or the app has no silent uninstaller.')
-  }else if(choice===4)html+=field('Removal command')
+    html+=field('App name')+field('App publisher')+note('Removal skips absent apps. Multiple matches or a missing silent uninstaller stop removal.')
+  }else if(choice===4)html+=field('Removal command')+(method()==='msp'?note('Use the vendor’s silent patch removal command. Verify that the patch supports removal.'):'')
   else if(choice===5)html+=field('File to remove')
   else{
     const list=removalFiles(r)
     toolkitFields['Uninstallation arguments']=['Start-ADTProcess -ArgumentList','Enter any options the uninstaller needs to run silently.']
     html+=targetSelect('removeFile',[['','Choose a file'],...list.map(i=>[i,files[i]])],list.includes(r.files[choice])?r.files[choice]:'')+field('Uninstallation arguments')
+  }
+  html+='<div id="cleanup">'+cleanupNote()+'</div>'
+  if(choice===2)html+=quietCheck('remove')
+  if(choice===3){
+    const ps=powerShellRemoval()
+    html+=field('Removal PowerShell',['64-bit','32-bit'],ps.architecture)+field('Removal policy',['Inherit','Bypass'],ps.policy)
   }
   return '<div class="target-fields">'+html+'</div><h2>'+(choice===1?'Removal plan':'Command preview')+'</h2><div id="removePreview" aria-live="polite">'+removalPreview()+'</div>'+installStages(2)
 }
@@ -1552,21 +1704,25 @@ function installPreview(){
 }
 function installation(){
   const d=draft(),kind=method(),base=defaultMethod(files[primary])
-  const param=['ps1','cmd'].includes(kind)?'Start-ADTProcess -ArgumentList':kind==='copy'?'Copy-Item -LiteralPath':kind==='msi'?'Start-ADTMsiProcess -FilePath':'Start-ADTProcess -FilePath'
+  const param=['ps1','cmd'].includes(kind)?'Start-ADTProcess -ArgumentList':kind==='copy'?'Copy-Item -LiteralPath':['msi','msp'].includes(kind)?'Start-ADTMsiProcess -FilePath':'Start-ADTProcess -FilePath'
   toolkitFields['Target file']=[kind==='custom'?'Command template · {file}':param,'Choose the file to run or copy. The other files stay in the package.']
   toolkitFields['Installation method']=[kind==='custom'?'Command template':param.split(' ')[0],'Choose how the package uses the target file. Changing the method updates the command preview.']
-  toolkitFields['Installation arguments']=kind==='msi'?msiArgsHelp:['Start-ADTProcess -ArgumentList','Enter the options to pass to the program or script.']
+  toolkitFields['Installation arguments']=['msi','msp'].includes(kind)?msiArgsHelp:['Start-ADTProcess -ArgumentList','Enter the options to pass to the program or script.']
   let html='<div class="target-fields">'+targetPicker()
   if(!d)return html+'</div>'+note('Choose the file to run or copy. The other files stay in the package.')
   const options=[...new Set([base,'copy','custom'])]
   html+=targetSelect('installMethod',options.map(k=>[k,installers[k]]),kind)
-  if(kind==='msi'&&transforms().length)html+=targetSelect('transformFile',[['','None'],...transforms().map(i=>[i,files[i]])],transformIndex()??'')
-  const patches=active.filter(i=>extension(files[i])==='msp')
-  if(kind==='msi'&&patches.length)html+=targetSelect('patchFile',[['','None'],...patches.map(i=>[i,files[i]])],active.includes(d.patch)?d.patch:'')
+  if(kind==='msi'){
+    html+=dependencyPicker('transformFile',transforms(),d.transform)
+    html+=dependencyPicker('patchFile',active.filter(i=>extension(files[i])==='msp'),d.patch)
+  }
+  if(patched())html+=patchFields()
   if(kind==='copy')html+=field('Destination folder')
   else if(kind==='custom')html+=field('Command template')+'<div class="field"><span></span><small class="muted">Use {file} for the quoted path, as in <code>reg.exe import {file}</code>.</small></div>'
   else html+=field('Installation arguments')
   if(kind==='ps1')html+=powerShellSettings()
+  if(kind==='exe')html+=quietCheck('install')
+  if(kind==='msi'||kind==='msp')html+=note('Enter MSI properties only. PSADT suppresses prompts and restarts.')
   html+=advancedInstall()
   return html+'</div><h2 id="installTitle">'+installTitle()+'</h2><div id="installPreview" aria-live="polite">'+installPreview()+'</div>'+installStages()
 }
@@ -1682,15 +1838,6 @@ function closureAdvice(d){
   if(!d.prompt)return 'Apps close without warning. Users may lose unsaved work.'
   return (d.defer?'The countdown starts after the last postponement. '+deferAdvice:'Users may lose unsaved changes when the countdown ends.')
 }
-// Never infer a running process from Setup.exe.
-function suggestedProcess(){
-  const name=values.Name.trim()
-  const fileKey={'File version':'File path','File or folder':'File or folder path'}[values['Detection method']]
-  const file=fileKey?values[fileKey]:values['Detection method']==='Automatic'?values.Executable:''
-  const exe=file.trim().split(/[\\/]/).pop()
-  if(/^[^,:*?"<>|]+\.exe$/i.test(exe)&&!/^(setup|install|installer|uninstall|msiexec)\.exe$/i.test(exe))return exe.slice(0,-4)
-  return name.replace(/\.exe$/i,'').replace(/[\s,\\/:*?"<>|]/g,'')
-}
 function closeMessage(d){
   if(d.apps.length!==1)return 'Save your work and close the applications listed below to continue.'
   const app=d.apps[0]
@@ -1699,7 +1846,7 @@ function closeMessage(d){
 function syncCloseDefaults(d=ux.close){
   const primary=d.apps.find(a=>a.primary)
   if(primary){
-    if(!primary.nameEdited)primary.name=suggestedProcess()
+    if(!primary.nameEdited)primary.name=''
     if(!primary.descriptionEdited)primary.description=values.Name.trim()
   }
   if(!d.messageEdited)d.message=closeMessage(d)
@@ -1730,21 +1877,21 @@ function restoreCloseField(key){
 function restoreCloseButton(key,label){
   return '<button type="button" class="link restore-close" onclick="restoreCloseField(\''+key+'\')">'+label+'</button>'
 }
-function processIssue(apps){
+function processIssue(apps,close=ux.close){
   if(!apps.length)return {error:'Select Add application and enter a process name.'}
   const seen=new Set()
   for(const [index,app] of apps.entries()){
     const name=app.name.trim()
-    if(!name)return {index,error:'Enter a process name in row '+(index+1)+' or remove the row.'}
+    if(!name)return {index,error:'Enter the process name from Task Manager in row '+(index+1)+'.'}
     if(/[,\\/:*?"<>|]/.test(name)||/\.exe$/i.test(name))return {index,error:'In row '+(index+1)+', enter one process name without a path or .exe.'}
     if(seen.has(name.toLowerCase()))return {index,error:'Row '+(index+1)+' repeats a process. Change the name or remove the row.'}
     seen.add(name.toLowerCase())
   }
-  return null
+  return processConflict(apps,close)
 }
-function uxError(){return ux.close.on?processIssue(ux.close.apps)?.error||'':''}
+function uxError(){return ux.close.on?processIssue(ux.close.apps)?.error||timingIssue(ux.close):''}
 function displayNames(d){
-  return d.apps.map(a=>esc(a.description.trim()||a.name.trim())).filter(Boolean).join(', ')
+  return d.apps.map(a=>esc((a.description.trim()?a.description.trim()+' · ':'')+a.name.trim()+'.exe')).join(', ')
 }
 function processTable(){
   const rows=editor.data.apps.map((a,i)=>{
@@ -1758,7 +1905,7 @@ function processTable(){
 function editProcess(i,key,value){
   const a=editor.data.apps[i]
   a[key]=value
-  if(a.primary)a[key+'Edited']=value!==(key==='name'?suggestedProcess():values.Name.trim())
+  if(a.primary)a[key+'Edited']=value!==(key==='name'?'':values.Name.trim())
   syncProcessEditor()
 }
 function rebuildProcesses(i){
@@ -1804,9 +1951,10 @@ function planLines(p){
   const lines=[],c=ux.close,verb=p.install?'installs':'uninstalls'
   if(outcomeEvent(p,'start'))lines.push('Windows shows a notification when '+(p.install?'installation':'removal')+' starts.')
   if(p.close){
-    if(uxError())lines.push('Choose which apps to close.')
+    if(uxError())lines.push(esc(uxError()))
     else{
       const names=displayNames(c)
+      if(p.prompt)lines.push('The full countdown leaves '+duration(remainingSeconds(c))+' for the deployment.')
       if(p.defer)lines.push('If a listed app is open, users can postpone '+(Number(c.times)===1?'once':'up to '+c.times+' times')+'. PSADT waits at least '+duration(c.interval*60)+' before asking again.')
       lines.push(p.prompt?(p.defer?'Once postponements run out, ':'If the apps are running, ')+'PSADT gives users '+duration(c.seconds)+' to close <b>'+names+'</b> before it closes them.':'PSADT closes <b>'+names+'</b> without warning.')
       if(c.block)lines.push('PSADT blocks these apps from reopening until the operation finishes.')
@@ -1829,7 +1977,7 @@ function commandTable(){
 function uxSummary(){
   if(uxError())return esc(uxError())
   if(!ux.close.on&&!ux.progress.on&&!ux.notices.on&&values['Restart behaviour']===restartOptions[0])
-    return 'Silent installation and removal. Intune manages restarts.'
+    return 'PSADT runs silently. Intune manages restarts.'
   return ['Install','Uninstall'].map(t=>'<b>'+t+' · '+plan(t).mode+'</b><ol class="steps">'+planLines(plan(t)).map(l=>'<li>'+l+'</li>').join('')+'</ol>').join('')
 }
 function intuneSettings(){
@@ -1851,7 +1999,7 @@ function handoffAdvice(){
   if(!restarts)text+=note('Check that the installer suppresses automatic restarts. '+(p.restart?'PSADT starts the countdown when a restart is required and a user is signed in.':'Check device policy for scheduled restarts.'))
   if(customCodes())text+=returnCodeTable()
   if(ux.close.on)text+=guidance(closureAdvice(ux.close),'warning')
-  if(plans.some(x=>x.defer))text+='<h3>Postponement</h3>'+table(['Return code','Intune result'],[['1602','Retry']])+
+  if(plans.some(x=>x.defer))text+='<h3>Postponement</h3>'+(customCodes()?'':table(['Return code','Intune result'],[['1602','Retry']]))+
     '<p>Intune retries up to three times, five minutes apart. PSADT waits at least '+duration(ux.close.interval*60)+' before it can prompt again. Check whether the installer also returns 1602 for cancellation.</p>'
   return text
 }
@@ -1883,7 +2031,6 @@ function experience(){
     const control=restart?'<select id="switch-restart" aria-label="Restart behaviour" onchange="values[\'Restart behaviour\']=this.value;refreshUX(this.id)">'+restartOptions.map(x=>'<option '+(x===values['Restart behaviour']?'selected':'')+'>'+x+'</option>').join('')+'</select>':switchControl('switch-'+key,item.label,enabled,"toggleUX('"+key+"')")
     const edit=enabled?'<button class="link" id="edit-'+key+'" aria-label="Edit '+item.label.toLowerCase()+'" '+(key==='notices'?'aria-expanded="'+eventsOpen+'" onclick="eventsOpen=!eventsOpen;refreshUX(this.id)"':'onclick="openUX(\''+key+'\')"')+'>'+(key==='notices'&&eventsOpen?'Hide':'Edit')+'</button>':''
     let row='<div class="ux-line">'+fieldLabel(item.label)+control+edit+'</div>'
-    if(method()==='msi'&&restart&&values['Restart behaviour']!==restartOptions[0]&&!['Installation arguments','Uninstallation arguments'].every(k=>/(^|\s)\/norestart(\s|$)/i.test(values[k])))row+=guidance('Check the MSI arguments. Without /norestart, Windows Installer may restart the device.','warning')
     if(!enabled)return row
     if(key==='notices'){
       if(eventsOpen)row+=renderEvents()
@@ -1947,7 +2094,7 @@ function uxFields(){
       if(d.defer){
         if(d.scope==='Both')html+=f('Postponement scope','deferScope',applyOptions)
         html+=f('Maximum postponements','times','number',99)+f('Time between prompts (minutes)','interval','number',1440)
-        html+='<p>Intune can retry three times, five minutes apart. A longer wait may use up those retries.</p>'
+        html+='<p>Intune retries up to three times, five minutes apart. After the last retry, installation waits for another evaluation.</p>'
       }
     }
     html+=guidance(closureAdvice(d),'warning')
@@ -2107,12 +2254,16 @@ function saveUX(event){
   const {key,data:d,index,pending}=editor
   if(pending)return
   if(key==='close'){
-    const issue=processIssue(d.apps)
+    const issue=processIssue(d.apps,d)
     if(issue){
       $('#uxError').textContent=issue.error
       $(issue.index===undefined?'#addApp':'#app-name-'+issue.index).focus()
       return
     }
+  }
+  if(key==='close'&&timingIssue(d)){
+    $('#uxError').textContent=timingIssue(d)
+    return
   }
   for(const input of document.querySelectorAll('#uxFields [required]')){
     if(!input.value.trim()){input.focus();$('#uxError').textContent='Enter a value before saving.';return}
@@ -2147,6 +2298,9 @@ function downloadIssues(){
   else if(!draft())add(2,'Choose a target file.')
   else{
     add(2,installError()||codeError()||stageError())
+    if(method()==='exe'&&!quietConfirmed('install'))add(2,'Verify that the EXE installs without prompts and select the confirmation box.')
+    if(removal().choice===2&&!quietConfirmed('remove'))add(3,'Verify that the EXE uninstalls without prompts and select the confirmation box.')
+    if(profileIssue())add(method()==='copy'&&userRoot.test(draft().destination)?2:3,profileIssue())
     add(3,removalError()||stageError(2))
     add(4,detectionError())
     add(5,uxError())
@@ -2182,6 +2336,7 @@ function downloadPage(){
 }
 function reviewButton(){
   const issue=downloadIssues()[0]
+  if(downloads&&!issue)return go('View downloads',7,'primary')
   return issue?go(issue.step===4?'Fix detection':'Edit '+titles[issue.step].toLowerCase(),issue.step,'primary'):B('Create package','buildDeployment()','primary')
 }
 function resetPreview(){
@@ -2194,14 +2349,9 @@ function interactiveNote(){
 function reviewChecks(){
   if(!draft())return guidance('Choose a target file in Installation.','error')
   let text=''
-  const rule=detectionSuggestion()
-  if(rule&&method()==='copy'&&values['Detection method']===methods[0])text+=guidance('Detection still checks Installed apps. In Detection, choose the copied file to check it instead.')
   const issue=downloadIssues()[0]
-  if(issue)text+=guidance(esc(issue.reason),'error')
-  if(values['Install behaviour']==='System'){
-    const profile=method()==='copy'&&userRoot.test(copiedPath())||draft().stages.some(s=>s.items.some(a=>a.kind!=='command'&&[a.path,a.destination,a.target,a.key].some(v=>userRoot.test(v)||/^HKCU/i.test(v))))
-    if(profile)text+=guidance('System runs these actions under the device account. Choose User in App information to change the signed-in user’s files or registry.','warning')
-  }
+  if(issue)text+=guidance(issue.reason,'error')
+  text+=architectureNote()
   return text+interactiveNote()
 }
 
@@ -2291,9 +2441,13 @@ systemTheme.addEventListener('change',()=>{
 let packageStep=0
 function show(n){
   if(n===7&&job)return
-  if(n<7||job)clearBuild()
+  clearTimeout(timer)
+  $('#toast').textContent=''
+  if(job)clearBuild()
   if(n<8)packageStep=n
   syncSuggestedRule()
+  if(method()==='copy'&&[2,3,4,6,7].includes(n))readCopyHash()
+  if(downloads&&(!draft()||downloadIssues().length||buildSignature()!==downloads.signature))clearBuild()
   page=n
   const ready=active.length>0,nav=i=>go(titles[i],i,n===i?'active':'',symbols[i])
   renderHeader()
@@ -2304,6 +2458,7 @@ function show(n){
     n===7?go('Back to review',6,'outline')+B('Start over','resetPreview()','link right'):
     (n?go('Go back',n-1,'outline'):'')+(n<6?(n===1?B('Continue','continueFromApp()','primary'):go('Continue',n+1,'primary'))+go('Review package',6,'outline'):reviewButton())
   if(!ready){document.querySelectorAll('aside button').forEach((b,i)=>b.disabled=i>0&&i<8);if(!n)document.querySelectorAll('footer button').forEach(b=>b.disabled=true)}
+  $('aside button.active')?.scrollIntoView?.({block:'nearest',inline:'nearest'})
   $('main').scrollTop=0;document.title=titles[n]+' | Intune App Packager'
 }
 const defaultUX=structuredClone(ux),defaultEvents=structuredClone(events)

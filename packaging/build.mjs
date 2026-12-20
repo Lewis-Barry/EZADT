@@ -28,7 +28,7 @@ const wizard=base
   .replace('<!-- DEPLOYMENT WORKER -->',()=>'<script id="deploymentWorker" type="text/plain">\n'+
     read('fflate-0.8.3.js')+'\n;\n'+core+'\n'+psadt+'\n'+read('worker.js')+'\n</script>')
   .replace('/*DEPLOYMENT CORE*/',()=>core)
-  .replace('/*DEPLOYMENT UI*/',()=>read('documentation.js')+'\n'+read('wizard.js'))
+  .replace('/*DEPLOYMENT UI*/',()=>[read('documentation.js'),read('lifecycle.js'),read('wizard.js')].join('\n'))
   .replace('<!-- TOOLKIT ARCHIVE -->',()=>'<script id="toolkit" type="text/plain">'+archive.toString('base64')+'</script>')
   .replace('<!-- LICENSES -->',()=>'<!-- fflate 0.8.3\n'+read('fflate-LICENSE.txt')+'-->');
 writeFileSync(file('../docs/index.html'),wizard);

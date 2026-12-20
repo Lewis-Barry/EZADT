@@ -124,7 +124,7 @@ function runWizard(setup){
     querySelector(key){if(!nodes.has(key))nodes.set(key,{});return nodes.get(key);}
   };
   return runInNewContext(wizardSource+fixtureSetup+'\n'+setup,
-    {...shared,document,item,sampleEntries,preference:'system',systemTheme:{addEventListener(){}}});
+    {...shared,clearTimeout,setTimeout,document,item,sampleEntries,preference:'system',systemTheme:{addEventListener(){}}});
 }
 function wizard(setup='loadFixture()'){
   return runWizard(setup+'\n;({entries:sourceEntries(),settings:deploymentOptions(),issues:downloadIssues(),detection:scriptText(),name:packageName(),report:downloadIssues().length?null:settingsText("checksum")})')
@@ -180,6 +180,9 @@ test('MSI wizard maps nested files, user scope, escaped data, stages and selecte
     selectTarget(0)
     Object.assign(values,{Name:"Reader's App",Publisher:'Publisher',Version:'3.1','Display name':'Reader','Install behaviour':'User'})
     draft().transform=1;draft().patch=2
+    draft().product='{12345678-1111-2222-3333-000000000000}'
+    draft().patchedVersion='3.2'
+    ux.close.apps[0].nameEdited=true;ux.close.apps[0].name='Reader'
     draft().stages[0].items.push({kind:'folder',path:'%AppData%\\\\Reader'})
     draft().stages[1].items.push({kind:'copy',source:3,destination:'%AppData%\\\\Reader'})
     draft().stages[2].items.push({kind:'command',command:'Write-Output 42'})
@@ -263,8 +266,8 @@ test('settings export follows custom codes, postponements and deployment command
     addFiles([item('Editor.msi')])
     Object.assign(values,{Name:'Éditeur',Publisher:'Exemple',Version:'2.0','Display name':'Editor','Install behaviour':'User'})
     customPackageName='Editor_2'
-    Object.assign(draft().options,{'Success codes':'0, 42','Retry codes':'999','Timeout (minutes)':'90'})
-    Object.assign(ux.close,{on:true,defer:true})
+    Object.assign(draft().options,{'Success codes':'0, 42','Retry codes':'1618, 999','Timeout (minutes)':'90'})
+    Object.assign(ux.close,{on:true,defer:true,apps:[{name:'Editor',description:'Editor'}]})
     syncCloseDefaults()
     syncTarget()
   `)
@@ -272,9 +275,9 @@ test('settings export follows custom codes, postponements and deployment command
   const lines=report.split('\r\n')
   for(const expected of ['Name\tÉditeur','Install behaviour\tUser','Package\tEditor_2.intunewin',
     'Detection script\tDetect-Editor_2.ps1','Installation time required\t90 minutes',
-    '42\tSuccess','999\tRetry','1618\tFailed','1602\tRetry',
+    'Installer success codes\t0, 42','0\tSuccess','999\tRetry','1618\tRetry','1602\tRetry',
     ...settings.plans.map(p=>p.type+' command\t'+p.command)])assert(lines.includes(expected),expected)
-  assert(!report.includes('1618\tRetry'))
+  assert(!report.includes('42\tSuccess'))
 })
 
 import {msiFixture} from './msi-fixture.mjs'
@@ -366,3 +369,228 @@ test('all tooltip references cover the active installation, removal and registry
     assert.match(html,/href="https:\/\/(psappdeploytoolkit\.com|learn\.microsoft\.com)\/[^"]+#[\w-]+" target="_blank" rel="noopener noreferrer"/,key)
   }
 })
+
+const product='{23170F69-40C1-2702-2301-000001000000}'
+const upgrade='{23170F69-40C1-2702-0000-000004000000}'
+const base=`addFiles([item('Editor.msi')])
+  Object.assign(values,{Name:'Editor',Publisher:'Contoso',Version:'2.1','Display name':'Editor'})
+`
+const deployment=state=>runtime.deploymentScript(text(template[frontend]),state.settings)
+const problem=(state,step,re)=>assert(state.issues.some(i=>i.step===step&&re.test(i.reason)),JSON.stringify(state.issues))
+test('summary platform and MSI identity drive family detection and removal',()=>{
+  const parse=new Function('self',getBlock('msiWorker')+'\nreturn msiMetadata')({})
+  for(const [platform,arch] of [['Intel','x86'],['x64','x64'],['Arm64','ARM64']]){
+    const b=msiFixture({identity:{product,upgrade,platform},publisher:'Contoso'})
+    const meta=parse(b.length,(p,n)=>new DataView(b.buffer,b.byteOffset+p,n))
+    assert.equal(meta.Architecture,arch)
+    assert.equal(meta.ProductCode,product)
+    assert.equal(meta.UpgradeCode,upgrade)
+    const state=wizard(base+'draft().metadata='+JSON.stringify(meta)+`
+      resetIdentity()
+      update({dataset:{key:'Name'},value:'Managed app'})
+      values.Version='2026.02'
+    `)
+    assert.equal(state.issues.length,0)
+    assert.match(state.detection,/RelatedProducts/)
+    assert(state.detection.includes(upgrade))
+    assert.match(state.detection,/Publisher -eq 'Contoso'.*-ge \[version\]'2.1'/)
+    assert.equal(state.detection.includes('WOW6432Node'),arch==='x86')
+    assert.doesNotMatch(state.detection,/Managed app|DisplayName|HKCU/)
+    assert.match(deployment(state),/matchedProducts.Count -gt 1[\s\S]*-ProductCode \$matchedProducts\[0\]/)
+  }
+})
+test('target changes reset manual detection, label edits preserve installed identity',()=>{
+  const state=wizard(base+`
+    update({dataset:{key:'Name'},value:'Portal name'})
+    update({dataset:{key:'Detection version'},value:'2.0'})
+  `)
+  assert.match(state.detection,/\$n='Editor'[\s\S]*\[version\]'2.0'/)
+  assert.equal(state.settings.version,'2.1')
+  const next=runWizard(base+`
+    values['Detection method']=methods[6];values['Product code']='old'
+    addFiles([item('New.msi')]);selectTarget(1)
+    ;[values['Product code'],values['Detection method'],values['Display name']]
+  `)
+  assert.deepEqual([...next],['','Automatic','New'])
+})
+test('system installs reject user-only checks and profile actions on both build paths',()=>{
+  for(const i of [0,1]){
+    const state=wizard(base+"values['Detection method']=methods["+i+"];values['Installation scope']='User only'")
+    problem(state,4,/user-only/)
+    assert.equal(state.detection,'')
+  }
+  const either=wizard(base+"values['Installation scope']='Either';values.Executable='Editor.exe'")
+  assert.doesNotMatch(either.detection,/HKCU|APPDATA/)
+  problem(wizard(base+String.raw`draft().stages[1].items.push({kind:'folder',path:'%APPDATA%\\Acme'})`),2,/profile/)
+  problem(wizard(base+"values['Detection method']=methods[4];values['Custom script']='exit 0'"),4,/no output/)
+})
+test('copy destination links detection and removal until manually overridden',()=>{
+  const copy=base+String.raw`
+    draft().method='copy';draft().digest='abcd';draft().destination='%ProgramData%\\Acme'
+    show(4)
+    draft().destination='%ProgramData%\\New'
+    show(7)
+  `
+  const state=wizard(copy)
+  assert.equal(state.issues.length,0)
+  assert.match(state.detection,/Get-FileHash -LiteralPath.*'abcd'/)
+  assert.match(wizard(copy+"values['File check']='File exists'").detection,/Test-Path -LiteralPath/)
+  assert(state.detection.includes(state.settings.removal.path))
+  assert.equal(state.settings.removal.path,'%ProgramData%\\New\\Editor.msi')
+  problem(wizard(copy+"values['Detection method']=methods[0]"),4,/file copy/)
+  problem(wizard(copy+String.raw`draft().destination='%LOCALAPPDATA%\\Acme';show(7)`),2,/profile/)
+})
+test('suggested markers generate cleanup and compare DWORD values numerically',()=>{
+  const set=base+String.raw`
+    draft().stages[1].items.push({kind:'set',type:'DWord',key:'HKLM\\Software\\Contoso',name:'Ready',data:'0001'})
+    useSuggestion()
+  `
+  const state=wizard(set)
+  assert.equal(state.issues.length,0)
+  assert.match(state.detection,/-band 4294967295L\) -eq 1/)
+  assert.match(deployment(state),/-Type DWord -Value 1[\s\S]*Uninstall-ADTDeployment[\s\S]*Remove-ADTRegistryKey.*Ready/)
+  assert.match(deployment(wizard(set+"draft().stages[1].items[0].data='4294967295';show(4)")),/-Type DWord -Value -1/)
+  problem(wizard(set+"delete draft().linkedRule"),4,/cleanup/)
+  const shortcut=wizard(base+String.raw`
+    draft().stages[1].items.push({kind:'shortcut',path:'C:\\ProgramData\\Editor.lnk',target:'C:\\Editor.exe'})
+    useSuggestion()
+  `)
+  assert.equal(shortcut.settings.stages[3][0].kind,'delete')
+})
+test('linked markers require the owning app and never transfer deletion to a different value',()=>{
+  const setup=base+String.raw`
+    draft().metadata={ProductCode:'${product}'}
+    draft().stages[1].items.push({kind:'set',type:'DWord',key:'HKLM\\Software\\Contoso',name:'Ready',data:'0'})
+    useSuggestion()
+  `
+  const state=wizard(setup)
+  assert(state.detection.includes(product))
+  assert.match(state.detection,/Count -ne 1\) \{ exit 1 \}[\s\S]*-eq 0\) \{ Write-Output/)
+  const changed=wizard(setup+"draft().stages[1].items[0].name='Other';show(7)")
+  problem(changed,4,/action changed/)
+  assert.equal(changed.settings.stages[3].length,0)
+})
+
+test('process selections, postponements and Intune timeouts are checked at build time',()=>{
+  const setup=base+`
+    ux.close.on=true
+    ux.close.block=true
+    files[0]='Setup.exe'
+    draft().method='exe'
+    draft().exeConfirmed=true
+    draft().uninstall.exe='remove.cmd'
+  `
+  problem(wizard(setup),5,/process name/)
+  for(const name of ['sETUp','msiexec','powershell','cmd','Invoke-AppDeployToolkit']){
+    problem(wizard(setup+"ux.close.apps[0].name='"+name+"'"),5,/deployment uses/)
+  }
+  const close=setup+"ux.close.apps[0].name='Editor';"
+  problem(wizard(close+"draft().options['Timeout (minutes)']='2'"),5,/timeout/)
+  problem(wizard(close+"Object.assign(ux.close,{defer:true,interval:60})"),5,/five minutes/)
+  assert.equal(wizard(close).issues.length,0)
+})
+test('installer and PSADT exit codes cannot conflict with Intune mappings',()=>{
+  for(const codes of ['42','0,60001','0,60008','0,1618']){
+    const state=wizard(base+"draft().options['Success codes']='"+codes+"'")
+    problem(state,2,/0|1618/)
+    assert.equal(state.report,null)
+  }
+  const state=wizard(base+"draft().options['Success codes']='0, 42'")
+  assert.match(state.report,/0\tSuccess/)
+  assert.doesNotMatch(state.report,/42\tSuccess|0\tFailed/)
+})
+test('removed transforms or patches require reselection even if the filename returns',()=>{
+  for(const [option,filename] of [['transform','Corporate.mst'],['patch','Fix.msp']]){
+    const state=wizard(base+"addFiles([item('"+filename+"')]);draft()."+option+"=1;active.splice(1,1);addFiles([item('"+filename+"')]);show(7)")
+    problem(state,2,/missing or empty/)
+    assert.equal(state.report,null)
+  }
+})
+const patchSetup=base+"addFiles([item('Fix.msp')]);draft().patch=1;draft().product='"+product+"';"
+test('MSI patches handle base, fresh and current installs and require a post-patch version',()=>{
+  problem(wizard(patchSetup),2,/version/)
+  problem(wizard(patchSetup+"draft().patchedVersion='2.1.0'"),2,/higher/)
+  const state=wizard(patchSetup+"draft().patchedVersion='2.2'")
+  assert.equal(state.issues.length,0)
+  const body=deployment(state)
+  assert.match(body,/if \(!\$baseProducts.Count\)[\s\S]*-Action Install.*-Patches[\s\S]*elseif.*-lt \$requiredVersion[\s\S]*-Action Patch[\s\S]*updatedProducts.Count/)
+  assert.match(state.detection,/\[version\]'2.2'/)
+  assert(state.detection.includes(product))
+  const msp=wizard("addFiles([item('Fix.msp')]);draft().product='"+product+"';draft().patchedVersion='2.2'")
+  assert.match(deployment(msp),/Install the base MSI before applying this patch/)
+  assert.doesNotMatch(deployment(msp),/-Action Install /)
+  const mismatch=wizard(patchSetup+"draft().patchedVersion='2.2';draft().metadata={ProductCode:'"+upgrade+"'}")
+  problem(mismatch,2,/differs from the base/)
+})
+test('MSI properties preserve quiet defaults, EXE installs require verification',()=>{
+  const props=wizard(base+String.raw`draft().args.msi='ALLUSERS=1 INSTALLDIR="C:\\Test Folder"';draft().removeArgs='REMOVE=ALL'`)
+  assert.equal(props.issues.length,0)
+  for(const key of ['InstallParams','SilentParams','UninstallParams']){
+    assert(text(template['Config/config.psd1']).includes(key+" = 'REBOOT=ReallySuppress /QN'"))
+  }
+  assert.match(props.report,/Installation\tmsiexec .*REBOOT=ReallySuppress \/QN ALLUSERS=1/)
+  assert.match(deployment(props),/-AdditionalArgumentList 'ALLUSERS=1 INSTALLDIR="C:\\Test Folder"'/)
+  assert.match(deployment(props),/-AdditionalArgumentList 'REMOVE=ALL'/)
+  for(const arg of ['/qb','REBOOT=Force','ALLUSERS=1 /forcerestart','/passive']){
+    problem(wizard(base+"draft().args.msi='"+arg+"'"),2,/properties/)
+    problem(wizard(base+"draft().removeArgs='"+arg+"'"),3,/properties/)
+  }
+  const exe=wizard("addFiles([item('Setup.exe')]);removal().choice=2;removal().files[2]=0")
+  problem(exe,2,/without prompts/)
+  problem(exe,3,/without prompts/)
+})
+test('installed app lookup shares scope and identity and preserves uninstaller results',()=>{
+  const state=wizard(base+'removal().choice=1')
+  assert.match(state.detection,/Publisher -eq 'Contoso'/)
+  assert.match(deployment(state),/Publisher -eq 'Contoso'.*HKEY_LOCAL_MACHINE[\s\S]*if \(\$matchesFound.Count\)[\s\S]*Uninstall-ADTApplication .* -PassThru[\s\S]*SetExitCode\(\$removed.ExitCode\)/)
+  problem(wizard(base+"removal().choice=1;removal().vendor='Different'"),4,/publisher/)
+})
+test('PowerShell removal inherits host and policy and supports an independent override',()=>{
+  const setup=base+String.raw`
+    addFiles([item('Install.ps1'),item('Remove.ps1')]);selectTarget(1)
+    Object.assign(draft().ps,{architecture:'32-bit',policy:'Bypass'})
+    removal().choice=3;removal().files[3]=2
+    Object.assign(values,{'Detection method':'Registry value','Registry key':'HKLM\\Software\\App','Value name':'Version'})
+  `
+  const state=wizard(setup)
+  assert.match(deployment(state),/SysWOW64.*Bypass.*Remove\.ps1/)
+  assert.match(state.detection,/Registry32/)
+  const other=wizard(setup+"removal().architecture='64-bit';removal().policy='Inherit';values['Registry view']='Native'")
+  assert.match(deployment(other),/System32.*NonInteractive -File .*Remove\.ps1/)
+  assert.doesNotMatch(other.detection,/Registry32/)
+})
+
+// Exercise only generated fixture code with test doubles. No payload is executed.
+const pwsh=process.env.PWSH||'pwsh'
+test('PowerShell parses generated scripts and exercises the deployment branches',
+  {skip:spawnSync(pwsh,['-NoProfile','-Command','exit 0']).error?.code==='ENOENT'?'PowerShell unavailable':false},()=>{
+    const family=wizard(base+'draft().metadata='+JSON.stringify({
+      ProductCode:product,UpgradeCode:upgrade,Publisher:'Contoso',Architecture:'x64'
+    })+";resetIdentity();values['Edition text']='(Pro)'")
+    const patch=wizard(patchSetup+"draft().patchedVersion='2.2'")
+    const installed=wizard(base+"removal().choice=1;draft().options['Success codes']='0, 42';Object.assign(ux.close,{on:true,scope:'Both',block:true,apps:[{name:'Editor',description:'Editor'}]})")
+    assert.match(deployment(installed),/QuietUninstallStringFilePath\) -in @\('Editor.exe'\)/)
+    const failure=deployment(installed).match(/\$failureCode = \$adtSession\.GetExitCode\(\)[\s\S]+?Close-ADTSession -ExitCode \$failureCode/)[0]
+    const dword=wizard(base+String.raw`
+      draft().stages[1].items.push({kind:'set',type:'DWord',key:'HKLM\\Software\\Contoso',name:'Ready',data:'4294967295'})
+      useSuggestion()
+    `)
+    const x86=wizard(base+'draft().metadata='+JSON.stringify({
+      ProductCode:product,UpgradeCode:upgrade,Publisher:'Contoso',Architecture:'x86'
+    })+';resetIdentity()')
+    const copy=wizard(base+String.raw`
+      draft().method='copy';draft().destination='%PACKAGER_TEST_ROOT%\\files'
+      draft().digest='${sha('sample')}'
+      show(4)
+    `)
+    const scripts=[family,patch,installed,dword,wizard(),x86,copy]
+      .flatMap(s=>[s.detection,deployment(s)])
+    const result=spawnSync(pwsh,['-NoProfile','-NonInteractive','-File','tests/lifecycle.ps1'],{
+      input:JSON.stringify({
+        scripts,copy:copy.detection,failure,patch:runtime.installationLines(patch.settings).join('\n'),
+        family:family.settings.removal.family.join('\n'),
+        remove:runtime.removalLines(installed.settings.removal).join('\n')
+      }),encoding:'utf8'
+    })
+    assert.equal(result.status,0,result.stderr||result.stdout)
+  })
