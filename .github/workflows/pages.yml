@@ -53,9 +53,13 @@ jobs:
         with:
           node-version: 22
       - name: Check generated scripts with Windows PowerShell
+        # Let Windows PowerShell build its own module path without PowerShell 7 modules.
+        shell: cmd
         env:
           PWSH: powershell.exe
-        run: node --test --test-name-pattern="PowerShell parses" tests/package.test.mjs
+        run: |
+          set "PSModulePath="
+          node --test --test-name-pattern="PowerShell parses" tests/package.test.mjs
 
   deploy:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
