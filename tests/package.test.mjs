@@ -270,6 +270,18 @@ test('PowerShell, EXE, file copy, custom command and uninstaller choices stay di
   assert.match(remove(4,{command:'Uninstall.cmd'}),/ComSpec.*Uninstall.cmd/);
   assert.match(remove(5,{path:'%AppData%\\a.ini'}),/Remove-ADTFile -LiteralPath/);
 });
+test('package review recommends Intune assignment notifications by restart manager',()=>{
+  for(const manager of ['Managed by Intune','Managed by PSADT','No automatic restart']){
+    const review=runWizard(`loadFixture()
+      ux.notices.on=false
+      ux.progress.on=true
+      values['Restart behaviour']='${manager}'
+      packageReview('Test.intunewin')`)
+    assert.match(review,/End user notifications/)
+    assert.equal(review.includes('Show toast notifications for computer restarts'),manager==='Managed by Intune')
+    assert.equal(review.includes('Hide all toast notifications'),manager!=='Managed by Intune')
+  }
+})
 test('managed restart is limited to soft reboot codes and an active user',()=>{
   const {settings}=wizard(`
     loadFixture()

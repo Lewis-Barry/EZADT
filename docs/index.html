@@ -5280,11 +5280,17 @@ function reviewChecks(){
   return text+architectureNote()
 }
 
+function intuneNotificationAdvice(){
+  const intuneRestarts=values['Restart behaviour']===restartOptions[0]
+  const goal=intuneRestarts?'keep only restart alerts':'silence Intune alerts'
+  const option=intuneRestarts?'Show toast notifications for computer restarts':'Hide all toast notifications'
+  return note('<span>To '+goal+', set <strong>End user notifications</strong> to <strong>'+option+'</strong> in each Intune app assignment.</span>')
+}
 function packageReview(result){
   const rows=[active.map(i=>esc(files[i])).join(', '),app()+(values.Publisher.trim()?' · '+v('Publisher'):'')+' · '+v('Architecture')+' · '+v('Install behaviour')+'<div class=package-output>'+result+'</div>',
     installationSummary(),
     installationSummary(2),
-    detectionSummary(),uxSummary()]
+    detectionSummary(),uxSummary()+intuneNotificationAdvice()]
   return reviewChecks()+upgradeReview()+table(['Section','Configuration',''],rows.map((x,i)=>[titles[i],x,go('Edit',i,'link')]),'summary')+
     (customCodes()&&!codeError()?returnCodeTable():'')+troubleshooting()
 }
