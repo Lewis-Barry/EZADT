@@ -21,7 +21,9 @@ if(!archive)throw Error('Place PSAppDeployToolkit_Template_v4.zip from release 4
 const digest=createHash('sha256').update(archive).digest('hex');
 if(!psadt.includes("const PSADT_SHA256 = '"+digest+"'"))throw Error('Unexpected PSADT template checksum.');
 const wordmark=theme=>readFileSync(file(`../docs/assets/psadt-${theme}-navheader.png`),'base64');
+const logo=readFileSync(file('../docs/assets/ezadt.svg'),'base64');
 const wizard=base
+  .replaceAll('/*EZADT LOGO*/',()=>logo)
   .replace('/*PSADT LIGHT*/',()=>wordmark('light'))
   .replace('/*PSADT DARK*/',()=>wordmark('dark'))
   .replace('<!-- MSI WORKER -->',()=>'<script id="msiWorker" type="text/plain">'+read('msi.js')+'</script>')

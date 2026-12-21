@@ -1,10 +1,8 @@
-<p>
-  <a href="https://psappdeploytoolkit.com/"><img src="docs/assets/psadt.png" alt="PSAppDeployToolkit" height="64" align="middle"></a>
-  &nbsp; + &nbsp;
-  <a href="https://learn.microsoft.com/intune/"><img src="docs/assets/intune.svg" alt="Microsoft Intune" height="56" align="middle"></a>
-</p>
+<img src="docs/assets/ezadt.svg" alt="EZADT" width="80">
 
-# Intune App Packager
+# EZADT
+
+Easy App Deployment Toolkit
 
 Build a Win32 app for Microsoft Intune without writing a PowerShell wrapper. Drop in an installer and its supporting files, then choose how to install, detect and remove the app.
 
@@ -12,7 +10,7 @@ The wizard bundles [PSAppDeployToolkit](https://psappdeploytoolkit.com/) and gen
 
 **Your files stay on your device.** The wizard never connects to your Intune tenant.
 
-**[Open Intune App Packager](https://lewis-barry.github.io/PSADT-Web/)**
+**[Open EZADT](https://lewis-barry.github.io/EZADT/)**
 
 ## Your own app
 
@@ -25,7 +23,7 @@ Drop your folder into **Source files**. In **Package information**, check the re
 
 ## Intune settings
 
-Review the [detection and removal rules](docs/README.md#detection-and-removal) before building. With MSI upgrade code detection, removal can uninstall a newer release. Choose **MSI product code** to limit removal to one product.
+Review the [detection and removal rules](docs/README.md#detection-and-removal) before building. MSI detection defaults to **MSI product code** when available. Choose **MSI upgrade code** to include related releases in detection and removal.
 
 | From the Download screen | Where to use it |
 | --- | --- |
@@ -44,4 +42,4 @@ The wizard accepts up to **4,000 files**. Test installation, detection and remov
 
 The [PSAppDeployToolkit team](https://github.com/PSAppDeployToolkit/PSAppDeployToolkit) provides the Windows deployment engine. [fflate](https://github.com/101arrowz/fflate) handles ZIP compression. Microsoft provides the [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons).
 
-Intune App Packager is licensed under the [GNU Lesser General Public License, version 3 or later](LICENSE) (`LGPL-3.0-or-later`). See the [GPLv3 terms](docs/GPL-3.0.txt) and [third-party credits and licences](docs/ATTRIBUTIONS.md).
+EZADT is licensed under the [GNU Lesser General Public License, version 3 or later](LICENSE) (`LGPL-3.0-or-later`). See the [GPLv3 terms](docs/GPL-3.0.txt) and [third-party credits and licences](docs/ATTRIBUTIONS.md).

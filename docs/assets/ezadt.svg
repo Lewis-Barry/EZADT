@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>EZADT</title>
+  <defs>
+    <linearGradient id="blue" x2="0" y2="1">
+      <stop stop-color="#85dcff"/><stop offset="1" stop-color="#0084ce"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff352"/><stop offset="1" stop-color="#ffb600"/>
+    </linearGradient>
+    <linearGradient id="coral" x2="0" y2="1">
+      <stop stop-color="#ffbd51"/><stop offset="1" stop-color="#ed5949"/>
+    </linearGradient>
+    <linearGradient id="check" x1="0" y1="0" x2=".2" y2="1">
+      <stop stop-color="#6cf26b"/><stop offset=".55" stop-color="#20d66c"/><stop offset="1" stop-color="#009648"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#fff" stroke-width="1.8">
+    <rect x="20" y="4" width="22" height="22" rx="4" transform="rotate(45 31 15)" fill="url(#blue)"/>
+    <rect x="37" y="21" width="22" height="22" rx="4" transform="rotate(45 48 32)" fill="url(#gold)"/>
+    <rect x="20" y="38" width="22" height="22" rx="4" transform="rotate(45 31 49)" fill="url(#coral)"/>
+  </g>
+  <path d="M3 31 12 22 24 34 52 6 61 15 24 52Z" fill="url(#check)" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+</svg>

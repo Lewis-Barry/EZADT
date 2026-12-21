@@ -52,9 +52,6 @@ function deploymentAction(a) {
     default: throw Error('An action is missing. Check the installation and removal steps.');
   }
 }
-function msiProperties(args) {
-  return args?.trim()?' -AdditionalArgumentList '+psLiteral(args.trim()):'';
-}
 function msiInstallation(d,target) {
   const install='Start-ADTMsiProcess -Action Install -FilePath '+target+
     (d.transform?' -Transforms '+windowsPath(d.transform):'')+
@@ -103,7 +100,7 @@ function removalLines(r) {
         ...r.family,
         "if ($matchedProducts.Count -gt 1) { throw 'Multiple matching MSI releases found. Select a product code.' }",
         'if ($matchedProducts.Count -eq 1) {',
-        '    '+uninstall+'-ProductCode $matchedProducts[0]'+suffix,
+        '    '+matchingMsiUninstall(r.args),
         '}'
       ];
       return [uninstall+(r.product?'-ProductCode '+psLiteral(r.product):'-FilePath '+windowsPath(r.target))+suffix];
@@ -204,7 +201,7 @@ function deploymentScript(template,d) {
   let head=template.slice(start,functions).replace("'Install', 'Uninstall', 'Repair'","'Install', 'Uninstall'");
   const vars={
     AppVendor:psLiteral(d.publisher),AppName:psLiteral(d.name),AppVersion:psLiteral(d.version),
-    AppArch:psLiteral(d.arch),AppScriptAuthor:psLiteral('Intune App Packager'),
+    AppArch:psLiteral(d.arch),AppScriptAuthor:psLiteral('EZADT'),
     AppScriptDate:psLiteral(new Date().toISOString().slice(0,10)),
     AppSuccessExitCodes:'@('+d.success.join(', ')+')',AppRebootExitCodes:'@('+d.reboot.join(', ')+')',
     RequireAdmin:d.system?'$true':'$false'
@@ -221,7 +218,7 @@ function deploymentScript(template,d) {
     '$adtSession.SetExitCode($failureCode)',
     'Close-ADTSession -ExitCode $failureCode'
   ].join('\n    '));
-  return ['# Generated with Intune App Packager from PSAppDeployToolkit 4.1.8',head.trim(),
+  return ['# Generated with EZADT from PSAppDeployToolkit 4.1.8',head.trim(),
     ...d.plans.map(p=>deploymentFunction(d,p)),tail.trim()].join('\n\n')+'\n';
 }
 async function wrapDeployment(entries,d,archive) {

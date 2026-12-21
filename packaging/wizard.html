@@ -1,7 +1,8 @@
 <!doctype html><html lang="en"><meta charset=utf-8>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; img-src data: blob:; object-src 'none'; form-action 'none'; base-uri 'none'">
 <!-- LICENSES -->
-<meta name="color-scheme" content="light dark"><meta name=viewport content="width=device-width,initial-scale=1"><title>Intune App Packager | PSADT 4.1.8</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,/*EZADT LOGO*/">
+<meta name="color-scheme" content="light dark"><meta name=viewport content="width=device-width,initial-scale=1"><title>EZADT | PSADT 4.1.8</title>
 <!-- Microsoft Fluent UI System Icons
 MIT License
 
@@ -28,10 +29,10 @@ SOFTWARE.
 
 <script>
 const systemTheme=window.matchMedia('(prefers-color-scheme: dark)')
-const themeKey='intune-packager.theme'
+const themeKey='ezadt.theme'
 let preference='system'
 try{
-  const saved=localStorage.getItem(themeKey)
+  const saved=localStorage.getItem(themeKey)??localStorage.getItem('intune-packager.theme')
   if(saved==='light'||saved==='dark')preference=saved
 }catch{}
 function applyTheme(){
@@ -135,7 +136,7 @@ header button[hidden]{display:none}
 @media(max-width:620px){
   header{gap:4px;padding:0 8px}
   header button{padding:4px;font-size:0;gap:0}
-  header b{line-height:1.15}
+  header b{line-height:1.15;text-wrap:balance}
 }
 fieldset{border:0;margin:15px 0;padding:0;min-width:0}
 legend{padding:0;margin-bottom:6px;font-size:16px;font-weight:600}
@@ -225,7 +226,7 @@ dialog.ux-pane{width:min(940px,100vw);max-width:100vw;padding:0}
 .ux-report{border-top:1px solid var(--line);margin-top:8px}
 .ux-tabs{display:flex;gap:20px;border-bottom:1px solid var(--line)}
 .ux-tabs button{border-radius:0;padding:8px 0;border-bottom:3px solid transparent}
-.ux-tabs [aria-pressed=true]{border-color:var(--blue);font-weight:600}
+.ux-tabs :is([aria-pressed=true],[aria-selected=true]){border-color:var(--blue);font-weight:600}
 .steps{padding-left:24px;overflow-wrap:anywhere}
 .steps li{padding-left:4px;margin:6px 0}
 .steps li::marker{font-weight:600}
@@ -300,11 +301,11 @@ dialog.ux-pane:has(.apps-grid){width:min(1100px,100vw)}
 @media(max-width:900px){.install-stages{grid-template-columns:1fr}}
 
 .ps-options[open]{padding-bottom:12px}
-.ps-options summary{flex-wrap:wrap}
-.ps-options summary small{margin-left:auto;font-weight:400}
-.ps-options[open] summary small{display:none}
+.ps-options summary,.fold.msi-options summary{flex-wrap:wrap;width:100%}
+:is(.ps-options,.msi-options) summary small{margin-left:auto;font-weight:400}
+:is(.ps-options,.msi-options)[open] summary small{display:none}
 .ps-options .hint{margin:8px 0 0}
-@media(max-width:620px){.ps-options summary small{margin-left:23px}}
+@media(max-width:620px){:is(.ps-options,.msi-options) summary small{margin-left:23px}}
 .stage-picker{padding:0 16px 12px}
 .stage-picker summary,.fold summary{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--link);list-style:none;padding:7px 0;width:fit-content}
 .stage-picker summary::-webkit-details-marker,.fold summary::-webkit-details-marker{display:none}
@@ -437,7 +438,10 @@ aside .active:hover{background:var(--info)}
   .about-intune br{display:none}
 }
 @media(max-width:620px){.rail-credit{align-self:center;margin-block:0;flex:none}}
-header{padding-inline:20px}
+@media(min-width:621px){header{padding-inline:20px}}
+header .home img{flex:none}
+@media(max-width:420px){header .home img{width:26px;height:26px}header .home{gap:6px}}
+@media(max-width:370px){header{gap:0;padding-inline:4px}header .theme-control,header .repo-link{padding:3px}}
 .download-files{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .file-tile{border:1px solid var(--selection);padding:20px;display:flex;flex-direction:column;align-items:flex-start;min-width:0;gap:10px;border-radius:3px}
 .tile-head{display:flex;align-items:center;gap:10px}
@@ -449,15 +453,31 @@ header{padding-inline:20px}
 .file-tile.available:is(:hover,:focus-within){border-color:var(--blue);background:var(--info)}
 .file-action button{min-height:34px;gap:8px}
 .handoff{margin-top:32px}
-.handoff-heading{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;margin-bottom:18px}
+.handoff-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 20px;margin-bottom:10px}
 .handoff-heading h2{margin:0;font-size:18px}
 .handoff h3{font-size:17px;margin:26px 0 12px}
 .handoff dl{margin:0}
-.handoff-row{display:grid;grid-template-columns:minmax(155px,28%) minmax(0,1fr);gap:16px;align-items:center;margin-bottom:8px}
+.handoff .ux-tabs{position:sticky;top:0;background:var(--surface);z-index:1;gap:24px}
+.handoff .ux-tabs button{min-height:44px;white-space:normal}
+.handoff .ux-tabs [aria-selected=true]{color:var(--link)}
+.handoff-row{display:grid;grid-template-columns:minmax(160px,28%) minmax(0,1fr);gap:16px;align-items:center;border-bottom:1px solid var(--line);padding:5px 0}
+.handoff-row dt{color:var(--copy)}
 .handoff-row dd{margin:0}
 .handoff-row .copy-line>span{overflow-wrap:anywhere;min-width:0;white-space:pre-wrap}
-@media(max-width:850px){.handoff-row{grid-template-columns:minmax(0,1fr);gap:5px;margin-bottom:14px}}
-.copy-line{display:flex;gap:16px;border:1px solid var(--selection);background:var(--soft);align-items:center;justify-content:space-between;min-height:48px;padding:8px 12px 8px 16px}
+.handoff-row:focus-within,.handoff-row:hover{background:var(--soft)}
+.copy-line{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:40px}
+.handoff-row code{padding:7px 10px;background:var(--soft);border:1px solid var(--selection);flex:1}
+.handoff :is(.copy-line button,summary){scroll-margin-block:64px 88px}
+@media(min-width:1001px){.file-tile .file-action,.file-action button{width:100%}.file-action button{padding-inline:8px}}
+@media(max-width:365px){.file-tile .tile-head svg{display:none}.file-action button{white-space:normal}}
+.handoff .fold+.fold{margin-top:0;border-top:0}
+.handoff .fold:has(+.fold){margin-bottom:0}
+@media(max-width:760px){
+  .handoff-row{grid-template-columns:minmax(0,1fr);gap:0;padding:10px 0}
+  .handoff-row dt{color:var(--muted)}
+  .handoff .ux-tabs{gap:12px;justify-content:space-between}
+  .handoff .ux-tabs button{flex:1}
+}
 .copy-line code{min-width:0}
 .copy-line button{gap:7px;min-width:74px;padding:6px 8px}
 .copy-line button:hover{background:var(--info)}
@@ -477,7 +497,7 @@ header{padding-inline:20px}
 @media(max-width:1040px){
   .download-files{gap:12px}.file-tile{padding:16px}.tile-head{gap:7px}.tile-head svg{width:20px;height:20px}
 }
-@media(max-width:900px){
+@media(max-width:1000px){
   .download-files{grid-template-columns:1fr;gap:0;border-top:1px solid var(--line)}
   .file-tile{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 16px;padding:16px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0}
   .file-tile .file-name{margin:0;grid-column:1}
@@ -507,15 +527,18 @@ header{padding-inline:20px}
   main .summary tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:14px 0;gap:9px;border-bottom:1px solid var(--line)}
   main .summary td,main .summary td:first-child,main .summary td:last-child{width:auto;padding:0;height:auto;border:0}
   main .summary td:nth-child(2){grid-column:1/-1;grid-row:2}
-  .file-tile{display:flex;gap:9px}
-  .file-tile .file-action{align-self:start;min-height:0}
+  .file-tile{gap:6px 10px}
+  .file-tile .file-name{grid-column:1/-1}
+  .file-tile .file-action{grid-row:1}
+  .tile-head{min-width:0}
+  .file-action button{padding-inline:9px}
+  .handoff-heading{margin-bottom:8px}
   .fix-list li{flex-wrap:wrap;gap:10px}
-  .copy-line{gap:4px;padding-left:9px}
+  .copy-line{gap:6px}
   footer{padding-inline:12px}footer button{min-height:34px}
 }
 @media(min-width:901px) and (max-height:780px){
   .handoff{margin-top:25px}
-  .handoff-heading{margin-bottom:14px}
   .file-tile .file-name{margin-bottom:8px}
 }
 [hidden]{display:none!important}
@@ -585,7 +608,7 @@ document.addEventListener('keydown',event=>{
 // https://github.com/homarr-labs/dashboard-icons/blob/main/svg/microsoft-intune.svg
 const intuneIcon='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAuNjkgNS40IDQwMCAzOTAuNjIiPgo8ZyBjbGlwLXBhdGg9InVybCgjY2xpcDBfMTA2NDFfMTY0KSI+CjxwYXRoIGQ9Ik0wLjY4NTE2NSA2NS44NTIzQzAuNjg1MTY1IDE0Ljc2NDggNjcuNDg1NSAtMTMuMjAyOSAxMTEuNjE2IDE5LjQwODNMMjA3LjU1MSA5MC4yNTM1TDI4OC41MTQgNDQuMzczQzMzMS4zMDUgMjEuMDM5NCAzOTkuODc0IDM3Ljc3NDggNDAwLjY4NSAxMDEuNTU5TDQwMC42ODUgMzM2LjYyMkM0MDAuNjg1IDM4Ny43MSAzMzUuODQ1IDQxNC4zNDMgMjkxLjcxNSAzODEuNzMyTDE5NC4wMzEgMzA5LjM0TDExMi45NzMgMzU1LjIzQzY5Ljc3ODMgMzc4Ljc4NCAwLjc1MjYyNSAzNjAuNzE0IDAuNzUyNjI1IDI5OC42MzdDMC43NTI2NTQgMjI0LjEyNCAwLjY4NTE2NSAyNTIuNzM0IDAuNjg1MTY1IDY1Ljg1MjNaIiBmaWxsPSJ1cmwoI3BhaW50MF9saW5lYXJfMTA2NDFfMTY0KSIvPgo8cGF0aCBkPSJNMC42ODUxNjUgNjUuODUyM0MwLjY4NTE2NSAxNC43NjQ4IDY3LjQ4NTUgLTEzLjIwMjkgMTExLjYxNiAxOS40MDgzTDIwNy41NTEgOTAuMjUzNUwyODguNTE0IDQ0LjM3M0MzMzEuMzA1IDIxLjAzOTQgMzk5Ljg3NCAzNy43NzQ4IDQwMC42ODUgMTAxLjU1OUw0MDAuNjg1IDMzNi42MjJDNDAwLjY4NSAzODcuNzEgMzM1Ljg0NSA0MTQuMzQzIDI5MS43MTUgMzgxLjczMkwxOTQuMDMxIDMwOS4zNEwxMTIuOTczIDM1NS4yM0M2OS43NzgzIDM3OC43ODQgMC43NTI2MjUgMzYwLjcxNCAwLjc1MjYyNSAyOTguNjM3QzAuNzUyNjU0IDIyNC4xMjQgMC42ODUxNjUgMjUyLjczNCAwLjY4NTE2NSA2NS44NTIzWiIgZmlsbD0idXJsKCNwYWludDFfcmFkaWFsXzEwNjQxXzE2NCkiLz4KPHBhdGggZD0iTTAuNjg1MTY1IDY1Ljg1MjNDMC42ODUxNjUgMTQuNzY0OCA2Ny40ODU1IC0xMy4yMDI5IDExMS42MTYgMTkuNDA4M0wyMDcuNTUxIDkwLjI1MzVMMjg4LjUxNCA0NC4zNzNDMzMxLjMwNSAyMS4wMzk0IDM5OS44NzQgMzcuNzc0OCA0MDAuNjg1IDEwMS41NTlMNDAwLjY4NSAzMzYuNjIyQzQwMC42ODUgMzg3LjcxIDMzNS44NDUgNDE0LjM0MyAyOTEuNzE1IDM4MS43MzJMMTk0LjAzMSAzMDkuMzRMMTEyLjk3MyAzNTUuMjNDNjkuNzc4MyAzNzguNzg0IDAuNzUyNjI1IDM2MC43MTQgMC43NTI2MjUgMjk4LjYzN0MwLjc1MjY1NCAyMjQuMTI0IDAuNjg1MTY1IDI1Mi43MzQgMC42ODUxNjUgNjUuODUyM1oiIGZpbGw9InVybCgjcGFpbnQyX3JhZGlhbF8xMDY0MV8xNjQpIi8+CjxwYXRoIGQ9Ik0xMTEuNjE2IDE5LjQwODNDNjcuNDg1NSAtMTMuMjAyOSAwLjY4NTE2NSAxNC43NjQ4IDAuNjg1MTY1IDY1Ljg1MjNWMjk1Ljc0MkMwLjY4NTE2NSAyOTAuMTUzIDMuNTMyNyAyNzkuMDI2IDMuNTMyNyAyNzkuMDI2QzE2LjY5NTQgMjM2LjAwMSA3Mi42NDg3IDIxOS44NjkgMTExLjM2IDI0OC4yMjNMMjkxLjcxNSAzODEuNzMyQzMzNS44NDUgNDE0LjM0MyA0MDAuNjg1IDM4Ny43MSA0MDAuNjg1IDMzNi42MjJWMTAxLjU1OUM0MDAuNjg1IDE0NS4yMDEgMzQzLjY0MyAxODkuMDExIDI4OS43NTUgMTUxLjA1MUwxMTEuNjE2IDE5LjQwODNaIiBmaWxsPSJ1cmwoI3BhaW50M19yYWRpYWxfMTA2NDFfMTY0KSIvPgo8cGF0aCBkPSJNMTExLjYxNiAxOS40MDgzQzY3LjQ4NTUgLTEzLjIwMjkgMC42ODUxNjUgMTQuNzY0OCAwLjY4NTE2NSA2NS44NTIzVjI5NS43NDJDMC42ODUxNjUgMjkwLjE1MyAzLjUzMjcgMjc5LjAyNiAzLjUzMjcgMjc5LjAyNkMxNi42OTU0IDIzNi4wMDEgNzIuNjQ4NyAyMTkuODY5IDExMS4zNiAyNDguMjIzTDI5MS43MTUgMzgxLjczMkMzMzUuODQ1IDQxNC4zNDMgNDAwLjY4NSAzODcuNzEgNDAwLjY4NSAzMzYuNjIyVjEwMS41NTlDNDAwLjY4NSAxNDUuMjAxIDM0My42NDMgMTg5LjAxMSAyODkuNzU1IDE1MS4wNTFMMTExLjYxNiAxOS40MDgzWiIgZmlsbD0idXJsKCNwYWludDRfcmFkaWFsXzEwNjQxXzE2NCkiIGZpbGwtb3BhY2l0eT0iMC4yNSIvPgo8cGF0aCBkPSJNMTExLjYxNiAxOS40MDgzQzY3LjQ4NTUgLTEzLjIwMjkgMC42ODUxNjUgMTQuNzY0OCAwLjY4NTE2NSA2NS44NTIzVjI5NS43NDJDMC42ODUxNjUgMjkwLjE1MyAzLjUzMjcgMjc5LjAyNiAzLjUzMjcgMjc5LjAyNkMxNi42OTU0IDIzNi4wMDEgNzIuNjQ4NyAyMTkuODY5IDExMS4zNiAyNDguMjIzTDI5MS43MTUgMzgxLjczMkMzMzUuODQ1IDQxNC4zNDMgNDAwLjY4NSAzODcuNzEgNDAwLjY4NSAzMzYuNjIyVjEwMS41NTlDNDAwLjY4NSAxNDUuMjAxIDM0My42NDMgMTg5LjAxMSAyODkuNzU1IDE1MS4wNTFMMTExLjYxNiAxOS40MDgzWiIgZmlsbD0idXJsKCNwYWludDVfcmFkaWFsXzEwNjQxXzE2NCkiIGZpbGwtb3BhY2l0eT0iMC41NSIvPgo8cGF0aCBkPSJNMTExLjYxNiAxNDkuNjkxQzY3LjQ4NTUgMTE3LjA4IDAuNjg1MTY1IDE0NS4wNDggMC42ODUxNjUgMTk2LjEzNUwwLjY4NTE3OSA2NS44NTIzQzAuNjg1MTgzIDE0Ljc2NDggNjcuNDg1NSAtMTMuMjAyOSAxMTEuNjE2IDE5LjQwODNDMTcwLjk5NiA2My4yODg4IDIzMC4zNzQgMTA3LjE3MSAyODkuNzU1IDE1MS4wNTFDMzQzLjY0MyAxODkuMDExIDQwMC42ODUgMTQ1LjIwMSA0MDAuNjg1IDEwMS41NTlWMjM0Ljg5QzQwMC42ODUgMjg1Ljk3OCAzMzMuODg1IDMxMy45NDYgMjg5Ljc1NSAyODEuMzM0QzIzMC4zNzQgMjM3LjQ1NCAxNzAuOTk2IDE5My41NzIgMTExLjYxNiAxNDkuNjkxWiIgZmlsbD0idXJsKCNwYWludDZfbGluZWFyXzEwNjQxXzE2NCkiLz4KPHBhdGggZD0iTTExMS42MTYgMTQ5LjY5MUM2Ny40ODU1IDExNy4wOCAwLjY4NTE2NSAxNDUuMDQ4IDAuNjg1MTY1IDE5Ni4xMzVMMC42ODUxNzkgNjUuODUyM0MwLjY4NTE4MyAxNC43NjQ4IDY3LjQ4NTUgLTEzLjIwMjkgMTExLjYxNiAxOS40MDgzQzE3MC45OTYgNjMuMjg4OCAyMzAuMzc0IDEwNy4xNzEgMjg5Ljc1NSAxNTEuMDUxQzM0My42NDMgMTg5LjAxMSA0MDAuNjg1IDE0NS4yMDEgNDAwLjY4NSAxMDEuNTU5VjIzNC44OUM0MDAuNjg1IDI4NS45NzggMzMzLjg4NSAzMTMuOTQ2IDI4OS43NTUgMjgxLjMzNEMyMzAuMzc0IDIzNy40NTQgMTcwLjk5NiAxOTMuNTcyIDExMS42MTYgMTQ5LjY5MVoiIGZpbGw9InVybCgjcGFpbnQ3X3JhZGlhbF8xMDY0MV8xNjQpIiBmaWxsLW9wYWNpdHk9IjAuMzUiLz4KPC9nPgo8ZGVmcz4KPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDBfbGluZWFyXzEwNjQxXzE2NCIgeDE9IjE3MS41MDEiIHkxPSIzOTYuMDI2IiB4Mj0iMzE0LjI1NiIgeTI9IjkwLjU2NDYiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agb2Zmc2V0PSIwLjAyIiBzdG9wLWNvbG9yPSIjMTE2OURBIi8+CjxzdG9wIG9mZnNldD0iMC40MzQ3ODQiIHN0b3AtY29sb3I9IiMwMTUxQkQiLz4KPHN0b3Agb2Zmc2V0PSIwLjYxNDQzNiIgc3RvcC1jb2xvcj0iIzAxNERCNyIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMxMjZBRDkiLz4KPC9saW5lYXJHcmFkaWVudD4KPHJhZGlhbEdyYWRpZW50IGlkPSJwYWludDFfcmFkaWFsXzEwNjQxXzE2NCIgY3g9IjAiIGN5PSIwIiByPSIxIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgZ3JhZGllbnRUcmFuc2Zvcm09InRyYW5zbGF0ZSgzNTguNjU2IC00OC43MDQpIHJvdGF0ZSgxMTAuMjI0KSBzY2FsZSgyOTIuMjQ4IDIxOC45MTcpIj4KPHN0b3Agb2Zmc2V0PSIwLjQyMjk2NiIgc3RvcC1jb2xvcj0iIzAwNEFGRiIgc3RvcC1vcGFjaXR5PSIwLjEiLz4KPHN0b3Agb2Zmc2V0PSIwLjcyODY3MiIgc3RvcC1jb2xvcj0iIzAxNERCOSIvPgo8c3RvcCBvZmZzZXQ9IjAuODM2MTM1IiBzdG9wLWNvbG9yPSIjMDE0REI5IiBzdG9wLW9wYWNpdHk9IjAuOSIvPgo8c3RvcCBvZmZzZXQ9IjAuOTU1IiBzdG9wLWNvbG9yPSIjMDE0REI5IiBzdG9wLW9wYWNpdHk9IjAiLz4KPC9yYWRpYWxHcmFkaWVudD4KPHJhZGlhbEdyYWRpZW50IGlkPSJwYWludDJfcmFkaWFsXzEwNjQxXzE2NCIgY3g9IjAiIGN5PSIwIiByPSIxIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgZ3JhZGllbnRUcmFuc2Zvcm09InRyYW5zbGF0ZSg1NC4wODIxIDM4NC4wODcpIHJvdGF0ZSgtNzMuNjQzMikgc2NhbGUoMjMyLjY2OCAyODMuNDE5KSI+CjxzdG9wIG9mZnNldD0iMC4wOTA4NTMyIiBzdG9wLWNvbG9yPSIjMDA0QUZGIiBzdG9wLW9wYWNpdHk9IjAuMSIvPgo8c3RvcCBvZmZzZXQ9IjAuNTYwMzYiIHN0b3AtY29sb3I9IiMwMTREQjkiLz4KPHN0b3Agb2Zmc2V0PSIwLjc0OTQ2NiIgc3RvcC1jb2xvcj0iIzAxNERCOSIgc3RvcC1vcGFjaXR5PSIwLjk5Ii8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzAxNERCOSIgc3RvcC1vcGFjaXR5PSIwIi8+CjwvcmFkaWFsR3JhZGllbnQ+CjxyYWRpYWxHcmFkaWVudCBpZD0icGFpbnQzX3JhZGlhbF8xMDY0MV8xNjQiIGN4PSIwIiBjeT0iMCIgcj0iMSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiIGdyYWRpZW50VHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDM5LjQ0NCA1LjQwMTAxKSByb3RhdGUoMTM0LjA2OCkgc2NhbGUoNTYzLjk1NyA0MzQuMzc0KSI+CjxzdG9wIG9mZnNldD0iMC4yNDkzMjIiIHN0b3AtY29sb3I9IiMyM0MwRkUiLz4KPHN0b3Agb2Zmc2V0PSIwLjcxNzIwNyIgc3RvcC1jb2xvcj0iIzIzQzBGRSIvPgo8c3RvcCBvZmZzZXQ9IjAuOTk1MTY4IiBzdG9wLWNvbG9yPSIjMUM5MUZGIi8+CjwvcmFkaWFsR3JhZGllbnQ+CjxyYWRpYWxHcmFkaWVudCBpZD0icGFpbnQ0X3JhZGlhbF8xMDY0MV8xNjQiIGN4PSIwIiBjeT0iMCIgcj0iMSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiIGdyYWRpZW50VHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTE5Ljk2MSAzNy4xMTAzKSByb3RhdGUoNDUuOTA5Mikgc2NhbGUoNDAzLjQ1NyA5NS45Nzg5KSI+CjxzdG9wIG9mZnNldD0iMC4xNjUiIHN0b3AtY29sb3I9IiMwOTZERDYiIHN0b3Atb3BhY2l0eT0iMCIvPgo8c3RvcCBvZmZzZXQ9IjAuNDg0MjMzIiBzdG9wLWNvbG9yPSIjMDk2REQ2Ii8+CjxzdG9wIG9mZnNldD0iMC45MDA1MDUiIHN0b3AtY29sb3I9IiMwODc2REUiIHN0b3Atb3BhY2l0eT0iMC44MTM4NjgiLz4KPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDI5QUZGIiBzdG9wLW9wYWNpdHk9IjAiLz4KPC9yYWRpYWxHcmFkaWVudD4KPHJhZGlhbEdyYWRpZW50IGlkPSJwYWludDVfcmFkaWFsXzEwNjQxXzE2NCIgY3g9IjAiIGN5PSIwIiByPSIxIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgZ3JhZGllbnRUcmFuc2Zvcm09InRyYW5zbGF0ZSgzODUuNzc2IDI0NS4wMjIpIHJvdGF0ZSg5MS42MDk5KSBzY2FsZSg2NC43OTkgNTguMzU1NSkiPgo8c3RvcCBzdG9wLWNvbG9yPSIjMDA2OEIzIi8+CjxzdG9wIG9mZnNldD0iMC45MyIgc3RvcC1jb2xvcj0iIzAwNkNCOCIgc3RvcC1vcGFjaXR5PSIwIi8+CjwvcmFkaWFsR3JhZGllbnQ+CjxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQ2X2xpbmVhcl8xMDY0MV8xNjQiIHgxPSIxMTQuNzIiIHkxPSI5Ny41MjI3IiB4Mj0iMTgyLjA2NyIgeTI9IjM4My42OTkiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzkyRUVGRSIvPgo8c3RvcCBvZmZzZXQ9IjAuNTY0NTU5IiBzdG9wLWNvbG9yPSIjMzVEREZGIi8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzA4QjFGOSIvPgo8L2xpbmVhckdyYWRpZW50Pgo8cmFkaWFsR3JhZGllbnQgaWQ9InBhaW50N19yYWRpYWxfMTA2NDFfMTY0IiBjeD0iMCIgY3k9IjAiIHI9IjEiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiBncmFkaWVudFRyYW5zZm9ybT0idHJhbnNsYXRlKDY3Ljc4MDcgNS40MDExKSByb3RhdGUoNjkuNDYxKSBzY2FsZSg5OS42NjM3IDgwLjQ5ODgpIj4KPHN0b3Agc3RvcC1jb2xvcj0iI0NDRjlGRiIgc3RvcC1vcGFjaXR5PSIwLjkzIi8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzM1RERGRiIvPgo8L3JhZGlhbEdyYWRpZW50Pgo8Y2xpcFBhdGggaWQ9ImNsaXAwXzEwNjQxXzE2NCI+CjxyZWN0IHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIiBmaWxsPSJ3aGl0ZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMC42ODUxODEgMC43MTM1MDEpIi8+CjwvY2xpcFBhdGg+CjwvZGVmcz4KPC9zdmc+Cg=='
 const intuneFields={
-  'Package name':['Package filename · .intunewin','Names the file you upload to Intune. The packager adds the extension. Changing the filename leaves the app name unchanged.'],
+  'Package name':['Package filename · .intunewin','Names the file you upload to Intune. EZADT adds the extension. Changing the filename leaves the app name unchanged.'],
   'Install behaviour':['Intune · Program · Install behavior','System runs the installer for the device. User runs it as the signed-in user. This sets the default detection scope.'],
   'Display name':['Detection script · $n · DisplayName','Use the name in Windows Settings under Installed apps. The installer filename can differ.'],
   Version:['Detection script · $v · DisplayVersion','The script compares the installed version with this number.'],
@@ -1135,7 +1158,7 @@ function source(){
       '')+
     '<div class="row muted source-note">'+I('Shield Checkmark')+'Files stay on this device. Add up to 4,000 files.</div>'
 }
-const stageNames=['Pre-install actions','Post-install actions','Before uninstallation','After uninstallation']
+const stageNames=['Before installation','After installation','Before uninstallation','After uninstallation']
 const actions={
   command:['Run a PowerShell command','Code','PowerShell command'],
   terminate:['Terminate process','Subtract Circle','Process termination'],
@@ -1584,9 +1607,18 @@ function optionsSummary(){
   if(customCodes())parts.push('Custom return codes')
   return esc(parts.join(' · '))
 }
+function msiSettings(install){
+  const action=install?'installation':'uninstallation'
+  const label=install?'Installation arguments':'Uninstallation arguments'
+  return '<summary>'+I('Chevron Right')+'Advanced '+action+' settings<small class="muted">Silent by default</small></summary>'+
+    field(label).replace('<input ','<input placeholder="Optional MSI properties" ')
+}
 function advancedInstall(){
   if(method()==='copy')return ''
-  return '<details class="fold" id="installOptions" '+(draft().expanded||codeError()?'open':'')+' ontoggle="if(this.isConnected)draft().expanded=this.open"><summary>'+I('Chevron Right')+'Advanced installation settings</summary>'+
+  const msi=['msi','msp'].includes(method())
+  const open=draft().expanded||codeError()||(msi&&msiSwitchError(values['Installation arguments']))
+  return '<details class="fold'+(msi?' msi-options':'')+'" id="installOptions" '+(open?'open':'')+' ontoggle="if(this.isConnected)draft().expanded=this.open">'+
+    (msi?msiSettings(true):'<summary>'+I('Chevron Right')+'Advanced installation settings</summary>')+
     (processTarget()?field('Wait for child processes',['No','Yes']):'')+
     field('Timeout (minutes)').replace('<input ','<input placeholder="Use Intune default" inputmode="numeric" ')+
     '<h3>Return codes</h3><p class="muted">Separate multiple codes with commas. Other codes count as failures.</p>'+
@@ -1595,6 +1627,7 @@ function advancedInstall(){
 }
 function resetOptions(){
   Object.assign(draft().options,defaultOptions())
+  if(['msi','msp'].includes(method()))draft().args[method()]=''
   syncTarget()
   draft().expanded=true
   show(2)
@@ -1685,7 +1718,8 @@ function removeCommand(options){
   if(!r||removalError(options))return ''
   const choice=r.choice
   if(choice===0){
-    const target=familyRule()?'<matching product for '+meta().UpgradeCode+'>':draft().product||'"'+files[primary]+'"'
+    if(familyRule())return matchingMsiUninstall(draft().removeArgs)
+    const target=productCode()||'"'+files[primary]+'"'
     return ('msiexec /x '+target+msiDefaults+' '+draft().removeArgs).trim()
   }
   if(choice===1){
@@ -1707,7 +1741,15 @@ function removalPreview(){
     return guidance('Enter a program name before the arguments. If '+files[primary]+' supports these arguments for removal, you can use it as the uninstaller.')+
       B('Use installer with these arguments','useInstallerForRemoval()','outline')
   }
-  return issue?guidance(issue):'<pre>'+esc(removeCommand(options))+'</pre>'
+  if(issue)return guidance(issue)
+  if(removal().choice===0&&familyRule()){
+    const error=detectionError()
+    if(error)return guidance('Check Detection. '+error,'error')
+    const version=detectionVersion()+(values['Version comparison']==='Exact version'?' only':' or newer')
+    return '<pre>'+esc(removeCommand(options))+'</pre>'+
+      '<p>PSADT finds the product code automatically. Removal runs only if one release matches the detection rule (version '+esc(version)+').</p>'
+  }
+  return '<pre>'+esc(removeCommand(options))+'</pre>'
 }
 function uninstallation(){
   if(!draft())return go('Choose target file',2,'link')
@@ -1716,9 +1758,8 @@ function uninstallation(){
   let html=targetSelect('removeMethod',removalMethods.map((x,i)=>[i,i===0&&familyRule()?'Matching MSI release':x]),choice)
   if(choice===0){
     toolkitFields['Uninstallation arguments']=msiRemoveHelp
-    if(familyRule())html+=note('PSADT removes one release that matches the rule in Detection. Multiple matches stop removal.')
-    else if(!patched())html+=field('MSI product code')
-    html+=field('Uninstallation arguments')+note('Enter MSI properties only. PSADT suppresses prompts and restarts.')
+    if(!familyRule()&&!patched())html+=field('MSI product code')
+    html+='<details class="fold msi-options" id="removeOptions" '+(draft().removeArgs.trim()?'open':'')+'>'+msiSettings(false)+'</details>'
   }else if(choice===1){
     html+=field('App name')+field('App publisher')+note('Removal skips absent apps. Multiple matches or a missing silent uninstaller stop removal.')
   }else if(choice===4)html+=field('Removal command')+(method()==='msp'?note('Use the vendor’s silent patch removal command. Verify that the patch supports removal.'):'')
@@ -1759,9 +1800,8 @@ function installation(){
   if(patched())html+=patchFields()
   if(kind==='copy')html+=field('Destination folder')
   else if(kind==='custom')html+=field('Command template')+'<div class="field"><span></span><small class="muted">Use {file} for the quoted path, as in <code>reg.exe import {file}</code>.</small></div>'
-  else html+=field('Installation arguments')
+  else if(!['msi','msp'].includes(kind))html+=field('Installation arguments')
   if(kind==='ps1')html+=powerShellSettings()
-  if(kind==='msi'||kind==='msp')html+=note('Enter MSI properties only. PSADT suppresses prompts and restarts.')
   html+=advancedInstall()
   return html+'</div>'+packagePreview('Install',installPreview())+installStages()
 }
@@ -1772,7 +1812,7 @@ Object.assign(toolkitFields,{
   'Execution policy':['Start-ADTProcess -ArgumentList · -ExecutionPolicy','Inherit leaves the policy switch out. The script can inherit a policy from PSADT. Bypass requests an exception for this process.'],
   Transform:['Start-ADTMsiProcess -Transforms','Apply an MST file to change the installer’s settings. Select None to use its defaults.'],
   'Destination folder':['Copy-Item -Destination','Enter the folder on the device where the file belongs. The file keeps its name.'],
-  'Command template':['Start-ADTProcess','Use {file} for the target path. The packager adds quotes around it. Use cmd.exe syntax.'],
+  'Command template':['Start-ADTProcess','Use {file} for the target path. EZADT adds quotes around it. Use cmd.exe syntax.'],
   'Removal command':['Uninstall-ADTDeployment','Enter the full command, including the program name. cmd.exe starts in the package’s Files folder.']
 })
 resetTargets()
@@ -2373,12 +2413,43 @@ function outputPreview(){
   const file=(icon,title,name,button,handler)=>
     '<article class="file-tile available"><div class="tile-head">'+I(icon)+'<h2>'+title+'</h2></div>'+
       '<p class="file-name">'+esc(name).replaceAll('_','_<wbr>')+'</p><div class="file-action">'+
-      B('Download '+button,handler,'primary','Arrow Download')+'</div></article>'
+      B('Download '+button,handler,button==='.intunewin'?'primary':'outline','Arrow Download')+'</div></article>'
   return '<div class="download-files">'+file('Box','Intune package',packageName()+'.intunewin','.intunewin',"saveBuild('package')")+
     file('Code','Detection script',scriptName(),'.ps1','downloadScript()')+file('Folder','PSADT source',packageName()+'.zip','.zip',"saveBuild('source')")+'</div>'
 }
 function scriptName(){
   return 'Detect-'+packageName().replace(/[\\/:*?"<>|\x00-\x1F]/g,'_')+'.ps1'
+}
+function selectHandoff(index){
+  const tabs=document.querySelectorAll('.handoff [role=tab]')
+  tabs.forEach((tab,i)=>{
+    tab.setAttribute('aria-selected',String(i===index))
+    tab.tabIndex=i===index?0:-1
+    document.getElementById(tab.getAttribute('aria-controls')).hidden=i!==index
+  })
+  tabs[index].focus({preventScroll:true})
+  if(downloads)downloads.tab=index
+  const section=tabs[index].closest('.handoff')
+  const top=Math.max(0,$('main').getBoundingClientRect().top)
+  if(section.getBoundingClientRect().top<top)section.scrollIntoView({block:'start'})
+}
+function handoffKey(event,index){
+  const count=event.currentTarget.parentElement.children.length
+  const next={ArrowLeft:(index+count-1)%count,ArrowRight:(index+1)%count,Home:0,End:count-1}[event.key]
+  if(next===undefined)return
+  event.preventDefault()
+  selectHandoff(next)
+}
+function handoffTabs(){
+  const selected=downloads?.tab??0
+  const sections=[
+    ['App information',handoffRows(intuneAppFields())],
+    ['Program',handoffRows(programFields())+handoffAdvice()],
+    ['Detection rules',handoffRows(detectionSettings)+'<details class="fold"><summary>'+I('Chevron Right')+'View detection script</summary>'+preview()+'</details>']
+  ]
+  const tabs=sections.map(([title],i)=>'<button role="tab" id="handoff-tab-'+i+'" aria-controls="handoff-panel-'+i+'" aria-selected="'+(selected===i)+'" tabindex="'+(selected===i?0:-1)+'" onclick="selectHandoff('+i+')" onkeydown="handoffKey(event,'+i+')">'+title+'</button>')
+  const panels=sections.map(([,body],i)=>'<div role="tabpanel" id="handoff-panel-'+i+'" aria-labelledby="handoff-tab-'+i+'" '+(selected===i?'':'hidden')+'>'+body+'</div>')
+  return '<div class="ux-tabs" role="tablist" aria-label="Intune settings">'+tabs.join('')+'</div>'+panels.join('')
 }
 function downloadPage(){
   const issues=downloadIssues()
@@ -2386,10 +2457,7 @@ function downloadPage(){
     '<li><div><b>'+titles[step]+'</b><p>'+esc(reason)+'</p></div>'+go('Edit',step,'link')+'</li>').join('')+'</ul>'
   return buildPanel()+'<section class="handoff"><div class="handoff-heading"><h2>Intune settings</h2>'+
     (downloads?B('Download settings (.txt)','downloadSettings()','link','Arrow Download'):'')+'</div>'+
-    '<h3>App information</h3>'+handoffRows(intuneAppFields())+
-    '<h3>Program</h3>'+handoffRows(programFields())+handoffAdvice()+
-    '<h3>Detection rules</h3>'+handoffRows(detectionSettings)+
-    '<details class="fold"><summary>'+I('Chevron Right')+'View detection script</summary>'+preview()+'</details></section>'
+    handoffTabs()+packageDetails()+'</section>'
 }
 function reviewButton(){
   const issue=downloadIssues()[0]
@@ -2453,9 +2521,10 @@ case 9:return '<div class="about">'+
   '<img class="wordmark-dark" src="data:image/png;base64,/*PSADT DARK*/" alt="PSAppDeployToolkit"></a>'+I('Add')+
   '<a class="about-intune" href="https://learn.microsoft.com/intune/" target="_blank" rel="noopener noreferrer" aria-label="Microsoft Intune documentation on Microsoft Learn (opens in a new tab)">'+
   '<img src="'+intuneIcon+'" alt=""><span>Microsoft <br>Intune</span></a></div>'+
-  '<p>Intune App Packager uses PSAppDeployToolkit to build Win32 app packages for Microsoft Intune. It generates a PowerShell detection script and the commands to install and remove your app.</p>'+
+  '<h2>EZADT (Easy App Deployment Toolkit)</h2>'+
+  '<p>EZADT uses PSAppDeployToolkit to build Win32 app packages for Microsoft Intune. It generates a PowerShell detection script and the commands to install and remove your app.</p>'+
   '<p>Your files stay on your device.</p>'+
-  '<p>Intune App Packager is not affiliated with PSAppDeployToolkit (PSADT) or Microsoft.</p>'+
+  '<p>EZADT is not affiliated with PSAppDeployToolkit (PSADT) or Microsoft.</p>'+
   '<div class="about-credit">Vibe coded by Lewis Barry'+
   '<a href="https://www.linkedin.com/in/lewis-barry/" target="_blank" rel="noopener noreferrer" aria-label="View Lewis Barry on LinkedIn (opens in a new tab)" title="View Lewis Barry on LinkedIn">'+
   '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg></a></div></div>'
@@ -2471,9 +2540,9 @@ function themeControls(){
     '<button class="theme-control" id="systemThemeButton" title="'+restore+'" aria-label="'+restore+'" onclick="setTheme(\'system\')" '+(preference==='system'?'hidden':'')+'>'+I('Desktop')+'</button>'
 }
 function renderHeader(){
-  $('header').innerHTML='<button class="home" title="Home" aria-label="Intune App Packager home" onclick="show(0);window.scrollTo(0,0)">'+I('Box')+'<b>Intune App Packager</b></button><small>PSADT 4.1.8</small>'+themeControls()+
+  $('header').innerHTML='<button class="home" title="Home" aria-label="Easy App Deployment Toolkit home" onclick="show(0);window.scrollTo(0,0)"><img src="data:image/svg+xml;base64,/*EZADT LOGO*/" width="32" height="32" alt=""><b>Easy App Deployment Toolkit</b></button><small>PSADT 4.1.8</small>'+themeControls()+
     '<button aria-label="View help" onclick="show(8)">'+I('Question Circle')+'View help</button>'+
-    '<a class="repo-link" href="https://github.com/Lewis-Barry/PSADT-Web" target="_blank" rel="noopener noreferrer" title="View repository on GitHub" aria-label="View repository on GitHub (opens in a new tab)">'+
+    '<a class="repo-link" href="https://github.com/Lewis-Barry/EZADT" target="_blank" rel="noopener noreferrer" title="View repository on GitHub" aria-label="View repository on GitHub (opens in a new tab)">'+
     '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a>'
 }
 function setTheme(next){
@@ -2513,7 +2582,7 @@ function show(n){
     (n?go('Go back',n-1,'outline'):'')+(n<6?(n===1?B('Continue','continueFromApp()','primary'):go('Continue',n+1,'primary'))+go('Review package',6,'outline'):reviewButton())
   if(!ready){document.querySelectorAll('aside button').forEach((b,i)=>b.disabled=i>0&&i<8);if(!n)document.querySelectorAll('footer button').forEach(b=>b.disabled=true)}
   $('aside button.active')?.scrollIntoView?.({block:'nearest',inline:'nearest'})
-  $('main').scrollTop=0;document.title=titles[n]+' | Intune App Packager'
+  $('main').scrollTop=0;document.title=titles[n]+' | EZADT'
 }
 const defaultUX=structuredClone(ux),defaultEvents=structuredClone(events)
 document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',dropSources);show(0)

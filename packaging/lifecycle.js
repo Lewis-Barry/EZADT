@@ -21,7 +21,7 @@ function versionGreater(left,right){
 }
 function identityDefault(){
   if(method()==='msi'&&validProductCode(meta().ProductCode||'')){
-    return validProductCode(meta().UpgradeCode||'')?methods[7]:methods[6]
+    return methods[6]
   }
   return methods[0]
 }
@@ -142,7 +142,7 @@ function msiSwitchError(args){
   // Preserve PSADT defaults by accepting properties only. Quoted values may contain spaces.
   if(!/^(?:\s*[a-z_][\w.]*=(?:"(?:[^"]|"")*"|[^\s"]+)(?=\s|$))*\s*$/i.test(args||'')||
     /(?:^|\s)(?:REBOOT|REBOOTPROMPT|PATCH|TRANSFORMS|TRANSFORMSSECURE|UILEVEL)=/i.test(args||''))
-    return 'Enter MSI properties such as ALLUSERS=1. The packager supplies the silent and restart options.'
+    return 'Enter MSI properties such as ALLUSERS=1. EZADT supplies the silent and restart options.'
   return ''
 }
 function processConflict(apps,close){

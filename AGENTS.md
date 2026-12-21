@@ -1,4 +1,4 @@
-# Intune App Packager
+# EZADT
 
 ## UI copy
 

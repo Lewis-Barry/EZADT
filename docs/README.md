@@ -1,6 +1,8 @@
-# Intune App Packager
+# EZADT
 
-[Open Intune App Packager](https://lewis-barry.github.io/PSADT-Web/) to create a Win32 app package with PSAppDeployToolkit 4.1.8. Your browser builds and encrypts the package without uploading your files or connecting to Intune. Closing or reloading the tab clears the current files and settings.
+Easy App Deployment Toolkit
+
+[Open EZADT](https://lewis-barry.github.io/EZADT/) to create a Win32 app package with PSAppDeployToolkit 4.1.8. Your browser builds and encrypts the package without uploading your files or connecting to Intune. Closing or reloading the tab clears the current files and settings.
 
 ## Field help
 
@@ -24,7 +26,7 @@ Classic dialogs use a banner. The tray uses the main logo in both modes.
 
 ## Detection and removal
 
-- **MSI releases.** When both codes are available, the wizard defaults to **MSI upgrade code**. It looks for one related product matching the installed publisher, version, account and registry view. Default removal targets that product, including a newer release. Multiple matches stop removal. Use **Edition text** to require a fixed part of the installed name when editions share an upgrade code. Use **MSI product code** if you only own one product. A friendly app name can differ from the installed name. Switching targets resets the detection rule.
+- **MSI releases.** The wizard defaults to **MSI product code** when the MSI provides one. Detection checks that code and the version rule. Removal targets that product code. Select **MSI upgrade code** to include related releases when the MSI provides both codes. Detection and removal then look for one related product matching the publisher, version, account and registry view. Multiple matches stop removal. Use **Edition text** to require a fixed part of the installed name when editions share an upgrade code. A friendly app name can differ from the installed name. Switching targets resets the detection rule.
 - **Patches.** Select an MSP alongside an MSI and enter the version that Windows will report after patching. A fresh installation applies both files. An existing product below the target version receives the patch. The wrapper checks the resulting version. Default removal uninstalls the product. A standalone MSP needs an installed base product, its product code, the patched version and a vendor-supported removal command. For patches that leave the version unchanged, use a custom command and a patch-specific detection script. Check any identity changes from transforms manually. Reselect any replaced MST or MSP.
 - **Installed apps.** Match the exact name and publisher in the install account. Removal skips absent apps, stops on multiple matches and requires a quiet uninstaller for an EXE. Use **User** for HKCU or profile locations. A 32-bit PowerShell installation defaults to a 32-bit removal host and registry value check. You can override these separately.
 - **Files and markers.** Copying a file links detection and removal to its destination. SHA-256 checks its contents. Choose **File exists** if the app changes the file. Accept a suggested registry value or shortcut only if the package owns it. That choice adds cleanup after removal. When the MSI product or installed app is known, the marker check also requires its registration.

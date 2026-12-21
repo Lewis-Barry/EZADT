@@ -24,7 +24,7 @@ function deploymentOptions(){
     destination:d.destination.trim(),wait:processTarget()&&o['Wait for child processes']==='Yes',
     success:codeList(o[codeKeys[0]]),softReboot:codeList(o[codeKeys[1]]),reboot:codeList(o[codeKeys[1]]).concat(codeList(o[codeKeys[2]])),
     stages:deploymentStages().map(items=>items.map(a=>({...a,file:files[a.source]}))),
-    removal:{choice:r.choice,product:d.product,target:files[primary],file:files[r.files[r.choice]],
+    removal:{choice:r.choice,product:productCode(),target:files[primary],file:files[r.files[r.choice]],
       family:r.choice===0&&familyRule()?familyLines():null,ps:powerShellRemoval(),
       scope:values['Install behaviour'],
       blocked:r.choice===1&&plans[1].close&&close.block?close.apps.map(a=>a.name.trim()+'.exe'):[],
@@ -83,13 +83,17 @@ function downloadSettings(){
   if(downloads)saveText(packageName()+'-Intune.txt',settingsText(downloads.sha256))
 }
 function buildPanel(){
-  if(downloads)return outputPreview()+'<details class="fold"><summary>'+I('Chevron Right')+'Package details</summary>'+
-    '<p>PSAppDeployToolkit '+toolkitVersion+' · '+(downloads.size/1048576).toFixed(2)+' MiB</p><h3>SHA-256</h3><pre>'+downloads.sha256+'</pre></details>'+
-    '<details class="fold"><summary>'+I('Chevron Right')+'View deployment script</summary><pre class="powershell" id="deploymentScript" tabindex="0">'+highlightScript(downloads.script)+'</pre></details>'
+  if(downloads)return outputPreview()
   return '<section id="buildPanel"><h2>'+esc(packageName())+'.intunewin</h2>'+
     '<div role="status" id="buildStatus"></div><progress id="buildProgress" aria-label="Packaging progress" max="100" hidden></progress>'+
     '<div class="bar">'+B('Create package','buildDeployment()','primary','Box')+
     '<button hidden class="link" onclick="clearBuild();show(7)">Cancel</button></div></section>'
+}
+function packageDetails(){
+  if(!downloads)return ''
+  return '<details class="fold"><summary>'+I('Chevron Right')+'Package details</summary>'+
+    '<p>PSAppDeployToolkit '+toolkitVersion+' · '+(downloads.size/1048576).toFixed(2)+' MiB</p><h3>SHA-256</h3><pre>'+downloads.sha256+'</pre></details>'+
+    '<details class="fold"><summary>'+I('Chevron Right')+'View deployment script</summary><pre class="powershell" id="deploymentScript" tabindex="0">'+highlightScript(downloads.script)+'</pre></details>'
 }
 function buildDeployment(){
   if(job)return
@@ -132,7 +136,7 @@ function buildDeployment(){
         size:data.bytes.length,sha256:data.sha256,script:data.script
       }
       show(7)
-      if(!window.matchMedia('(max-width: 640px)').matches)toast('Package ready.')
+      $('.file-action .primary').focus({preventScroll:true})
     }
     current.worker.postMessage({entries:sourceEntries(),deployment:deploymentOptions(),archive})
   }catch(e){

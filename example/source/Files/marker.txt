@@ -1,1 +1,1 @@
-Intune App Packager local package test v1
+EZADT local package test v1

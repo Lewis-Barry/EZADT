@@ -56,8 +56,8 @@ async function verify(entries,setup,engine=createPackage,save=false,source=null,
     const dir=new URL('../example/',import.meta.url);
     mkdirSync(new URL('source/Files/',dir),{recursive:true});
     for(const {path,file} of entries)writeFileSync(new URL('source/'+path,dir),new Uint8Array(await file.arrayBuffer()));
-    writeFileSync(new URL('IntuneAppPackager-Test.intunewin',dir),bytes);
-    writeFileSync(new URL('SHA256SUMS',dir),sha256+'  IntuneAppPackager-Test.intunewin\n');
+    writeFileSync(new URL('EZADT-Test.intunewin',dir),bytes);
+    writeFileSync(new URL('SHA256SUMS',dir),sha256+'  EZADT-Test.intunewin\n');
   }
   return sha256;
 }
@@ -66,7 +66,7 @@ const sampleEntries=()=>['Install.cmd','Uninstall.cmd','Files/marker.txt'].map(p
   item(path,readFileSync(new URL('../example/source/'+path,import.meta.url))));
 test('sample package round trips, each build is unique',async()=>{
   const entries=sampleEntries();
-  assert.notEqual(await verify(entries,'Install.cmd'),await verify(entries,'Install.cmd'));
+  assert.notEqual(await verify(entries,'Install.cmd',createPackage,process.env.REBUILD_EXAMPLE==='1'),await verify(entries,'Install.cmd'));
 });
 test('nested files, XML characters, Unicode, empty support file and multi-chunk binary data',async()=>{
   const setup="Tools/Install & team's résumé.ps1";
@@ -106,12 +106,12 @@ const fixtureSetup=String.raw`
     clearSources()
     addFiles(sampleEntries())
     selectTarget(0)
-    values.Name='Intune App Packager Test'
-    values.Publisher='Intune App Packager'
+    values.Name='EZADT Test'
+    values.Publisher='EZADT'
     values.Version='1.0'
     values.Architecture='Architecture independent'
     values['Detection method']=methods[3]
-    values['File or folder path']='%ProgramData%\\IntuneAppPackager-PoC\\installed-v1.txt'
+    values['File or folder path']='%ProgramData%\\EZADT-PoC\\installed-v1.txt'
     draft().uninstall.cmd='Uninstall.cmd'
     syncTarget()
     values['Display name']=values.Name
@@ -162,7 +162,7 @@ test('published wizard wraps the sample with the original PSADT release and retu
   assert.deepEqual(Array.from(unpacked[frontend].slice(0,3)),[239,187,191]);
   const script=text(unpacked[frontend]);
   assert.equal(result.script,script);
-  assert.match(script,/AppName = 'Intune App Packager Test'/);
+  assert.match(script,/AppName = 'EZADT Test'/);
   assert.match(script,/RequireAdmin = \$true/);
   assert.match(script,/Install\.cmd[\s\S]*Uninstall\.cmd/);
   assert.doesNotMatch(script,/^\s*Show-ADT|Contoso|UseDefaultMsi/m);
@@ -387,8 +387,14 @@ test('summary platform and MSI identity drive family detection and removal',()=>
     assert.equal(meta.Architecture,arch)
     assert.equal(meta.ProductCode,product)
     assert.equal(meta.UpgradeCode,upgrade)
-    const state=wizard(base+'draft().metadata='+JSON.stringify(meta)+`
-      resetIdentity()
+    const setup=base+'draft().metadata='+JSON.stringify(meta)+';resetIdentity();'
+    const single=wizard(setup)
+    assert(single.detection.includes(product))
+    assert(!single.detection.includes(upgrade))
+    assert.equal(single.settings.removal.family,null)
+    assert(deployment(single).includes("Uninstall -ProductCode '"+product+"'"))
+    const state=wizard(setup+`
+      values['Detection method']='MSI upgrade code'
       update({dataset:{key:'Name'},value:'Managed app'})
       values.Version='2026.02'
     `)
@@ -572,7 +578,7 @@ test('PowerShell parses generated scripts and exercises the deployment branches'
   {skip:spawnSync(pwsh,['-NoProfile','-Command','exit 0']).error?.code==='ENOENT'?'PowerShell unavailable':false},()=>{
     const family=wizard(base+'draft().metadata='+JSON.stringify({
       ProductCode:product,UpgradeCode:upgrade,Publisher:'Contoso',Architecture:'x64'
-    })+";resetIdentity();values['Edition text']='(Pro)'")
+    })+";resetIdentity();values['Detection method']='MSI upgrade code';values['Edition text']='(Pro)'")
     const patch=wizard(patchSetup+"draft().patchedVersion='2.2'")
     const installed=wizard(base+"removal().choice=1;draft().options['Success codes']='0, 42';Object.assign(ux.close,{on:true,scope:'Both',block:true,apps:[{name:'Editor',description:'Editor'}]})")
     assert.match(deployment(installed),/QuietUninstallStringFilePath\) -in @\('Editor.exe'\)/)
@@ -583,7 +589,7 @@ test('PowerShell parses generated scripts and exercises the deployment branches'
     `)
     const x86=wizard(base+'draft().metadata='+JSON.stringify({
       ProductCode:product,UpgradeCode:upgrade,Publisher:'Contoso',Architecture:'x86'
-    })+';resetIdentity()')
+    })+";resetIdentity();values['Detection method']='MSI upgrade code'")
     const copy=wizard(base+String.raw`
       draft().method='copy';draft().destination='%PACKAGER_TEST_ROOT%\\files'
       draft().digest='${sha('sample')}'

@@ -1,6 +1,6 @@
 const http=require('node:http')
 const fs=require('node:fs')
-const project='/PSADT-Web/'
+const project='/EZADT/'
 const routes=new Map([['','index.html'],['index.html','index.html'],['Intune-Mockup.html','index.html']])
 
 function preview(){

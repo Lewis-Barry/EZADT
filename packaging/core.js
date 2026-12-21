@@ -64,3 +64,10 @@ function terminationNames(input) {
   }
   return [...names.values()];
 }
+
+function msiProperties(args) {
+  return args?.trim()?' -AdditionalArgumentList '+psLiteral(args.trim()):'';
+}
+function matchingMsiUninstall(args) {
+  return 'Start-ADTMsiProcess -Action Uninstall -ProductCode $matchedProducts[0]'+msiProperties(args)+' -ErrorAction Stop';
+}
