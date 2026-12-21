@@ -12,6 +12,8 @@ The wizard bundles [PSAppDeployToolkit](https://psappdeploytoolkit.com/) and gen
 
 **[Open EZADT](https://lewis-barry.github.io/EZADT/)**
 
+[![Watch Sumatra PDF go from installer to Intune app in 96 seconds](docs/assets/ezadt-demo.jpg)](docs/assets/ezadt-demo.mp4)
+
 ## Your own app
 
 Drop your folder into **Source files**. In **Package information**, check the required name, publisher and version. The wizard reads available details from MSI, EXE and PowerShell files. Choose whether the installer runs as System or as the signed-in user.
