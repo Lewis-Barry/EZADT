@@ -9,10 +9,10 @@ Hover over a field icon or focus it with Tab. Select **View documentation** to o
 ## Package configuration
 
 1. Drop files onto **Source files**. A single folder becomes the payload root. Nested paths stay intact under `Files\`. Drop multiple folders together to keep them as siblings.
-2. In **App information**, check the required name, publisher and version. For MSI targets, the wizard reads those fields, the product and upgrade codes and the platform from the base installer. Manual edits take priority. Set device requirements separately in Intune.
+2. In **Package information**, check the required name, publisher and version. For MSI targets, the wizard reads those fields, the product and upgrade codes and the platform from the base installer. Manual edits take priority. Set device requirements separately in Intune.
 3. Choose a target in **Installation**. For MSI files, enter properties such as `ALLUSERS=1`. PSADT adds quiet and restart suppression options. For EXE files, verify unattended operation before confirming the install and removal commands. Custom commands use cmd.exe in the payload folder. The before and after PowerShell editors insert your code into the deployment script.
 4. Set a detection rule and choose any prompts or notifications. The default is silent deployment with Intune managing restarts.
-5. Select **Package review** and **Create package**. Download the `.intunewin` and detection `.ps1`. Copy the install and uninstall commands into Intune. The optional ZIP contains the same source files as the package. You can inspect the generated deployment script on **Download**.
+5. Select **Package review** and **Create package**. Download the `.intunewin` and detection `.ps1`. Use **App information** and **Program** on the Download page to copy values into Intune. If you leave Description blank in Package information, the wizard uses the app name. The optional ZIP contains the same source files as the package. You can inspect the generated deployment script on **Download**.
 6. Select **Download settings (.txt)** to keep the commands, return codes, detection filename and SHA-256 checksum. This file is for your records. It cannot restore a session.
 
 In **User experience**, turn on **Dialog branding** and select **Edit** to choose the PSADT logo for Fluent dialogs and the notification tray.

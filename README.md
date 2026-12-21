@@ -16,7 +16,7 @@ The wizard bundles [PSAppDeployToolkit](https://psappdeploytoolkit.com/) and gen
 
 ## Your own app
 
-Drop your folder into **Source files**. In **App information**, check the required name, publisher and version. The wizard fills these in from the selected MSI when available. Choose whether the installer runs as System or as the signed-in user.
+Drop your folder into **Source files**. In **Package information**, check the required name, publisher and version. The wizard fills these in from the selected MSI when available. Choose whether the installer runs as System or as the signed-in user.
 
 - **Installation.** Run an MSI, EXE, PowerShell script or batch file. Apply an MSI transform or patch, copy a file or supply your own command.
 - **Additional actions.** Run PowerShell before an upgrade or copy a configuration file after installation.
@@ -30,7 +30,8 @@ Review the [detection and removal rules](docs/README.md#detection-and-removal) b
 | From the Download screen | Where to use it |
 | --- | --- |
 | `.intunewin` | Upload it as a **Windows app (Win32)**. |
-| Install and uninstall commands | Paste both into **Program** and match the install behaviour shown in the wizard. |
+| App information | Copy the name, description, publisher and version into the matching Intune fields. The description defaults to the app name. |
+| Program | Copy both commands and the installation time. Check the uninstall option, install behavior, restart behavior and return codes. |
 | Detection script (`.ps1`) | Under **Detection rules**, choose **Use a custom detection script** and upload the file. |
 | PSADT source (`.zip`) | Keep an editable copy of the deployment script, toolkit and original files. |
 | Intune settings (`.txt`) | Save the commands, detection filename, return codes and package checksum with your deployment records. |

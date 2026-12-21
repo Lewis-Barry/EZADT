@@ -124,7 +124,7 @@ function automaticScope(){
 function profileIssue(){
   if(!systemInstall())return ''
   const d=draft(),r=removal()
-  if(method()==='copy'&&userRoot.test(d.destination))return 'The destination is in a user profile. Choose User in App information or select a device folder.'
+  if(method()==='copy'&&userRoot.test(d.destination))return 'The destination is in a user profile. Choose User in Package information or select a device folder.'
   if(r.choice===5&&userRoot.test(r.path??copiedPath()))return 'The removal path is in a user profile. Choose User or select a device file.'
   return ''
 }

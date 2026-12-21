@@ -18,7 +18,7 @@ function python(program,bytes) {
   assert.equal(run.status,0,run.stderr.toString());
   return run.stdout;
 }
-async function verify(entries,setup,engine=createPackage,save=false,source=null){
+async function verify(entries,setup,engine=createPackage,save=false,source=null,expectedName=setup.split('/').pop()){
   const stages=[];
   const {bytes,sha256}=await engine(entries,setup,(_,pct)=>stages.push(pct));
   assert.deepEqual(stages,stages.slice().sort((a,b)=>a-b));
@@ -34,7 +34,7 @@ async function verify(entries,setup,engine=createPackage,save=false,source=null)
   ].join('\n'),bytes);
   const split=outer.indexOf(10),info=JSON.parse(outer.subarray(0,split)),payload=outer.subarray(split+1);
   assert.equal(info.SetupFile,setup.replaceAll('/','\\'));
-  assert.equal(info.Name,setup.split('/').pop());
+  assert.equal(info.Name,expectedName);
   assert.equal(info.FileName,'IntunePackage.intunewin');
   assert.equal(info.ProfileIdentifier,'ProfileVersion1');
   assert.equal(info.FileDigestAlgorithm,'SHA256');
@@ -148,6 +148,8 @@ test('published wizard wraps the sample with the original PSADT release and retu
   const sample=wizard();
   assert.equal(sample.issues.length,0);
   assert.match(sample.detection,/installed-v1\.txt/);
+  assert(sample.report.includes('Description\t'+sample.settings.name+'\r\n'));
+  assert(sample.report.includes('Installation time required (mins)\t60\r\n'));
   const result=await runWorker(sample);
   assert.equal(result.error,undefined);
   const unpacked=zip.unzipSync(new Uint8Array(result.source));
@@ -166,7 +168,7 @@ test('published wizard wraps the sample with the original PSADT release and retu
   assert.doesNotMatch(script,/^\s*Show-ADT|Contoso|UseDefaultMsi/m);
   assert.match(text(unpacked['Config/config.psd1']),/BalloonNotifications = \$false/);
   const expected=Object.entries(unpacked).map(([path,bytes])=>item(path,bytes));
-  await verify(expected,'Invoke-AppDeployToolkit.exe',async()=>result,false,result.source);
+  await verify(expected,'Invoke-AppDeployToolkit.exe',async()=>result,false,result.source,sample.settings.name);
 });
 test('worker rejects corrupt templates and missing targets',async()=>{
   const sample=wizard();
@@ -273,8 +275,8 @@ test('settings export follows custom codes, postponements and deployment command
   `)
   assert.equal(issues.length,0,JSON.stringify(issues))
   const lines=report.split('\r\n')
-  for(const expected of ['Name\tÉditeur','Install behaviour\tUser','Package\tEditor_2.intunewin',
-    'Detection script\tDetect-Editor_2.ps1','Installation time required\t90 minutes',
+  for(const expected of ['Name\tÉditeur','Install behavior\tUser','Package\tEditor_2.intunewin',
+    'Detection script\tDetect-Editor_2.ps1','Installation time required (mins)\t90',
     'Installer success codes\t0, 42','0\tSuccess','999\tRetry','1618\tRetry','1602\tRetry',
     ...settings.plans.map(p=>p.type+' command\t'+p.command)])assert(lines.includes(expected),expected)
   assert(!report.includes('42\tSuccess'))
@@ -297,7 +299,7 @@ test('published MSI reader decodes mini streams, regular streams and wide refere
   assert.throws(()=>readInfo(cycle))
 })
 
-test('required publisher blocks packaging even when the user skips App information',()=>{
+test('required publisher blocks packaging even when the user skips Package information',()=>{
   for(const publisher of ['', '   ']){
     const state=wizard('loadFixture();values.Publisher='+JSON.stringify(publisher))
     assert(state.issues.some(x=>x.step===1&&x.reason==='Enter the publisher.'))

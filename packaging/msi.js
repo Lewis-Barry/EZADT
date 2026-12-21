@@ -1,4 +1,4 @@
-// Read only the MSI database streams needed for App information. The worker
+// Read only the MSI database streams needed for Package information. The worker
 // reads aligned blocks on demand so an embedded installer cabinet stays on disk.
 function msiMetadata(size,read){
   const check=ok=>{if(!ok)throw Error('Invalid or unsupported MSI metadata.')}

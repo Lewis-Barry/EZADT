@@ -231,9 +231,9 @@ dialog.ux-pane{width:min(940px,100vw);max-width:100vw;padding:0}
 .steps li::marker{font-weight:600}
 .commands summary{cursor:pointer;color:var(--link);padding:6px 0}
 .ux-warning{background:#fff4ce;color:#493500}
-.ux-error{background:#fde7e9;color:#851725}
+:is(.ux-error,.apps-grid input[aria-invalid="true"]){background:#fde7e9;color:#851725}
 [data-theme=dark] .ux-warning{background:#423615;color:#ffe8a5}
-[data-theme=dark] .ux-error{background:#491c23;color:#ffced4}
+[data-theme=dark] :is(.ux-error,.apps-grid input[aria-invalid="true"]){background:#491c23;color:#ffced4}
 .ux-warning svg,.ux-error svg{color:inherit}
 #uxError{color:var(--text)}
 .ux-track{overflow:hidden}
@@ -451,18 +451,17 @@ header{padding-inline:20px}
 .handoff{margin-top:32px}
 .handoff-heading{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;margin-bottom:18px}
 .handoff-heading h2{margin:0;font-size:18px}
-.program-line{margin-bottom:18px}
-.program-line h3{font-size:14px;margin:0 0 7px}
+.handoff h3{font-size:17px;margin:26px 0 12px}
+.handoff dl{margin:0}
+.handoff-row{display:grid;grid-template-columns:minmax(155px,28%) minmax(0,1fr);gap:16px;align-items:center;margin-bottom:8px}
+.handoff-row dd{margin:0}
+.handoff-row .copy-line>span{overflow-wrap:anywhere;min-width:0;white-space:pre-wrap}
+@media(max-width:850px){.handoff-row{grid-template-columns:minmax(0,1fr);gap:5px;margin-bottom:14px}}
 .copy-line{display:flex;gap:16px;border:1px solid var(--selection);background:var(--soft);align-items:center;justify-content:space-between;min-height:48px;padding:8px 12px 8px 16px}
 .copy-line code{min-width:0}
 .copy-line button{gap:7px;min-width:74px;padding:6px 8px}
 .copy-line button:hover{background:var(--info)}
 .copy-line button.success{color:var(--success)}
-.intune-values{margin:26px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 30px}
-.intune-values div{min-width:0;overflow-wrap:anywhere}
-.intune-values dt{margin-bottom:4px}
-.intune-values dt{color:var(--muted)}
-.intune-values dd{margin:0}
 .handoff .fold{margin-top:22px}
 .handoff .fold summary{width:100%}
 .handoff .bar{margin-top:0;border-top:none}
@@ -484,7 +483,6 @@ header{padding-inline:20px}
   .file-tile .file-name{margin:0;grid-column:1}
   .file-action{grid-column:2;grid-row:1 / span 2;align-self:center}
   .file-tile .file-action{margin-top:0}
-  .intune-values{column-gap:20px}
 }
 @media(max-width:850px){
   :root{--gutter:22px}
@@ -511,8 +509,6 @@ header{padding-inline:20px}
   main .summary td:nth-child(2){grid-column:1/-1;grid-row:2}
   .file-tile{display:flex;gap:9px}
   .file-tile .file-action{align-self:start;min-height:0}
-  .intune-values{grid-template-columns:1fr;gap:5px}
-  .intune-values dd{margin-bottom:12px}
   .fix-list li{flex-wrap:wrap;gap:10px}
   .copy-line{gap:4px;padding-left:9px}
   footer{padding-inline:12px}footer button{min-height:34px}
@@ -520,8 +516,6 @@ header{padding-inline:20px}
 @media(min-width:901px) and (max-height:780px){
   .handoff{margin-top:25px}
   .handoff-heading{margin-bottom:14px}
-  .program-line{margin-bottom:14px}
-  .intune-values{margin-top:21px;row-gap:15px}
   .file-tile .file-name{margin-bottom:8px}
 }
 [hidden]{display:none!important}
@@ -550,9 +544,9 @@ const icons={"Timer":"<svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill
 /*DEPLOYMENT CORE*/
 /*DEPLOYMENT UI*/
 const $=s=>document.querySelector(s), I=n=>icons[n]||'', B=(label,action,c='',icon='')=>'<button class="'+c+'" onclick="'+action+'">'+I(icon)+label+'</button>', go=(label,n,c='',i)=>B(label,'show('+n+')',c,i)
-const titles=['Source files','App information','Installation','Uninstallation','Detection','User experience','Package review','Download','Help','About'], symbols=['Folder','Apps','Box','Subtract Circle','Document Search','Person','Clipboard Task','Arrow Download','Question Circle','Info']
+const titles=['Source files','Package information','Installation','Uninstallation','Detection','User experience','Package review','Download','Help','About'], symbols=['Folder','Apps','Box','Subtract Circle','Document Search','Person','Clipboard Task','Arrow Download','Question Circle','Info']
 let page=0,files=[],sizes=[],active=[],primary=null,timer
-const values={Name:'',Publisher:'',Version:'',Architecture:'x64','Install behaviour':'System','Display name':'','Version comparison':'This version or newer','Installation arguments':'','Uninstallation arguments':'','Restart behaviour':'Managed by Intune'}
+const values={Name:'',Description:'',Publisher:'',Version:'',Architecture:'x64','Install behaviour':'System','Display name':'','Version comparison':'This version or newer','Installation arguments':'','Uninstallation arguments':'','Restart behaviour':'Managed by Intune'}
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'), v=k=>esc(values[k]),app=()=>v('Name')+' '+v('Version')
 // Original 32px PNG from https://github.com/PSAppDeployToolkit/PSAppDeployToolkit/blob/main/src/PSADT.Invoke/Properties/appIcon.ico
 const toolkitIcon='data:image/png;base64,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'
@@ -794,7 +788,7 @@ function detectionError(){
     return ''
   }
   if(method===methods[0]&&systemInstall()&&extraPaths.some(path=>userRoot.test(path)))
-    return 'A custom path uses a user profile. Remove the path or choose User in App information.'
+    return 'A custom path uses a user profile. Remove the path or choose User in Package information.'
   if(registry&&systemInstall()&&values['Installation scope']===scopes[1])return 'System cannot check a user-only rule. Select System only or change Install behaviour to User.'
   if(method===methods[7]&&(!meta().UpgradeCode||!meta().ProductCode||!installedPublisher()))return 'Select an MSI with an upgrade code and publisher or choose another detection method.'
   if(draft()?.method==='copy'&&registry)return 'A file copy creates no Installed apps entry. Use the copied file or choose another detection rule.'
@@ -809,7 +803,7 @@ function detectionError(){
   if(method===methods[5]){
     if(!validKey(values['Registry key'].trim()))return 'Enter a registry key such as HKLM\\Software\\Contoso.'
     if(!values['Value name'].trim())return 'Enter a registry value name.'
-    if(/^HKCU/i.test(registryValuePath())&&values['Install behaviour']==='System')return 'Choose User in App information to check HKCU.'
+    if(/^HKCU/i.test(registryValuePath())&&values['Install behaviour']==='System')return 'Choose User in Package information to check HKCU.'
     return ''
   }
   if(method===methods[6]&&productCode()&&values['Product code'].trim().toLowerCase()!==productCode().toLowerCase())return 'The product code differs from the selected MSI. Use its product code or change the removal settings.'
@@ -829,7 +823,7 @@ function detectionError(){
   const paths=registry?bases:[values[method===methods[2]?'File path':'File or folder path']]
   for(const path of paths){
     if(!/^(?:[a-z]:\\|%[a-z0-9_()]+%(?:\\|$))/i.test(path)||/[<>*?"|\r\n]/.test(path))return 'Enter a full Windows path or remove the empty location.'
-    if(!registry&&userRoot.test(path)&&values['Install behaviour']==='System')return 'Choose User in App information to check a profile folder.'
+    if(!registry&&userRoot.test(path)&&values['Install behaviour']==='System')return 'Choose User in Package information to check a profile folder.'
     if(registry&&!user&&userRoot.test(path))return 'Select User only or Either to check a profile folder.'
   }
   if(verifyCopy()&&!draft().digest)return draft().hashError||'Wait for the file checksum.'
@@ -945,7 +939,7 @@ function advancedDetection(){
   if(auto){
     html+='<fieldset><legend>File locations</legend>'
     if(user)html+='<div class="checks">'+roots.map((path,i)=>check('root'+i,path,selectedRoots.has(path),'toggleRoot('+i+',this.checked)')).join('')+'</div>'
-    else html+='<p>'+(systemInstall()?'Choose User in App information to check AppData.':'Select User only or Either to include AppData.')+'</p>'
+    else html+='<p>'+(systemInstall()?'Choose User in Package information to check AppData.':'Select User only or Either to include AppData.')+'</p>'
     html+=extraPaths.map((path,i)=>'<div class="field"><label for="path'+i+'">'+fieldLabel('Custom path',i)+'</label><div class="filename"><input id="path'+i+'" value="'+esc(path)+'" placeholder="C:\\Program Files" oninput="extraPaths['+i+']=this.value;editDetection()">'+B('Remove','removePath('+i+')','link')+'</div></div>').join('')+
       B('Add custom path','addPath()','link','Add')+'</fieldset>'
     if(user||extraPaths.length)html+=field('Folder name')+field('Executable')+(anyVersion?'':field('Check file version',['Yes','No']))
@@ -979,7 +973,7 @@ function detectionReport(){
   const owner=markerOwner()
   if(owner)lines.push('Windows must also list '+esc(owner.label)+' as installed.')
   const warning=registry&&systemInstall()&&values['Installation scope']===scopes[2]
-    ?note('System checks only the device. Choose User in App information to include the signed-in account.'):''
+    ?note('System checks only the device. Choose User in Package information to include the signed-in account.'):''
   return '<h2>Detection summary</h2>'+(lines.length===1?'<p>'+lines[0]+'</p>':'<ol>'+lines.map(line=>'<li>'+line+'</li>').join('')+'</ol>')+warning
 }
 function cleanupNote(){
@@ -1799,7 +1793,8 @@ function preview(){
 }
 async function copyText(i,button){
   if(i===0&&detectionError())return
-  const text=i===0?scriptText():$(i===1?'#install':'#uninstall').textContent
+  const el=button?button.previousElementSibling:$('#'+['ps','install','uninstall'][i])
+  const text=i===0?scriptText():el.textContent
   try{
     await navigator.clipboard.writeText(text)
     if(!button)return toast('Copied')
@@ -1810,7 +1805,7 @@ async function copyText(i,button){
   }
   catch{
     if(i===0&&page===7)$('#ps').closest('details').open=true
-    const el=$('#'+['ps','install','uninstall'][i]),r=document.createRange()
+    const r=document.createRange()
     r.selectNodeContents(el)
     getSelection().removeAllRanges()
     getSelection().addRange(r)
@@ -1921,24 +1916,29 @@ function restoreCloseButton(key,label){
   return '<button type="button" class="link restore-close" onclick="restoreCloseField(\''+key+'\')">'+label+'</button>'
 }
 function processIssue(apps,close=ux.close){
-  if(!apps.length)return {error:'Select Add application and enter a process name.'}
+  if(!apps.length)return {missingName:true,error:'Select Add application and enter a process name.'}
   const seen=new Set()
   for(const [index,app] of apps.entries()){
     const name=app.name.trim()
-    if(!name)return {index,error:'Enter the process name from Task Manager in row '+(index+1)+'.'}
+    if(!name)return {index,missingName:true,error:'Enter the process name from Task Manager in row '+(index+1)+'.'}
     if(/[,\\/:*?"<>|]/.test(name)||/\.exe$/i.test(name))return {index,error:'In row '+(index+1)+', enter one process name without a path or .exe.'}
     if(seen.has(name.toLowerCase()))return {index,error:'Row '+(index+1)+' repeats a process. Change the name or remove the row.'}
     seen.add(name.toLowerCase())
   }
   return processConflict(apps,close)
 }
-function uxError(){return ux.close.on?processIssue(ux.close.apps)?.error||timingIssue(ux.close):''}
+function uxError(){
+  if(!ux.close.on)return ''
+  const issue=processIssue(ux.close.apps)
+  if(issue?.missingName)return 'The process name is required, edit details.'
+  return issue?.error||timingIssue(ux.close)
+}
 function displayNames(d){
   return d.apps.map(a=>esc((a.description.trim()?a.description.trim()+' · ':'')+a.name.trim()+'.exe')).join(', ')
 }
 function processTable(){
   const rows=editor.data.apps.map((a,i)=>{
-    const input=(key,label)=>'<input id="app-'+key+'-'+i+'" aria-label="'+label+', row '+(i+1)+'" value="'+esc(a[key])+'" maxlength="150" placeholder="'+(key==='name'?'Process name':'Automatic')+'" oninput="editProcess('+i+',\''+key+'\',this.value)">'
+    const input=(key,label)=>'<input '+(key==='name'?'aria-required="true" aria-invalid="'+(!a.name.trim())+'" ':'')+'id="app-'+key+'-'+i+'" aria-label="'+label+', row '+(i+1)+'" value="'+esc(a[key])+'" maxlength="150" placeholder="'+(key==='name'?'Process name':'Automatic')+'" oninput="editProcess('+i+',\''+key+'\',this.value)">'
     return '<tr><td>'+input('name','Process name')+'</td><td>'+input('description','Display name')+'</td><td><button type="button" title="Remove application" aria-label="Remove application from row '+(i+1)+'" onclick="removeProcess('+i+')">'+I('Delete')+'</button></td></tr>'
   }).join('')
   return '<table class="apps-grid" aria-label="Applications to close"><thead><tr><th>'+fieldLabel('Process name')+'</th><th>'+fieldLabel('Display name','-app')+'</th><th></th></tr></thead><tbody>'+rows+'</tbody></table>'+
@@ -1948,6 +1948,7 @@ function processTable(){
 function editProcess(i,key,value){
   const a=editor.data.apps[i]
   a[key]=value
+  if(key==='name')$('#app-name-'+i).setAttribute('aria-invalid',String(!value.trim()))
   if(a.primary)a[key+'Edited']=value!==(key==='name'?'':values.Name.trim())
   syncProcessEditor()
 }
@@ -2023,26 +2024,43 @@ function uxSummary(){
     return 'PSADT runs silently. Intune manages restarts.'
   return ['Install','Uninstall'].map(t=>'<b>'+t+' · '+plan(t).mode+'</b><ol class="steps">'+planLines(plan(t)).map(l=>'<li>'+l+'</li>').join('')+'</ol>').join('')
 }
-function intuneSettings(){
-  const restarts=plan('Install').manager===restartOptions[0]
-  const settings=[
-    ['Install behaviour',values['Install behaviour']],
-    ['Device restart behaviour',restarts?'Determine behavior based on return codes':'No specific action'],
-    ['Detection rules','Use a custom detection script'],
-    ['Run detection script as 32-bit','No']
+function intuneAppFields(){
+  const name=values.Name.trim()
+  return [['Name',name],['Description',values.Description.trim()||name],['Publisher',values.Publisher.trim()],['App version',values.Version.trim()]]
+}
+function programFields(){
+  const time=method()==='copy'?'':draft()?.options['Timeout (minutes)'].trim()
+  return [
+    ['Installer type','Command line'],
+    ['Install command',plan('Install').command,'install'],
+    ['Uninstaller type','Command line'],
+    ['Uninstall command',plan('Uninstall').command,'uninstall'],
+    ['Installation time required (mins)',time||'60'],
+    ['Allow available uninstall','Yes'],
+    ['Install behavior',values['Install behaviour']],
+    ['Device restart behavior',plan('Install').manager===restartOptions[0]?'Determine behavior based on return codes':'No specific action']
   ]
-  const time=draft()?.options['Timeout (minutes)']
-  if(time&&method()!=='copy')settings.push(['Installation time required',time+' minutes'])
-  return settings
+}
+const detectionSettings=[['Rules format','Use a custom detection script'],['Run script as 32-bit process on 64-bit clients','No']]
+function intuneSettings(){
+  return [...intuneAppFields(),...programFields(),...detectionSettings]
+}
+function handoffRows(rows){
+  return '<dl>'+rows.map(([label,value,id])=>{
+    const content=id?'<code id="'+id+'">'+esc(value)+'</code>':'<span>'+esc(value)+'</span>'
+    return '<div class="handoff-row"><dt>'+esc(label)+'</dt><dd class="copy-line">'+content+
+      '<button class="link" aria-label="Copy '+esc(label.toLowerCase())+'" onclick="copyText(null,this)">'+I('Copy')+'Copy</button></dd></div>'
+  }).join('')+'</dl>'
 }
 function handoffAdvice(){
   const plans=['Install','Uninstall'].map(plan),p=plans[0]
   const restarts=p.manager===restartOptions[0]
-  let text='<dl class="intune-values">'+intuneSettings().map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>'
+  let text=''
   if(!restarts)text+=note('Check that the installer suppresses automatic restarts. '+(p.restart?'PSADT starts the countdown when a restart is required and a user is signed in.':'Check device policy for scheduled restarts.'))
-  if(customCodes())text+=returnCodeTable()
+  text+='<h3>Return codes</h3>'+table(['Return code','Intune result'],returnCodeRows().map(([code,result])=>[
+    '<div class="copy-line"><code>'+code+'</code><button class="link" aria-label="Copy return code '+code+'" onclick="copyText(null,this)">'+I('Copy')+'Copy</button></div>',result]))
   if(ux.close.on)text+=guidance(closureAdvice(ux.close),'warning')
-  if(plans.some(x=>x.defer))text+='<h3>Postponement</h3>'+(customCodes()?'':table(['Return code','Intune result'],[['1602','Retry']]))+
+  if(plans.some(x=>x.defer))text+='<h3>Postponement</h3>'+
     '<p>Intune retries up to three times, five minutes apart. PSADT waits at least '+duration(ux.close.interval*60)+' before it can prompt again. Check whether the installer also returns 1602 for cancellation.</p>'
   return text
 }
@@ -2087,7 +2105,7 @@ function experience(){
     if(key==='brand'&&!ux.notices.on&&!plan('Install').branded&&!plan('Uninstall').branded)row+=guidance('Turn on notifications, a progress window or a prompt to show your branding.')
     return row
   }).join('')
-  return '<div class="ux-page">'+rows+interactiveNote()+summarySection()+'</div>'
+  return '<div class="ux-page">'+rows+summarySection()+'</div>'
 }
 function refreshUX(id){
   const main=$('main'),y=main.scrollTop
@@ -2347,7 +2365,7 @@ function downloadIssues(){
     add(5,uxError())
     add(5,brandingIssue(ux.brand))
     if(ux.brand.on&&/[$`]/.test(ux.brand.org))add(5,'Remove dollar signs and backticks from the organisation name.')
-    if(ux.close.on&&ux.close.block&&values['Install behaviour']==='User')add(5,'Turn off Block reopening or choose System in App information.')
+    if(ux.close.on&&ux.close.block&&values['Install behaviour']==='User')add(5,'Turn off Block reopening or choose System in Package information.')
   }
   return issues
 }
@@ -2366,13 +2384,11 @@ function downloadPage(){
   const issues=downloadIssues()
   if(issues.length)return '<h2>Incomplete settings</h2><ul class="fix-list">'+issues.map(({step,reason})=>
     '<li><div><b>'+titles[step]+'</b><p>'+esc(reason)+'</p></div>'+go('Edit',step,'link')+'</li>').join('')+'</ul>'
-  const commands=['Install','Uninstall'].map((type,i)=>{
-    const id=type.toLowerCase()
-    return '<div class="program-line"><h3>'+type+' command</h3><div class="copy-line"><code id="'+id+'">'+esc(plan(type).command)+'</code>'+
-      '<button class="link" aria-label="Copy '+id+' command" onclick="copyText('+(i+1)+',this)">'+I('Copy')+'Copy</button></div></div>'
-  }).join('')
   return buildPanel()+'<section class="handoff"><div class="handoff-heading"><h2>Intune settings</h2>'+
-    (downloads?B('Download settings (.txt)','downloadSettings()','link','Arrow Download'):'')+'</div><p>Paste these commands into the matching fields on the Program page in Intune.</p>'+commands+handoffAdvice()+
+    (downloads?B('Download settings (.txt)','downloadSettings()','link','Arrow Download'):'')+'</div>'+
+    '<h3>App information</h3>'+handoffRows(intuneAppFields())+
+    '<h3>Program</h3>'+handoffRows(programFields())+handoffAdvice()+
+    '<h3>Detection rules</h3>'+handoffRows(detectionSettings)+
     '<details class="fold"><summary>'+I('Chevron Right')+'View detection script</summary>'+preview()+'</details></section>'
 }
 function reviewButton(){
@@ -2384,16 +2400,12 @@ function resetPreview(){
   if(window.confirm('Start a new package? This clears your files and settings from this tab.'))location.reload()
 }
 
-function interactiveNote(){
-  return ['Install','Uninstall'].some(type=>plan(type).prompt)?guidance('Intune requires unattended installation. Test the close prompt and its timeout with and without a signed-in user.','warning'):''
-}
 function reviewChecks(){
   if(!draft())return guidance('Choose a target file in Installation.','error')
   let text=''
   const issue=downloadIssues()[0]
   if(issue)text+=guidance(issue.reason,'error')
-  text+=architectureNote()
-  return text+interactiveNote()
+  return text+architectureNote()
 }
 
 function packageReview(result){
@@ -2443,6 +2455,7 @@ case 9:return '<div class="about">'+
   '<img src="'+intuneIcon+'" alt=""><span>Microsoft <br>Intune</span></a></div>'+
   '<p>Intune App Packager uses PSAppDeployToolkit to build Win32 app packages for Microsoft Intune. It generates a PowerShell detection script and the commands to install and remove your app.</p>'+
   '<p>Your files stay on your device.</p>'+
+  '<p>Intune App Packager is not affiliated with PSAppDeployToolkit (PSADT) or Microsoft.</p>'+
   '<div class="about-credit">Vibe coded by Lewis Barry'+
   '<a href="https://www.linkedin.com/in/lewis-barry/" target="_blank" rel="noopener noreferrer" aria-label="View Lewis Barry on LinkedIn (opens in a new tab)" title="View Lewis Barry on LinkedIn">'+
   '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg></a></div></div>'

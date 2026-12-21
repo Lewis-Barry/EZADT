@@ -64,18 +64,14 @@ function saveText(filename,text){
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 function settingsText(sha256){
-  const plans=['Install','Uninstall'].map(plan)
   const codes=returnCodeRows()
   const fields=[
-    ['Name',values.Name.trim()],['Publisher',values.Publisher.trim()],
-    ['Version',values.Version.trim()],['App architecture',values.Architecture],
+    ...intuneSettings(),['Detection script',scriptName()],['App architecture',values.Architecture],
     ['PSAppDeployToolkit',toolkitVersion],['Package',packageName()+'.intunewin'],
     ['Package SHA-256',sha256],['Detection',detectionSummaryText()],
     ['Installation',installCommand().replaceAll('\n',' | ')],['Removal',removeCommand()],
     ['Installer success codes',method()==='copy'?'0':draft().options['Success codes']],
-    ['MSI product code',meta().ProductCode],['MSI upgrade code',meta().UpgradeCode],
-    ...plans.map(p=>[p.type+' command',p.command]),
-    ...intuneSettings(),['Detection script',scriptName()]
+    ['MSI product code',meta().ProductCode],['MSI upgrade code',meta().UpgradeCode]
   ]
   return [
     'Intune settings','',
@@ -210,7 +206,9 @@ function readTargetInfo(i){
 function appInformation(){
   const pick=active.length>1&&active.some(i=>extension(files[i])==='msi')
   return (pick?targetPicker():'')+'<div role="status" id="metadataStatus">'+metadataStatus+'</div>'+
-    Object.keys(appFields).map(key=>'<div class="field app-field"><label for="app-'+key+'">'+fieldLabel(key)+
+    ['Name','Description','Publisher','Version'].map(key=>key==='Description'?
+      '<label class="field">Description<input data-key="Description" value="'+v('Description')+'" placeholder="Optional. Defaults to the app name." oninput="update(this)"></label>':
+      '<div class="field app-field"><label for="app-'+key+'">'+fieldLabel(key)+
       '<span class="required-mark" aria-hidden="true">*</span></label><div><input id="app-'+key+'" required data-key="'+key+
       '" value="'+v(key)+'" aria-describedby="issue-'+key+'" oninput="update(this)" onblur="validateAppField(this)">'+
       '<div class="app-issue" id="issue-'+key+'" role="alert"></div></div></div>').join('')+

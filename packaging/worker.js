@@ -3,8 +3,8 @@
 const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const xmlEscape = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
   .replaceAll('"','&quot;').replaceAll("'",'&apos;');
-function packageXml(setup, size, fields) {
-  const name = xmlEscape(setup.split('/').pop());
+function packageXml(setup, size, fields, appName) {
+  const name = xmlEscape(appName?.trim() || setup.split('/').pop());
   const path = xmlEscape(setup.replaceAll('/', '\\'));
   // Match the ProfileVersion1 metadata layout. ToolVersion denotes format compatibility.
   return [
@@ -48,7 +48,7 @@ async function compress(entries, total, progress) {
   if (!complete) throw Error('The archive is incomplete. Choose the files again.');
   return new Blob(chunks).arrayBuffer();
 }
-async function createPackage(entries, setup, progress=()=>{},includeSource=false) {
+async function createPackage(entries, setup, progress=()=>{},{includeSource=false,appName}={}) {
   const total = checkFiles(entries,includeSource);
   checkSetup(entries,setup);
   if (!globalThis.crypto?.subtle) throw Error('Open this page over HTTPS or localhost to use browser encryption.');
@@ -77,7 +77,7 @@ async function createPackage(entries, setup, progress=()=>{},includeSource=false
   const xml = packageXml(setup,size,{
     EncryptionKey:b64(key), MacKey:b64(macKey), InitializationVector:b64(iv), Mac:b64(mac),
     ProfileIdentifier:'ProfileVersion1', FileDigest:b64(digest), FileDigestAlgorithm:'SHA256'
-  });
+  },appName);
   progress('Creating the package',92);
   const bytes = fflate.zipSync({[CONTENT]:payload,[METADATA]:new TextEncoder().encode(xml)},{level:0});
   progress('Calculating package checksum',97);
@@ -92,7 +92,7 @@ self.onmessage = async ({data})=>{
     const archive=new Uint8Array(raw.length);
     for(let i=0;i<raw.length;i++)archive[i]=raw.charCodeAt(i);
     const entries=await wrapDeployment(data.entries,data.deployment,archive);
-    const result=await createPackage(entries,LAUNCHER,progress,true);
+    const result=await createPackage(entries,LAUNCHER,progress,{includeSource:true,appName:data.deployment.name});
     result.script=await entries.find(e=>e.path===FRONTEND).file.text();
     self.postMessage(result,[result.bytes.buffer,result.source]);
   } catch(error) {
