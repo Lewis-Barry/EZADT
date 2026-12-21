@@ -10,6 +10,9 @@ const editionText=()=>(values['Edition text']||'').trim()
 const removeName=()=>(removal().name??(installedName()||values.Name)).trim()
 const removeVendor=()=>(removal().vendor??installedPublisher()).trim()
 const productCode=()=>(draft()?.product||meta().ProductCode||'').trim()
+// System.Version requires a minor component on both sides of the comparison.
+const comparisonVersion=()=>detectionVersion().replace(/^(\d+)$/, '$1.0')
+const readVersion=property=>`((${property} -replace '^([0-9]+)$', '$1.0') -as [version])`
 const numericVersion=value=>/^\d+(?:\.\d+){1,3}$/.test(value)&&value.split('.').every(n=>Number(n)<=2147483647)
 function versionGreater(left,right){
   const a=left.split('.').map(Number),b=right.split('.').map(Number)
@@ -26,6 +29,7 @@ function resetIdentity(){
   values['Detection method']=identityDefault()
   values['Display name']=meta().Name||values.Name
   values['Product code']=meta().ProductCode||''
+  values['Name match']='Exact name'
   values['Version comparison']='This version or newer'
   values['Installation scope']=systemInstall()?scopes[0]:scopes[1]
   for(const key of ['Detection version','Installed publisher','Edition text','Registry view','File check'])delete values[key]
@@ -89,7 +93,7 @@ function familyLines(){
     '$matchedProducts = @(foreach ($code in ($codes | Sort-Object -Unique)) {',
     '    foreach ($root in @('+roots.join(', ')+')) {',
     '        $entry = Get-ItemProperty -LiteralPath ($root + $code) -ErrorAction SilentlyContinue',
-    '        if ($entry -and $entry.Publisher -eq '+q(installedPublisher())+edition+' -and ($entry.DisplayVersion -as [version]) '+op+' [version]'+q(detectionVersion())+') {',
+    '        if ($entry -and $entry.Publisher -eq '+q(installedPublisher())+edition+' -and '+readVersion('$entry.DisplayVersion')+' '+op+' [version]'+q(comparisonVersion())+') {',
     '            $code',
     '            break',
     '        }',
@@ -133,20 +137,6 @@ function registryView(){
 function powerShellRemoval(){
   const r=removal(),ps=draft().ps
   return {architecture:r.architecture??ps?.architecture??'64-bit',policy:r.policy??ps?.policy??'Inherit'}
-}
-function quietConfirmed(action){
-  const d=draft(),r=removal()
-  return action==='install'?d.exeConfirmed:r.exeConfirmed
-}
-function quietCheck(action){
-  const verb=action==='install'?'installs':'uninstalls'
-  return '<label class="row"><input type="checkbox" id="quiet-'+action+'" '+(quietConfirmed(action)?'checked ':'')+
-    'onchange="confirmQuiet(this)">I verified that this command '+verb+' without prompts.</label>'
-}
-function confirmQuiet(input){
-  const install=input.id==='quiet-install'
-  if(install)draft().exeConfirmed=input.checked
-  else removal().exeConfirmed=input.checked
 }
 function msiSwitchError(args){
   // Preserve PSADT defaults by accepting properties only. Quoted values may contain spaces.

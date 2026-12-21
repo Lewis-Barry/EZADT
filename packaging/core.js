@@ -51,3 +51,16 @@ function chooseSetup(entries) {
 function psLiteral(text) {
   return "'" + String(text).replace(/['\u2018-\u201b]/g, c => c+c) + "'";
 }
+
+function terminationNames(input) {
+  const names = new Map();
+  for (const entry of input.split(/[,;\r\n]+/)) {
+    const file = entry.trim();
+    if (!file) continue;
+    const name = file.replace(/\.exe$/i, '');
+    if (!validSegment(name) || /[\[\]]/.test(name)) return [];
+    const key = name.toLowerCase();
+    if (!names.has(key)) names.set(key, name);
+  }
+  return [...names.values()];
+}

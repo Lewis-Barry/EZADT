@@ -32,6 +32,11 @@ function fileCopy(path,destination) {
 function deploymentAction(a) {
   switch (a.kind) {
     case 'command': return [a.command]; // Explicit PowerShell editor only.
+    case 'terminate': {
+      const names=terminationNames(a.processes);
+      if(!names.length)throw Error('Enter at least one valid process name.');
+      return ['Get-Process | Where-Object { $_.ProcessName -in @('+names.map(psLiteral).join(', ')+') } | Stop-Process -Force -Confirm:$false -ErrorAction Stop'];
+    }
     case 'copy': return fileCopy(a.file,a.destination);
     case 'folder': return ['New-ADTFolder -Path '+expanded(a.path)+' -ErrorAction Stop'];
     case 'delete': return ['Remove-ADTFile -LiteralPath '+expanded(a.path)+' -ErrorAction Stop'];

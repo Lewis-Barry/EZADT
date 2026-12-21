@@ -411,7 +411,7 @@ test('target changes reset manual detection, label edits preserve installed iden
     addFiles([item('New.msi')]);selectTarget(1)
     ;[values['Product code'],values['Detection method'],values['Display name']]
   `)
-  assert.deepEqual([...next],['','Automatic','New'])
+  assert.deepEqual([...next],['','Installed app','New'])
 })
 test('system installs reject user-only checks and profile actions on both build paths',()=>{
   for(const i of [0,1]){
@@ -477,7 +477,7 @@ test('process selections, postponements and Intune timeouts are checked at build
     ux.close.block=true
     files[0]='Setup.exe'
     draft().method='exe'
-    draft().exeConfirmed=true
+    removal().choice=4
     draft().uninstall.exe='remove.cmd'
   `
   problem(wizard(setup),5,/process name/)
@@ -522,7 +522,7 @@ test('MSI patches handle base, fresh and current installs and require a post-pat
   const mismatch=wizard(patchSetup+"draft().patchedVersion='2.2';draft().metadata={ProductCode:'"+upgrade+"'}")
   problem(mismatch,2,/differs from the base/)
 })
-test('MSI properties preserve quiet defaults, EXE installs require verification',()=>{
+test('MSI properties preserve quiet defaults, EXE commands need no confirmation',()=>{
   const props=wizard(base+String.raw`draft().args.msi='ALLUSERS=1 INSTALLDIR="C:\\Test Folder"';draft().removeArgs='REMOVE=ALL'`)
   assert.equal(props.issues.length,0)
   for(const key of ['InstallParams','SilentParams','UninstallParams']){
@@ -535,9 +535,13 @@ test('MSI properties preserve quiet defaults, EXE installs require verification'
     problem(wizard(base+"draft().args.msi='"+arg+"'"),2,/properties/)
     problem(wizard(base+"draft().removeArgs='"+arg+"'"),3,/properties/)
   }
-  const exe=wizard("addFiles([item('Setup.exe')]);removal().choice=2;removal().files[2]=0")
-  problem(exe,2,/without prompts/)
-  problem(exe,3,/without prompts/)
+  const setup="addFiles([item('Setup.exe')]);"
+  problem(wizard(setup),3,/uninstall arguments/)
+  const exe=wizard(setup+"removal().args[2]='/remove'")
+  assert.equal(exe.settings.removal.file,'Setup.exe')
+  assert.equal(exe.settings.removal.choice,2)
+  assert(!exe.issues.some(i=>i.step===2))
+  assert(!exe.issues.some(i=>i.step===3))
 })
 test('installed app lookup shares scope and identity and preserves uninstaller results',()=>{
   const state=wizard(base+'removal().choice=1')
@@ -594,3 +598,32 @@ test('PowerShell parses generated scripts and exercises the deployment branches'
     })
     assert.equal(result.status,0,result.stderr||result.stdout)
   })
+
+test('installed app detection supports literal partial names without publisher or version',()=>{
+  const setup=`addFiles([item('Reader.exe')])
+    Object.assign(values,{'Name match':'Contains','Display name':'Reader [Pro]','Installed publisher':'','Version comparison':'Any version','Detection version':'333'})`
+  const state=wizard(setup)
+  assert.match(state.detection,/Reader \[Pro\][\s\S]*IndexOf.*OrdinalIgnoreCase/)
+  assert.match(state.detection,/if \(\$apps.Count -gt 0\)/)
+  assert.doesNotMatch(state.detection,/DisplayVersion|Publisher|HKCU|\[version\]/)
+  const strict=wizard(setup+";removal().choice=1;values['Installed publisher']='Vendor'")
+  assert.match(strict.detection,/DisplayName -eq .*Publisher -eq 'Vendor'/)
+})
+
+test('detection explains version format and range separately',()=>{
+  const error=version=>runWizard(base+`values['Detection version']='${version}';detectionError()`)
+  assert.equal(error('333'),'')
+  assert.match(error('2.x'),/Enter a version/)
+  assert.doesNotMatch(error('2.x'),/214748/)
+  assert.match(error('1.2147483648'),/2147483647/)
+  assert.equal(error('5.2.1'),'')
+})
+
+test('single-part detection versions compare as major.0 on both sides',()=>{
+  for(const comparison of ['Exact version','This version or newer']){
+    const state=wizard(base+`Object.assign(values,{'Detection version':'2','Version comparison':'${comparison}'})`)
+    assert.ok(state.detection.includes("$v=[version]'2.0'"))
+    assert.ok(state.detection.includes("$_.DisplayVersion -replace '^([0-9]+)$', '$1.0'"))
+    assert.ok(state.detection.includes(comparison==='Exact version'?' -eq $v':' -ge $v'))
+  }
+})
