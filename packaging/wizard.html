@@ -805,25 +805,20 @@ function registryValuePath(){
 }
 function extraDetection(method){
   const q=psLiteral
-  const pass="{ Write-Output 'Detected'; exit 0 }"
   if(method===methods[5]){
-    const path=registryValuePath(),expected=values['Expected data']
-    const guard=/^HKCU/i.test(path)?'if ([Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { exit 1 }\n':''
-    const view=registryView()==='32-bit'?'Registry32':'Default'
-    const marker=detectedMarker(),numeric=marker?.type==='DWord'
-    const predicate=!expected?'':numeric?' -and $v -is [int] -and ([int64]$v -band 4294967295L) -eq '+Number(expected):' -and [string]$v -ceq '+q(expected)
-    return guard+[
-      '$base=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::'+(/^HKCU/i.test(path)?'CurrentUser':'LocalMachine')+', [Microsoft.Win32.RegistryView]::'+view+')',
-      '$key=$base.OpenSubKey('+q(path.slice(6))+')',
-      'if (!$key) { exit 1 }',
-      '$v=$key.GetValue('+q(values['Value name'])+')',
-      'if ($null -ne $v'+predicate+') '+pass,'exit 1'
-    ].join('\n')
+    const path=registryValuePath(),expected=values['Expected data'],profile=/^HKCU/i.test(path)
+    const name=q(values['Value name'])
+    // The registry returns a DWORD as a signed integer, as the wrapper writes it.
+    const test=!expected?'$null -ne$v':detectedMarker()?.type==='DWord'?'$v -is[int]-and$v -eq '+(Number(expected)|0):'"$v"-ceq'+q(expected)
+    const read=registryView()==='32-bit'
+      ?['$k=[Microsoft.Win32.RegistryKey]::OpenBaseKey('+q(profile?'CurrentUser':'LocalMachine')+",'Registry32').OpenSubKey("+q(path.slice(6))+')','if($k){$v=$k.GetValue('+name+')}']
+      :['$v=[Microsoft.Win32.Registry]::GetValue('+q((profile?'HKEY_CURRENT_USER':'HKEY_LOCAL_MACHINE')+path.slice(5))+','+name+',$null)']
+    return [...(profile?[systemGuard]:[]),...read,'if('+test+')'+detected,'exit 1'].join('\n')
   }
-  const hive=values['Install behaviour']==='User'?'HKCU':'HKLM'
-  const paths=['','WOW6432Node\\'].map(w=>q(hive+':\\Software\\'+w+'Microsoft\\Windows\\CurrentVersion\\Uninstall\\'+(patched()?productCode():values['Product code'].trim())))
+  const user=values['Install behaviour']==='User'
   const op=!patched()&&values['Version comparison']==='Exact version'?'-eq':'-ge'
-  return (hive==='HKCU'?'if ([Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { exit 1 }\n':'')+'$v=[version]'+q(comparisonVersion())+'\nif (Get-ItemProperty -LiteralPath '+paths.join(',\n    ')+' -EA 0 | Where-Object {\n    '+readVersion('$_.DisplayVersion')+' '+op+' $v\n}) '+pass+'\nexit 1'
+  return (user?systemGuard+'\n':'')+'if('+uninstallEntries(user?'HKCU':'HKLM',patched()?productCode():values['Product code'].trim())+
+    '|?{'+readVersion('$_.DisplayVersion')+op+q(comparisonVersion())+'})'+detected+'\nexit 1'
 }
 
 function detectionOptions(){
@@ -898,41 +893,35 @@ function detectionBody(){
   if(method===methods[4])return values['Custom script']
   if(method===methods[7])return msiDetection()
   if(method===methods[5]||method===methods[6])return extraDetection(method)
-  const q=psLiteral
-  const op=values['Version comparison']==='Exact version'?'-eq':'-ge'
-  const lines=[],pass="{ Write-Output 'Detected'; exit 0 }"
-  const guard='-not [Security.Principal.WindowsIdentity]::GetCurrent().IsSystem'
-  if(registry)lines.push('$n='+q(installedName()))
-  if(!anyVersion&&method!==methods[3])lines.push('$v=[version]'+q(comparisonVersion()))
+  const q=psLiteral,lines=[]
+  const version=(values['Version comparison']==='Exact version'?'-eq':'-ge')+q(comparisonVersion())
   if(registry){
-    const keys=h=>['','WOW6432Node\\'].map(w=>q(h+':\\Software\\'+w+'Microsoft\\Windows\\CurrentVersion\\Uninstall\\*')).join(',\n   ')
-    if(system)lines.push('$k='+keys('HKLM'))
-    if(user){
-      if(system)lines.push('if ('+guard+') { $k+='+keys('HKCU')+' }')
-      else lines.push('if ([Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { exit 1 }','$k='+keys('HKCU'))
-    }
     const publisher=installedPublisher()
-    const match=contains?'([string]$_.DisplayName).IndexOf($n, [System.StringComparison]::OrdinalIgnoreCase) -ge 0':'$_.DisplayName -eq $n'
-    lines.push('$apps = @(Get-ItemProperty $k -EA 0 | Where-Object {',
-      '    '+match+(publisher?' -and $_.Publisher -eq '+q(publisher):''),'})')
-    if(removal()?.choice===1)lines.push('if ($apps.Count -ne 1) { exit 1 }')
-    lines.push(anyVersion?'if ($apps.Count -gt 0) '+pass:'if ($apps | Where-Object { '+readVersion('$_.DisplayVersion')+' '+op+' $v }) '+pass)
+    const match=(contains?'"$($_.DisplayName)".IndexOf('+q(installedName())+',[StringComparison]::OrdinalIgnoreCase)-ge 0':'$_.DisplayName -eq'+q(installedName()))+
+      (publisher?'-and$_.Publisher -eq'+q(publisher):'')
+    const newer=anyVersion?'':readVersion('$_.DisplayVersion')+version
+    let entries=uninstallEntries(system?'HKLM':'HKCU','*')
+    if(system&&user){
+      lines.push("$h=,'HKLM'",'if(!'+systemAccount+"){$h+='HKCU'}")
+      entries='$h|%{$r=$_;'+uninstallEntries('${r}','*')+'}'
+    }else if(user)lines.push(systemGuard)
+    // Installed app removal needs one match by name and publisher before the version check.
+    if(removal()?.choice===1)lines.push('$a=@('+entries+'|?{'+match+'})','if($a.Count -ne 1){exit 1}','if($a'+(newer&&'|?{'+newer+'}')+')'+detected)
+    else lines.push('if('+entries+'|?{'+match+(newer&&'-and'+newer)+'})'+detected)
   }
   const paths=registry?bases.map(base=>[base.replace(/\\+$/,''),values['Folder name'].replace(/\\+$/,''),values.Executable].filter(Boolean).join('\\')):
     [values[method===methods[2]?'File path':'File or folder path']]
   if(paths.length){
     const profile=paths.filter(p=>userRoot.test(p)),shared=paths.filter(p=>!userRoot.test(p))
-    if(profile.length&&!shared.length&&(!registry||system))lines.push('if ([Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { exit 1 }')
-    if(shared.length&&profile.length){
-      lines.push('$paths=@('+shared.map(q).join(',')+')','if ('+guard+') { $paths+=@('+profile.map(q).join(',')+') }')
-    }
-    const loop=paths.length>1,indent=loop?'    ':''
-    if(loop)lines.push('foreach ($path in '+(shared.length&&profile.length?'$paths':paths.map(q).join(',\n                  '))+') {')
-    lines.push(indent+'$p=[Environment]::ExpandEnvironmentVariables('+(loop?'$path':q(paths[0]))+')')
-    if(verifyCopy())lines.push(indent+'if ((Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -eq '+q(draft().digest)+') '+pass)
-    else if(method===methods[3]||anyVersion||(registry&&values['Check file version']==='No'))lines.push(indent+'if (Test-Path -LiteralPath $p '+(registry?'-PathType Leaf ':'')+'-EA 0) '+pass)
-    else lines.push(indent+'$f=Get-Item -LiteralPath $p -EA 0',indent+'if ($f.VersionInfo.FileVersionRaw '+op+' $v) '+pass) // The text form can carry words, as in "10.0.1 (WinBuild)".
-    if(loop)lines.push('}')
+    if(profile.length&&!shared.length&&(!registry||system))lines.push(systemGuard)
+    const mixed=shared.length&&profile.length
+    if(mixed)lines.push('$p=@('+shared.map(q)+')','if(!'+systemAccount+'){$p+='+profile.map(q)+'}')
+    const one=paths.length===1,item=one?q(paths[0]):'$_'
+    const p=paths.some(path=>path.includes('%'))?'([Environment]::ExpandEnvironmentVariables('+item+'))':item
+    const test=verifyCopy()?'(Get-FileHash -L '+p+' -EA 0).Hash -eq'+q(draft().digest):
+      method===methods[3]||anyVersion||(registry&&values['Check file version']==='No')?(registry?'[IO.File]::Exists('+p+')':'Test-Path -L '+p+' -EA 0'):
+      '(gi -L '+p+' -EA 0).VersionInfo.FileVersionRaw '+version // The text form can carry words, as in "10.0.1 (WinBuild)".
+    lines.push('if('+(one?test:(mixed?'$p':paths.map(q))+'|?{'+test+'}')+')'+detected)
   }
   return [...lines,'exit 1'].join('\n')
 }

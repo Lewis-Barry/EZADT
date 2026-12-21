@@ -173,6 +173,34 @@ try {
     }
     [IO.File]::WriteAllText($detector, 'exit 0')
     if ((& $check -Path $detector).Detected) { throw 'Accepted empty detection output' }
+
+    # Run the compact registry detectors against a stand-in registry and Windows Installer.
+    $stubs = @'
+if (!(Get-Alias sort -ErrorAction Ignore)) { Set-Alias sort Sort-Object } # Absent outside Windows.
+function Get-ItemProperty { [CmdletBinding()] param([Parameter(Position = 0)][string[]]$Path, [string[]]$LiteralPath)
+    foreach ($key in $Path + $LiteralPath) { $registry.GetEnumerator() | Where-Object { $_.Key -like $key } | ForEach-Object { $_.Value } } }
+function New-Object { [CmdletBinding()] param([string]$ComObject)
+    [pscustomobject]@{} | Add-Member ScriptMethod RelatedProducts { $related } -PassThru }
+'@
+    $native = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\'
+    $other = '{23170F69-40C1-2702-2606-000001000000}'
+    $app = { param($version, $name = 'Editor') "[pscustomobject]@{ DisplayName = '$name'; Publisher = 'Contoso'; DisplayVersion = '$version' }" }
+    foreach ($case in @(
+        @('installed', "'${native}A' = $(& $app '2.1')", $true, 'an equal version with fewer parts'),
+        @('installed', "'$($native.Replace('Software', 'Software\WOW6432Node'))A' = $(& $app '3')", $true, 'the 32-bit registry view'),
+        @('installed', "'${native}A' = $(& $app '2.0.9')", $false, 'an older version'),
+        @('installed', "'${native}A' = $(& $app '2.1' 'Other')", $false, 'another app'),
+        @('installed', "'${native}A' = $(& $app '2.1'); '${native}B' = $(& $app '3')", $false, 'two installed apps'),
+        @('related', "'$native$other' = $(& $app '26.06')", $true, 'a newer related product'),
+        @('related', "'$native$other' = $(& $app '1.9')", $false, 'an older related product'),
+        @('related', "'$native$other' = $(& $app '3'); '$native$($cases.product)' = $(& $app '2.1')", $false, 'two related products')
+    )) {
+        [IO.File]::WriteAllText($detector, "`$registry = @{ $($case[1]) }`n`$related = '$other', '$($cases.product)'`n$stubs`n$($cases.($case[0]))")
+        $result = & $check -Path $detector
+        if ($result.Detected -ne $case[2] -or $result.Stderr -or $result.ExitCode -ne [int](!$case[2])) {
+            throw "Wrong detection result for $($case[3]). $($result | Out-String)"
+        }
+    }
 } finally {
     if ([IO.Directory]::Exists($root)) { [IO.Directory]::Delete($root, $true) }
 }

@@ -54,7 +54,8 @@ function psLiteral(text) {
 
 // System.Version ranks 1.2.3 below 1.2.3.0, so compare four parts on both sides.
 const padVersion = version => version + '.0'.repeat(Math.max(0, 4 - version.split('.').length));
-const readVersion = property => `(((@(([string]${property}).Split('.')) + 0,0,0)[0..3] -join '.') -as [version])`;
+// Kept short for the detection script. Use only as the left side of a comparison.
+const readVersion = property => `"$(${property}).0.0.0".Split('.')[0..3]-join'.'-as[version]`;
 
 function terminationNames(input) {
   const names = new Map();

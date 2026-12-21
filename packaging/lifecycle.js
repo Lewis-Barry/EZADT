@@ -87,11 +87,9 @@ function familyLines(){
   const edition=editionText()?' -and $entry.DisplayName -match [regex]::Escape('+q(editionText())+')':''
   return [
     "$wi = New-Object -ComObject WindowsInstaller.Installer -ErrorAction Stop",
-    "$related = $wi.GetType().InvokeMember('RelatedProducts', 'GetProperty', $null, $wi, @("+q(m.UpgradeCode)+"))",
     '$codes = @('+q(m.ProductCode)+')',
-    'for ($i = 0; $i -lt $related.Count; $i++) {',
-    "    $codes += $related.GetType().InvokeMember('Item', 'GetProperty', $null, $related, @($i))",
-    '}',
+    // Enumerate the collection. Its Count reads as null after the first access.
+    '$codes += $wi.RelatedProducts('+q(m.UpgradeCode)+')',
     '$matchedProducts = @(foreach ($code in ($codes | Sort-Object -Unique)) {',
     '    foreach ($root in @('+roots.join(', ')+')) {',
     '        $entry = Get-ItemProperty -LiteralPath ($root + $code) -ErrorAction SilentlyContinue',
@@ -103,17 +101,37 @@ function familyLines(){
     '})'
   ]
 }
-function uninstallKeys(hive,arch,suffix=''){
-  const native=hive+':\\Software\\',tail='Microsoft\\Windows\\CurrentVersion\\Uninstall\\'+suffix
-  const locations=hive==='HKCU'||!['x86','x64','ARM64'].includes(arch)
-    ?['','WOW6432Node\\']:arch==='x86'?['WOW6432Node\\']:['']
+const bothViews=(hive,arch)=>hive==='HKCU'||!['x86','x64','ARM64'].includes(arch)
+function uninstallKeys(hive,arch){
+  const native=hive+':\\Software\\',tail='Microsoft\\Windows\\CurrentVersion\\Uninstall\\'
+  const locations=bothViews(hive,arch)?['','WOW6432Node\\']:arch==='x86'?['WOW6432Node\\']:['']
   const keys=locations.map(w=>psLiteral(native+w+tail))
   if(arch==='x86'&&hive==='HKLM')return ["$(if ([Environment]::Is64BitOperatingSystem) { "+keys[0]+" } else { "+psLiteral(native+tail)+" })"]
   return keys
 }
+
+// Intune limits the length of a detection script, so these use aliases, inline
+// values and no optional spaces. The wrapper script keeps the readable forms.
+const systemAccount='[Security.Principal.WindowsIdentity]::GetCurrent().IsSystem'
+const systemGuard='if('+systemAccount+'){exit 1}'
+const detected="{'Detected';exit}"
+const uninstallPath=(root,name)=>'"'+root+'Microsoft\\Windows\\CurrentVersion\\Uninstall\\'+name+'"'
+// Read entries from both registry views. The name is * or a validated product code.
+const uninstallEntries=(hive,name)=>"'','WOW6432Node\\'|%{gp "+uninstallPath(hive+':\\Software\\${_}',name)+' -EA 0}'
+// Same rule as familyLines: one related product matching the publisher and version.
 function msiDetection(){
-  const guard=systemInstall()?[]:['if ([Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { exit 1 }']
-  return [...guard,...familyLines(),"if ($matchedProducts.Count -eq 1) { Write-Output 'Detected'; exit 0 }",'exit 1'].join('\n')
+  const m=meta(),q=psLiteral,hive=systemInstall()?'HKLM':'HKCU',both=bothViews(hive,m.Architecture)
+  // The outer filter keeps a product when a view passes, so each view name must be a non-empty string.
+  const root=hive+':\\Software'+(both?'${_}':m.Architecture==='x86'?"\\$('WOW6432Node\\'*[Environment]::Is64BitOperatingSystem)":'\\')
+  const entry='($e=gp -L '+uninstallPath(root,'$p')+' -EA 0)-and$e.Publisher -eq'+q(installedPublisher())+
+    (editionText()?'-and$e.DisplayName -match[regex]::Escape('+q(editionText())+')':'')+
+    '-and'+readVersion('$e.DisplayVersion')+(values['Version comparison']==='Exact version'?'-eq':'-ge')+q(comparisonVersion())
+  return [...(systemInstall()?[]:[systemGuard]),
+    '$w=New-Object -com WindowsInstaller.Installer -EA 1',
+    '$c=,'+q(m.ProductCode),
+    '$c+=$w.RelatedProducts('+q(m.UpgradeCode)+')',
+    'if(@($c|sort -u|?{$p=$_;'+(both?"'\\','\\WOW6432Node\\'|?{"+entry+'}':entry)+'}).Count -eq 1)'+detected,
+    'exit 1'].join('\n')
 }
 function architectureNote(){
   const arch=meta().Architecture
@@ -199,13 +217,10 @@ function markerOwner(){
   const code=method()==='msi'||r.choice===0?productCode():''
   const registration=r.choice===1
   if(!registration&&!validProductCode(code))return
-  const clauses=registration?' -Path ':' -LiteralPath '
-  const suffix=registration?'*':code
-  const roots=uninstallKeys(hive,null,suffix).join(', ')
-  const match=registration?' | Where-Object { $_.DisplayName -eq '+psLiteral(removeName())+' -and $_.Publisher -eq '+psLiteral(removeVendor())+' }':''
+  const match=registration?'|?{$_.DisplayName -eq'+psLiteral(removeName())+'-and$_.Publisher -eq'+psLiteral(removeVendor())+'}':''
   return {
     label:registration?removeName()+' by '+removeVendor():code,
-    script:'if (@(Get-ItemProperty'+clauses+roots+' -ErrorAction SilentlyContinue'+match+').Count -ne 1) { exit 1 }\n'
+    script:'if(@('+uninstallEntries(hive,registration?'*':code)+match+').Count -ne 1){exit 1}\n'
   }
 }
 function markerError(){

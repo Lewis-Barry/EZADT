@@ -456,7 +456,7 @@ test('summary platform and MSI identity drive family detection and removal',()=>
     assert.equal(state.issues.length,0)
     assert.match(state.detection,/RelatedProducts/)
     assert(state.detection.includes(upgrade))
-    assert.match(state.detection,/Publisher -eq 'Contoso'.*-ge \[version\]'2.1.0.0'/)
+    assert.match(state.detection,/Publisher -eq'Contoso'.*-ge'2\.1\.0\.0'/)
     assert.equal(state.detection.includes('WOW6432Node'),arch==='x86')
     assert.doesNotMatch(state.detection,/Managed app|DisplayName|HKCU/)
     assert.match(deployment(state),/matchedProducts.Count -gt 1[\s\S]*-ProductCode \$matchedProducts\[0\]/)
@@ -467,7 +467,7 @@ test('target changes reset manual detection, label edits preserve installed iden
     update({dataset:{key:'Name'},value:'Portal name'})
     update({dataset:{key:'Detection version'},value:'2.0'})
   `)
-  assert.match(state.detection,/\$n='Editor'[\s\S]*\[version\]'2.0.0.0'/)
+  assert.match(state.detection,/DisplayName -eq'Editor'.*-ge'2\.0\.0\.0'/)
   assert.equal(state.settings.version,'2.1')
   const next=runWizard(base+`
     values['Detection method']=methods[6];values['Product code']='old'
@@ -496,8 +496,8 @@ test('copy destination links detection and removal until manually overridden',()
   `
   const state=wizard(copy)
   assert.equal(state.issues.length,0)
-  assert.match(state.detection,/Get-FileHash -LiteralPath.*'abcd'/)
-  assert.match(wizard(copy+"values['File check']='File exists'").detection,/Test-Path -LiteralPath/)
+  assert.match(state.detection,/Get-FileHash -L .*'abcd'/)
+  assert.match(wizard(copy+"values['File check']='File exists'").detection,/Test-Path -L /)
   assert(state.detection.includes(state.settings.removal.path))
   assert.equal(state.settings.removal.path,'%ProgramData%\\New\\Editor.msi')
   problem(wizard(copy+"values['Detection method']=methods[0]"),4,/file copy/)
@@ -510,7 +510,7 @@ test('suggested markers generate cleanup and compare DWORD values numerically',(
   `
   const state=wizard(set)
   assert.equal(state.issues.length,0)
-  assert.match(state.detection,/-band 4294967295L\) -eq 1/)
+  assert.match(state.detection,/\$v -is\[int\]-and\$v -eq 1\)/)
   assert.match(deployment(state),/-Type DWord -Value 1[\s\S]*Uninstall-ADTDeployment[\s\S]*Remove-ADTRegistryKey.*Ready/)
   assert.match(deployment(wizard(set+"draft().stages[1].items[0].data='4294967295';show(4)")),/-Type DWord -Value -1/)
   problem(wizard(set+"delete draft().linkedRule"),4,/cleanup/)
@@ -528,7 +528,7 @@ test('linked markers require the owning app and never transfer deletion to a dif
   `
   const state=wizard(setup)
   assert(state.detection.includes(product))
-  assert.match(state.detection,/Count -ne 1\) \{ exit 1 \}[\s\S]*-eq 0\) \{ Write-Output/)
+  assert.match(state.detection,/Count -ne 1\)\{exit 1\}[\s\S]*-eq 0\)\{'Detected'/)
   const changed=wizard(setup+"draft().stages[1].items[0].name='Other';show(7)")
   problem(changed,4,/action changed/)
   assert.equal(changed.settings.stages[3].length,0)
@@ -577,7 +577,7 @@ test('MSI patches handle base, fresh and current installs and require a post-pat
   assert.equal(state.issues.length,0)
   const body=deployment(state)
   assert.match(body,/if \(!\$baseProducts.Count\)[\s\S]*-Action Install.*-Patches[\s\S]*elseif.*-lt \$requiredVersion[\s\S]*-Action Patch[\s\S]*updatedProducts.Count/)
-  assert.match(state.detection,/\[version\]'2.2.0.0'/)
+  assert.match(state.detection,/-ge'2\.2\.0\.0'/)
   assert(state.detection.includes(product))
   const msp=wizard("addFiles([item('Fix.msp')]);draft().product='"+product+"';draft().patchedVersion='2.2'")
   assert.match(deployment(msp),/Install the base MSI before applying this patch/)
@@ -608,7 +608,7 @@ test('MSI properties preserve quiet defaults, EXE commands need no confirmation'
 })
 test('installed app lookup shares scope and identity and preserves uninstaller results',()=>{
   const state=wizard(base+'removal().choice=1')
-  assert.match(state.detection,/Publisher -eq 'Contoso'/)
+  assert.match(state.detection,/Publisher -eq'Contoso'/)
   assert.match(deployment(state),/Publisher -eq 'Contoso'.*HKEY_LOCAL_MACHINE[\s\S]*if \(\$matchesFound.Count\)[\s\S]*Uninstall-ADTApplication .* -PassThru[\s\S]*SetExitCode\(\$removed.ExitCode\)/)
   problem(wizard(base+"removal().choice=1;removal().vendor='Different'"),4,/publisher/)
 })
@@ -645,6 +645,9 @@ test('PowerShell parses generated scripts and exercises the deployment branches'
     const x86=wizard(base+'draft().metadata='+JSON.stringify({
       ProductCode:product,UpgradeCode:upgrade,Publisher:'Contoso',Architecture:'x86'
     })+";resetIdentity();values['Detection method']='MSI upgrade code'")
+    const related=wizard(base+'draft().metadata='+JSON.stringify({
+      ProductCode:product,UpgradeCode:upgrade,Publisher:'Contoso'
+    })+";resetIdentity();values['Detection method']='MSI upgrade code'")
     const copy=wizard(base+String.raw`
       draft().method='copy';draft().destination='%PACKAGER_TEST_ROOT%\\files'
       draft().digest='${sha('sample')}'
@@ -666,7 +669,7 @@ test('PowerShell parses generated scripts and exercises the deployment branches'
       input:JSON.stringify({
         module:text(template['PSAppDeployToolkit/PSAppDeployToolkit.psm1']),
         version:runWizard("readVersion('$installed')+' -ge [version]'+psLiteral(padVersion('1.2.3.0'))"),
-        scripts,copy:copy.detection,failure,patch:runtime.installationLines(patch.settings).join('\n'),
+        scripts,copy:copy.detection,installed:installed.detection,related:related.detection,product,failure,patch:runtime.installationLines(patch.settings).join('\n'),
         family:family.settings.removal.family.join('\n'),
         remove:runtime.removalLines(installed.settings.removal).join('\n')
       }),encoding:'utf8'
@@ -678,11 +681,10 @@ test('installed app detection supports literal partial names without publisher o
   const setup=`addFiles([item('Reader.exe')])
     Object.assign(values,{'Name match':'Contains','Display name':'Reader [Pro]','Installed publisher':'','Version comparison':'Any version','Detection version':'333'})`
   const state=wizard(setup)
-  assert.match(state.detection,/Reader \[Pro\][\s\S]*IndexOf.*OrdinalIgnoreCase/)
-  assert.match(state.detection,/if \(\$apps.Count -gt 0\)/)
+  assert.match(state.detection,/IndexOf\('Reader \[Pro\]',\[StringComparison\]::OrdinalIgnoreCase\)-ge 0\}\)\{'Detected'/)
   assert.doesNotMatch(state.detection,/DisplayVersion|Publisher|HKCU|\[version\]/)
   const strict=wizard(setup+";removal().choice=1;values['Installed publisher']='Vendor'")
-  assert.match(strict.detection,/DisplayName -eq .*Publisher -eq 'Vendor'/)
+  assert.match(strict.detection,/DisplayName -eq.*Publisher -eq'Vendor'/)
 })
 
 test('detection explains version format and range separately',()=>{
@@ -697,13 +699,12 @@ test('detection explains version format and range separately',()=>{
 test('detection versions compare as four parts on both sides',()=>{
   for(const comparison of ['Exact version','This version or newer']){
     const state=wizard(base+`Object.assign(values,{'Detection version':'2','Version comparison':'${comparison}'})`)
-    assert.ok(state.detection.includes("$v=[version]'2.0.0.0'"))
-    assert.ok(state.detection.includes("([string]$_.DisplayVersion).Split('.')) + 0,0,0)[0..3]"))
-    assert.ok(state.detection.includes(comparison==='Exact version'?' -eq $v':' -ge $v'))
+    const padded=`"$($_.DisplayVersion).0.0.0".Split('.')[0..3]-join'.'-as[version]`
+    assert.ok(state.detection.includes(padded+(comparison==='Exact version'?'-eq':'-ge')+"'2.0.0.0'"))
   }
   problem(wizard(base+"values['Detection version']='1.2.3.4.5'"),4,/Enter a version/)
   const file=wizard(base+String.raw`Object.assign(values,{'Detection method':'File version','File path':'C:\\App\\app.exe'})`)
-  assert.match(file.detection,/\$f\.VersionInfo\.FileVersionRaw -ge \$v/)
+  assert.match(file.detection,/\.VersionInfo\.FileVersionRaw -ge'2\.1\.0\.0'/)
 })
 
 test('custom removal expands the quoted target in the deployment and settings',()=>{
