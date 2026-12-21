@@ -8,6 +8,12 @@ Easy App Deployment Toolkit
 
 Hover over a field icon or focus it with Tab. Select **View documentation** to open the relevant PSADT or Microsoft Learn section in a new tab. Press Escape to close the tip. Links follow the selected installation and removal methods. The live PSADT reference can use newer parameter names than the bundled 4.1.8 toolkit.
 
+## Suggested arguments
+
+For an EXE installer, **Suggest** beside **Installation arguments** looks up the app in [winget-pkgs](https://github.com/microsoft/winget-pkgs) and fills in the silent arguments winget uses. **Undo** restores your text. The lookup runs only when you select the button. It downloads a package index and one manifest from raw.githubusercontent.com. GitHub receives the package name. Your files stay in the browser.
+
+In Uninstallation, the same lookup offers the **Installed app** method, which runs the uninstaller the app registers in Windows. winget lists no uninstall arguments. Test suggested arguments on Windows before assigning the app.
+
 ## Package configuration
 
 1. Drop files onto **Source files**. A single folder becomes the payload root. Nested paths stay intact under `Files\`. Drop multiple folders together to keep them as siblings.

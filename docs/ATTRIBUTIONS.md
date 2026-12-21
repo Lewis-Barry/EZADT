@@ -25,5 +25,6 @@ The wizard includes the MIT notices for fflate and Fluent UI System Icons. The M
 ## Technical and design references
 
 - Microsoft’s [Win32 Content Prep Tool](https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool) and [Graph file encryption documentation](https://learn.microsoft.com/en-us/graph/api/resources/intune-apps-fileencryptioninfo?view=graph-rest-1.0), together with [gotunewin’s format notes](https://github.com/jojonas/gotunewin/blob/main/doc/file_format.md), informed the browser packager.
+- Suggested arguments come from Microsoft’s [winget-pkgs](https://github.com/microsoft/winget-pkgs) manifests (MIT licence). The community [winget-pkgs-index](https://github.com/svrooij/winget-pkgs-index) supplies the package names. The tests include four manifests and a sample of the index.
 - Lewis Barry’s [Intune detection script](https://github.com/Lewis-Barry/Scripts-Stuff/blob/main/PowerShell/Intune-GenericAppDetection.ps1) informed the registry and AppData checks.
 - WANDR Studio’s [game menu design article](https://www.wandr.studio/blog/game-menu-design) inspired the step navigation and contextual guidance.

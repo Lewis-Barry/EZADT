@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset=utf-8>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; img-src data: blob:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src https://raw.githubusercontent.com; img-src data: blob:; object-src 'none'; form-action 'none'; base-uri 'none'">
 <!-- EZADT and PSAppDeployToolkit 4.1.8 (LGPL-3.0-or-later)
 PSAppDeployToolkit copyright © 2025 PSAppDeployToolkit Team
 https://github.com/Lewis-Barry/EZADT/blob/main/docs/ATTRIBUTIONS.md
@@ -1190,6 +1190,7 @@ dialog.ux-pane:has(.apps-grid){width:min(1100px,100vw)}
 .fold p{margin:5px 0 10px}
 .fold h3{font-size:14px;margin:12px 0 6px}
 .field input,.field select{min-width:0}
+.winget-input{display:flex;gap:8px;min-width:0}.winget-input input{flex:1}.winget-field{min-height:0}.winget{margin:-2px 0 12px;font-size:13px;color:var(--muted)}.winget .hint{margin:0;font-size:14px}.target-fields .winget select{width:auto;max-width:100%;margin-right:2px}
 .summary .hint{margin:5px 0}
 .stage-form .action-title{margin:0 0 12px;font-size:14px}
 .summary td:first-child{width:170px}
@@ -3338,6 +3339,172 @@ document.addEventListener('focusout',()=>$('#previousValue')?.remove())
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#previousValue')?.remove()})
 document.addEventListener('scroll',()=>$('#previousValue')?.remove(),true)
 
+// Suggest silent arguments from winget-pkgs. Manifests hold install switches only.
+// winget removes EXE apps with the uninstaller they register in Windows.
+// shortcut: package names come from a community index, publish an EZADT index if it stops updating.
+const wingetIndexUrl='https://raw.githubusercontent.com/svrooij/winget-pkgs-index/main/index.v2.csv'
+// winget's GetDefaultKnownSwitches. Plain EXE installers have no default.
+const wingetDefaults={inno:'/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',nullsoft:'/S',burn:'/quiet /norestart'}
+const wingetKey=s=>s.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu,'')
+
+function wingetRows(csv){
+  return csv.split(/\r?\n/).slice(1).map(line=>[...line.matchAll(/"((?:[^"]|"")*)"/g)].map(m=>m[1].replaceAll('""','"')))
+    .filter(cells=>cells.length>2).map(([id,version,name])=>({id,version,name}))
+}
+// Best five packages for the app name. The file name's leading word is the fallback and must match exactly:
+// words such as Setup begin many unrelated package names.
+function wingetCandidates(rows,{name,publisher,file}){
+  const vendor=wingetKey(publisher)
+  for(const [i,term] of [name,file.split('\\').pop().match(/^[a-z+]*/i)[0]].entries()){
+    const key=wingetKey(term),found=[]
+    if(key.length<3||/^(setup|install|installer|update)$/.test(key))continue
+    for(const row of rows){
+      const parts=row.id.split('.'),title=wingetKey(row.name),owner=wingetKey(parts[0])
+      let score=(title===key?4:0)+(wingetKey(parts.at(-1))===key?2:0)
+      if(!score&&!i&&(title.startsWith(key)||title.length*2>=key.length&&key.startsWith(title)))score=1
+      if(!score)continue
+      if(vendor.length>2&&owner.length>2&&(vendor.includes(owner)||owner.includes(vendor)))score++
+      found.push({row,score,gap:Math.abs(title.length-key.length)})
+    }
+    if(found.length)return found.sort((a,b)=>b.score-a.score||a.gap-b.gap).slice(0,5).map(x=>x.row)
+  }
+  return []
+}
+function wingetManifestUrl(id,version){
+  return 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/'+id[0].toLowerCase()+'/'+
+    [...id.split('.'),version,id].map(encodeURIComponent).join('/')+'.installer.yaml'
+}
+function wingetText(value){
+  if(/^'(?:[^']|'')*'$/.test(value))return value.slice(1,-1).replaceAll("''","'")
+  return /^"(?:[^"\\]|\\.)*"$/.test(value)?value.slice(1,-1).replace(/\\(.)/g,'$1'):value
+}
+// shortcut: reads single-line keys only, use a YAML parser if manifests start folding switches over lines.
+function wingetManifest(text){
+  const root={},installers=[]
+  let current=root,base=0,group='',list=-1,listed=false
+  for(const line of text.split(/\r?\n/)){
+    const m=line.match(/^( *)(- )?([A-Za-z]+):(?: +(.*))?$/)
+    if(!m)continue
+    const indent=m[1].length,key=m[3],value=wingetText((m[4]||'').trim())
+    if(!indent&&!m[2]){current=root;base=0;list=-1;listed=key==='Installers'}
+    else if(listed&&m[2]&&(list<0||indent===list)){list=indent;base=indent+2;installers.push(current={})}
+    const at=indent+(m[2]?2:0)
+    if(at===base){
+      group=value?'':key
+      if(value)current[key]=value
+      else if(key==='InstallerSwitches'||key==='AppsAndFeaturesEntries')current[key]={}
+    }else if(at>base&&value&&current[group])current[group][key]??=value
+  }
+  return {root,installers}
+}
+// Installer fields override the manifest's root fields. The file name picks the entry, then architecture and scope.
+function wingetChoice({root,installers},{file,arch,system}){
+  const name=file.split('\\').pop().toLowerCase(),scope=system?'machine':'user'
+  const served=x=>{try{return decodeURIComponent((x.InstallerUrl||'').split(/[?#]/)[0].split('/').pop()).toLowerCase()}catch{return ''}}
+  const entries=installers.map(x=>({...root,...x,InstallerSwitches:{...root.InstallerSwitches,...x.InstallerSwitches},
+    AppsAndFeaturesEntries:{...root.AppsAndFeaturesEntries,...x.AppsAndFeaturesEntries}})).filter(x=>['exe','inno','nullsoft','burn'].includes(x.InstallerType))
+  const named=entries.filter(x=>served(x)===name)
+  const rank=x=>(x.Architecture===arch?3:0)+(x.Scope===scope?2:x.Scope?0:1)
+  const best=(named.length?named:entries).sort((a,b)=>rank(b)-rank(a))[0]
+  const switches=best?.InstallerSwitches||{},silent=switches.Silent??wingetDefaults[best?.InstallerType]
+  return {version:root.PackageVersion||'',args:silent?[silent,switches.Custom].filter(Boolean).join(' '):'',match:named.length?'file':'name',
+    name:best?.AppsAndFeaturesEntries.DisplayName||'',publisher:best?.AppsAndFeaturesEntries.Publisher||''}
+}
+
+let wingetIndex
+const wingetStates=new WeakMap()
+const winget=()=>sourceFiles[primary]&&wingetStates.get(sourceFiles[primary])
+async function wingetRead(url,optional){
+  const response=await fetch(url)
+  if(response.ok)return response.text()
+  if(optional&&response.status===404)return null
+  throw Error()
+}
+// One lookup serves Installation and Uninstallation. On Installation it fills the field, so the usual case takes one press.
+async function wingetLookup(pick){
+  const file=sourceFiles[primary],path=files[primary],old=winget(),from=page
+  const state={step:'busy',name:values.Name.trim()||path.split('\\').pop(),rows:pick==null?[]:old.rows,pick:pick||0,
+    previous:old?.applied?old.previous:draft().args[method()]||''}
+  wingetStates.set(file,state)
+  wingetPaint()
+  try{
+    if(pick==null){
+      wingetIndex??=wingetRead(wingetIndexUrl).then(wingetRows)
+      wingetIndex.catch(()=>wingetIndex=null)
+      state.rows=wingetCandidates(await wingetIndex,{name:values.Name,publisher:values.Publisher,file:path})
+    }
+    const row=state.rows[state.pick]
+    if(row){
+      let text
+      for(const version of new Set([values.Version.trim()||row.version,row.version]))if(text=await wingetRead(wingetManifestUrl(row.id,version),true))break
+      state.result={id:row.id,...(text?wingetChoice(wingetManifest(text),{file:path,arch:values.Architecture,system:systemInstall()}):{version:row.version,args:'',match:'name',name:'',publisher:''})}
+    }
+    state.step=row?'done':'none'
+  }catch{
+    state.step='error'
+  }
+  if(sourceFiles[primary]!==file||winget()!==state)return
+  const args=state.result?.args
+  if(from===2&&page===2&&(args||old?.applied))wingetFill(args||state.previous,!!args)
+  else wingetPaint()
+  if(pick!=null)$('#wingetPick')?.focus?.()
+}
+function wingetFill(value,applied){
+  $('#wingetArgs').value=values['Installation arguments']=value
+  updateTarget('Installation arguments',value)
+  winget().applied=applied
+  wingetPaint()
+}
+// The button beside the field: suggest, then undo. On Uninstallation it offers the method winget itself uses.
+function wingetAct(){
+  const state=winget()
+  if(page===3)return state?.step==='done'?useInstalledApp():wingetLookup()
+  if(!state?.applied)return wingetLookup()
+  wingetFill(state.previous,false)
+  wingetStates.delete(sourceFiles[primary])
+  wingetPaint()
+}
+function wingetButton(){
+  const state=winget()
+  if(page===3)return state?.step==='done'?['Use Installed app','Use Installed app']:['Suggest','Suggest uninstall method']
+  return state?.applied?['Undo','Undo suggested arguments']:['Suggest','Suggest arguments']
+}
+function wingetPanel(){
+  const state=winget()
+  if(!state)return 'Reads winget-pkgs on GitHub.'
+  if(state.step==='busy')return 'Searching winget for '+esc(state.name)
+  if(state.step==='error')return guidance('The winget lookup failed. Check your connection and try again.','error')
+  if(state.step==='none')return esc('No winget package matches '+state.name+'. Check the vendor’s documentation for silent arguments.')
+  if(page===3)return 'winget removes this app with the uninstaller it registers in Windows. Installed app does the same.'
+  const result=state.result
+  const id=state.rows.length>1?'<select id="wingetPick" aria-label="winget package" onchange="wingetLookup(+this.value)">'+
+    state.rows.map((x,i)=>'<option value="'+i+'"'+(i===state.pick?' selected':'')+'>'+esc(x.id)+'</option>').join('')+'</select>':esc(result.id)
+  return id+' '+esc(result.version)+(result.args?' on winget · '+(result.match==='file'?'file name matches':'matched by name. Check this is your app.'):
+    ' on winget lists no silent arguments for this installer.')
+}
+function wingetPaint(){
+  const box=$('#winget'),button=$('#wingetAct')
+  if(!box||!button)return
+  box.innerHTML=wingetPanel()
+  ;[button.textContent,button.ariaLabel]=wingetButton()
+}
+// The arguments field with the button attached and its helper line underneath.
+function wingetField(key){
+  const [text,label]=wingetButton()
+  return '<div class="field"><label for="wingetArgs">'+fieldLabel(key)+'</label><span class="winget-input"><input id="wingetArgs" data-key="'+key+'" oninput="update(this)" value="'+esc(values[key]??'')+'">'+
+    '<button class="outline" id="wingetAct" aria-label="'+label+'" onclick="wingetAct()">'+text+'</button></span></div>'+
+    '<div class="field winget-field"><span></span><div id="winget" class="winget" role="status">'+wingetPanel()+'</div></div>'
+}
+function useInstalledApp(){
+  const result=winget().result,r=removal()
+  delete r.previousExecutable
+  r.choice=1
+  if(result.name)r.name=result.name
+  if(result.publisher)r.vendor=result.publisher
+  show(3)
+  $('#removeMethod')?.focus?.()
+}
+
 const $=s=>document.querySelector(s), I=n=>icons[n]||'', B=(label,action,c='',icon='')=>'<button class="'+c+'" onclick="'+action+'">'+I(icon)+label+'</button>', go=(label,n,c='',i)=>B(label,'show('+n+')',c,i)
 const titles=['Source files','Package information','Installation','Uninstallation','Detection','User experience','Package review','Download','Help','About'], symbols=['Folder','Apps','Box','Subtract Circle','Document Search','Person','Clipboard Task','Arrow Download','Question Circle','Info']
 let page=0,files=[],sizes=[],active=[],primary=null,timer
@@ -4248,6 +4415,7 @@ function updateTarget(k,value){
   }
   else if(k==='Installation arguments'){
     d.args[d.method]=value
+    if(winget()?.applied){winget().applied=false;wingetPaint()}
   }
   else if(k==='PowerShell architecture')d.ps.architecture=value
   else if(k==='Execution policy')d.ps.policy=value
@@ -4584,7 +4752,7 @@ function uninstallation(){
   else{
     const list=removalFiles(r)
     toolkitFields['Uninstallation arguments']=['Start-ADTProcess -ArgumentList','Enter any options the uninstaller needs to run silently.']
-    html+=targetSelect('removeFile',[['','Choose a file'],...list.map(i=>[i,files[i]])],list.includes(r.files[choice])?r.files[choice]:'')+field('Uninstallation arguments')
+    html+=targetSelect('removeFile',[['','Choose a file'],...list.map(i=>[i,files[i]])],list.includes(r.files[choice])?r.files[choice]:'')+(choice===2&&method()==='exe'?wingetField('Uninstallation arguments'):field('Uninstallation arguments'))
   }
   html+='<div id="cleanup">'+cleanupNote()+'</div>'
   if(choice===2&&r.previousExecutable)html+=B('Undo and return to custom command','undoInstallerRemoval()','link')
@@ -4619,7 +4787,7 @@ function installation(){
   if(patched())html+=patchFields()
   if(kind==='copy')html+=field('Destination folder')
   else if(kind==='custom')html+=field('Command template')+'<div class="field"><span></span><small class="muted">Use {file} for the quoted path, as in <code>reg.exe import {file}</code>.</small></div>'
-  else if(!['msi','msp'].includes(kind))html+=field('Installation arguments')
+  else if(!['msi','msp'].includes(kind))html+=kind==='exe'?wingetField('Installation arguments'):field('Installation arguments')
   if(kind==='ps1')html+=powerShellSettings()
   html+=advancedInstall()
   return html+'</div>'+packagePreview('Install',installPreview())+installStages()

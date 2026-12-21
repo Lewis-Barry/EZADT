@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset=utf-8>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; img-src data: blob:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src https://raw.githubusercontent.com; img-src data: blob:; object-src 'none'; form-action 'none'; base-uri 'none'">
 <!-- LICENSES -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,/*EZADT LOGO*/">
 <meta name="color-scheme" content="light dark"><meta name=viewport content="width=device-width,initial-scale=1"><title>EZADT | PSADT 4.1.8</title>
@@ -324,6 +324,7 @@ dialog.ux-pane:has(.apps-grid){width:min(1100px,100vw)}
 .fold p{margin:5px 0 10px}
 .fold h3{font-size:14px;margin:12px 0 6px}
 .field input,.field select{min-width:0}
+.winget-input{display:flex;gap:8px;min-width:0}.winget-input input{flex:1}.winget-field{min-height:0}.winget{margin:-2px 0 12px;font-size:13px;color:var(--muted)}.winget .hint{margin:0;font-size:14px}.target-fields .winget select{width:auto;max-width:100%;margin-right:2px}
 .summary .hint{margin:5px 0}
 .stage-form .action-title{margin:0 0 12px;font-size:14px}
 .summary td:first-child{width:170px}
@@ -1509,6 +1510,7 @@ function updateTarget(k,value){
   }
   else if(k==='Installation arguments'){
     d.args[d.method]=value
+    if(winget()?.applied){winget().applied=false;wingetPaint()}
   }
   else if(k==='PowerShell architecture')d.ps.architecture=value
   else if(k==='Execution policy')d.ps.policy=value
@@ -1845,7 +1847,7 @@ function uninstallation(){
   else{
     const list=removalFiles(r)
     toolkitFields['Uninstallation arguments']=['Start-ADTProcess -ArgumentList','Enter any options the uninstaller needs to run silently.']
-    html+=targetSelect('removeFile',[['','Choose a file'],...list.map(i=>[i,files[i]])],list.includes(r.files[choice])?r.files[choice]:'')+field('Uninstallation arguments')
+    html+=targetSelect('removeFile',[['','Choose a file'],...list.map(i=>[i,files[i]])],list.includes(r.files[choice])?r.files[choice]:'')+(choice===2&&method()==='exe'?wingetField('Uninstallation arguments'):field('Uninstallation arguments'))
   }
   html+='<div id="cleanup">'+cleanupNote()+'</div>'
   if(choice===2&&r.previousExecutable)html+=B('Undo and return to custom command','undoInstallerRemoval()','link')
@@ -1880,7 +1882,7 @@ function installation(){
   if(patched())html+=patchFields()
   if(kind==='copy')html+=field('Destination folder')
   else if(kind==='custom')html+=field('Command template')+'<div class="field"><span></span><small class="muted">Use {file} for the quoted path, as in <code>reg.exe import {file}</code>.</small></div>'
-  else if(!['msi','msp'].includes(kind))html+=field('Installation arguments')
+  else if(!['msi','msp'].includes(kind))html+=kind==='exe'?wingetField('Installation arguments'):field('Installation arguments')
   if(kind==='ps1')html+=powerShellSettings()
   html+=advancedInstall()
   return html+'</div>'+packagePreview('Install',installPreview())+installStages()

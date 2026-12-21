@@ -143,7 +143,7 @@ const runtime=new Function('fflate',read('core.js')+'\n'+read('psadt.js')+
 const text=bytes=>new TextDecoder().decode(bytes);
 const frontend='Invoke-AppDeployToolkit.ps1';
 test('published wizard adds editable settings only to the PSADT source ZIP',async()=>{
-  assert(wizardPage.includes("connect-src 'none'"));
+  assert(wizardPage.includes("connect-src https://raw.githubusercontent.com;"));
   for(const file of ['core.js','worker.js','psadt.js'])assert(workerSource.includes(read(file)));
   assert(wizardSource.includes(read('wizard.js')));
   const sample=wizard();
@@ -715,4 +715,123 @@ test('custom removal expands the quoted target in the deployment and settings',(
   assert.equal(result.settings.removal.command,command)
   assert(deployment(result).includes(command))
   assert(result.report.includes('Removal\t'+command))
+})
+const wingetFixture=name=>readFileSync(new URL('fixtures/winget/'+name,import.meta.url),'utf8')
+test('winget lookup matches packages by name and reads silent arguments from manifests',()=>{
+  const {wingetRows,wingetCandidates,wingetManifest,wingetChoice,wingetManifestUrl}=new Function(read('winget.js')+
+    '\nreturn {wingetRows,wingetCandidates,wingetManifest,wingetChoice,wingetManifestUrl}')()
+  const rows=wingetRows(wingetFixture('index.v2.csv'))
+  assert.deepEqual(rows[0],{id:'7zip.7zip',version:'26.06',name:'7-Zip'})
+  const ids=(name,publisher,file)=>wingetCandidates(rows,{name,publisher,file}).map(r=>r.id)
+  assert.equal(ids('SumatraPDF','Krzysztof Kowalczyk','SumatraPDF-3.6.1-64-install.exe')[0],'SumatraPDF.SumatraPDF')
+  assert.equal(ids('7-Zip','Igor Pavlov','7z2606-x64.exe')[0],'7zip.7zip')
+  assert.deepEqual(ids('Notepad++','Don HO don.h@free.fr','npp.8.9.9.1.Installer.x64.exe'),['Notepad++.Notepad++','ndd.Notepad--'])
+  assert.deepEqual(ids('Microsoft Visual Studio Code','Microsoft Corporation','VSCodeSetup-x64.exe'),['Microsoft.VisualStudioCode'])
+  const git=ids('Git','The Git Development Community','Git-2.56.1.2-64-bit.exe')
+  // Microsoft.Git and a translated Git share the name. The package ID and publisher break the tie.
+  assert.deepEqual(git.slice(0,2),['Git.Git','Microsoft.Git'])
+  assert(!ids('Git','','Git-2.56.1.2-64-bit.exe').slice(0,2).includes('DuckStudio.ChineseGit'))
+  assert(git.length>1&&git.length<=5)
+  assert.equal(ids('','','Tools\\SumatraPDF-3.6.1-64-install.exe')[0],'SumatraPDF.SumatraPDF')
+  assert.deepEqual(ids('Contoso Line of Business','Contoso','setup.exe'),[])
+  assert.deepEqual(ids('','','7.exe'),[])
+  // Generic installer names find nothing. A file name never matches by prefix.
+  assert.deepEqual(ids('Contoso Line of Business','Contoso','Setup.exe'),[])
+  assert.deepEqual(ids('','','Sumatra-3.6.1.exe'),[])
+  assert.deepEqual(ids('','','Chrome-installer.exe'),['Google.Chrome'])
+  assert.equal(ids('Zoom','Zoom Communications, Inc.','ZoomInstallerFull.exe')[0],'Zoom.Zoom')
+  assert.equal(wingetManifestUrl('Notepad++.Notepad++','8.9.9.1'),
+    'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/n/Notepad%2B%2B/Notepad%2B%2B/8.9.9.1/Notepad%2B%2B.Notepad%2B%2B.installer.yaml')
+
+  const pick=(name,file,system=true,arch='x64')=>wingetChoice(wingetManifest(wingetFixture(name+'.installer.yaml')),{file,arch,system})
+  const sumatra='SumatraPDF.SumatraPDF'
+  assert.deepEqual({...pick(sumatra,'SumatraPDF-3.6.1-64-install.exe')},
+    {version:'3.6.1',args:'-s -allusers -install -with-preview',match:'file',name:'',publisher:''})
+  assert.equal(pick(sumatra,'Tools\\sumatrapdf-3.6.1-64-INSTALL.exe',false).args,'-s -install -with-preview')
+  const renamed=pick(sumatra,'Reader.exe',true,'arm64')
+  assert.equal(renamed.match,'name')
+  assert.equal(renamed.args,'-s -allusers -install -with-preview')
+  assert.equal(pick('7zip.7zip','7z2606-x64.exe').args,'/S')
+  assert.equal(pick('7zip.7zip','7z2606-x64.exe').version,'26.06')
+  // Nullsoft entries list no switches. winget supplies /S.
+  assert.deepEqual({...pick('Notepad++.Notepad++','npp.8.9.9.1.Installer.x64.exe')},
+    {version:'8.9.9.1',args:'/S',match:'file',name:'',publisher:''})
+  // Root switches apply to every installer.
+  assert.equal(pick('Git.Git','Git-2.56.1.2-64-bit.exe').args,'/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART')
+
+  const contoso=silent=>wingetChoice(wingetManifest([
+    'PackageIdentifier: Contoso.App',"PackageVersion: '1.0'",'InstallerType: exe',
+    'AppsAndFeaturesEntries:','  - DisplayName: Contoso App (x64)','    Publisher: Contoso Ltd',
+    'Installers:','  - Architecture: x64','    InstallerUrl: https://example.com/dl/Contoso%20Setup.exe?arch=x64',
+    ...silent,'  - Architecture: x64','    InstallerType: wix','    InstallerUrl: https://example.com/dl/Contoso.msi'
+  ].join('\r\n')),{file:'Contoso Setup.exe',arch:'x64',system:true})
+  assert.deepEqual({...contoso(['    InstallerSwitches:','      Silent: "/quiet"'])},
+    {version:'1.0',args:'/quiet',match:'file',name:'Contoso App (x64)',publisher:'Contoso Ltd'})
+  // winget has no default for plain EXE installers.
+  assert.equal(contoso([]).args,'')
+  assert.equal(wingetChoice(wingetManifest('PackageVersion: 2\nInstallers:\n- InstallerType: zip\n  InstallerUrl: https://example.com/a.zip'),
+    {file:'a.exe',arch:'x64',system:true}).args,'')
+})
+test('winget suggestion fills installation arguments and offers Installed app for removal',async()=>{
+  assert(wizardPage.includes("default-src 'none'")&&wizardPage.includes("connect-src https://raw.githubusercontent.com;"))
+  assert(wizardSource.includes(read('winget.js')))
+  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('SumatraPDF.SumatraPDF.installer.yaml')}
+  const run=(body,installer='SumatraPDF-3.6.1-64-install.exe')=>runWizard(`
+    const pages=${JSON.stringify(pages)},requests=[]
+    let fail=false
+    globalThis.fetch=async url=>{
+      requests.push(url)
+      if(fail)throw Error('offline')
+      const found=!url.includes('/9.9/')
+      return {ok:found,status:found?200:404,text:async()=>url.endsWith('.csv')?pages.index:pages.manifest}
+    }
+    clearSources()
+    addFiles([item('${installer}')])
+    selectTarget(0)
+    values.Name='SumatraPDF'
+    ;(async()=>{${body}})()`)
+  const result=await run(`
+    values.Version='9.9'
+    page=2
+    const idle=wingetField('Installation arguments')
+    draft().args.exe='/mine'
+    await wingetLookup()
+    const filled=draft().args.exe,suggested=wingetField('Installation arguments')
+    updateTarget('Installation arguments','/edited')
+    const edited=wingetButton()[0]
+    await wingetLookup()
+    wingetAct()
+    const undone=draft().args.exe,reset=wingetPanel()
+    await wingetLookup()
+    page=3
+    const removalField=wingetField('Uninstallation arguments')
+    wingetAct()
+    return {idle,filled,suggested,edited,undone,reset,requests,removalField,choice:removal().choice}`)
+  assert.match(result.idle,/data-key="Installation arguments"[\s\S]*aria-label="Suggest arguments"[^>]*>Suggest<[\s\S]*Reads winget-pkgs on GitHub\.</)
+  // One press fills the field. Undo returns the text that was there before the lookup.
+  assert.equal(result.filled,'-s -allusers -install -with-preview')
+  assert.match(result.suggested,/aria-label="Undo suggested arguments"[^>]*>Undo<[\s\S]*SumatraPDF\.SumatraPDF 3\.6\.1 on winget · file name matches/)
+  assert.equal(result.edited,'Suggest')
+  assert.equal(result.undone,'/edited')
+  assert.equal(result.reset,'Reads winget-pkgs on GitHub.')
+  // The file's own version is tried first, then the index version. Later lookups reuse the index.
+  assert.deepEqual([...result.requests].map(url=>url.split('/').slice(-2).join('/')).slice(0,5),[
+    'main/index.v2.csv','9.9/SumatraPDF.SumatraPDF.installer.yaml','3.6.1/SumatraPDF.SumatraPDF.installer.yaml',
+    '9.9/SumatraPDF.SumatraPDF.installer.yaml','3.6.1/SumatraPDF.SumatraPDF.installer.yaml'])
+  assert.equal(result.requests.length,7)
+  assert.match(result.removalField,/data-key="Uninstallation arguments"[\s\S]*>Use Installed app<[\s\S]*winget removes this app with the uninstaller it registers in Windows\. Installed app does the same\./)
+  assert.equal(result.choice,1)
+
+  const missing=await run(`
+    values.Name='Contoso Line of Business'
+    page=2
+    await wingetLookup()
+    const none=wingetPanel()
+    fail=true
+    values.Name='SumatraPDF'
+    await wingetLookup()
+    return {none,failed:wingetPanel(),requests:requests.length}`,'Setup.exe')
+  assert.match(missing.none,/^No winget package matches Contoso Line of Business\. Check the vendor’s documentation for silent arguments\.$/)
+  assert.match(missing.failed,/The winget lookup failed\. Check your connection and try again\./)
+  assert.equal(missing.requests,2)
 })
