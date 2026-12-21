@@ -1437,6 +1437,26 @@ header .home img{flex:none}
 .app-issue:not(:empty){margin:4px 0 8px}
 .app-field input[aria-invalid]{border-color:#a4262c}
 [data-theme=dark] .app-field input[aria-invalid]{border-color:#ffb5b9}
+.package-changes{table-layout:fixed;margin-bottom:24px}
+.package-changes td{overflow-wrap:anywhere}
+@media(max-width:620px){
+  main .sources :is(th,td){padding:7px 4px}
+  main .sources :is(th,td):is(:nth-child(3),:nth-child(4)){display:none}
+  main .sources td:nth-child(2) svg{display:none}
+  main .sources .replace-source{padding-inline:2px}
+  main .package-changes tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  main .package-changes th:first-child{display:none}
+  main .package-changes td:first-child{grid-column:1/-1;border:0;font-weight:600;padding-bottom:0}
+  main .package-changes :is(th,td){height:auto;padding:8px 4px}
+}
+.package-changes span{display:inline-block;padding:3px 6px;border-radius:3px}
+main .file-updated{background-color:color-mix(in srgb,var(--success) 13%,var(--surface));border-color:var(--success)}
+main .file-check{background-color:#fff4ce;border-color:#996500}
+[data-theme=dark] main .file-check{background-color:#423615;border-color:#ffe8a5}
+main .bar{flex-wrap:wrap}
+main .sources .file-updated{width:fit-content;border-radius:3px;padding:3px 6px}
+main .hint span{min-width:0;overflow-wrap:anywhere}
+#previousValue{position:fixed;z-index:4;background:var(--surface);color:var(--text);border:1px solid var(--tip);box-shadow:0 2px 6px #0002;padding:6px 10px;max-width:min(460px,90vw);overflow-wrap:anywhere;pointer-events:none}
 </style>
 <script id="msiWorker" type="text/plain">// Read only the MSI database streams needed for Package information. The worker
 // reads aligned blocks on demand so an embedded installer cabinet stays on disk.
@@ -1587,14 +1607,105 @@ function msiMetadata(size,read){
   return result
 }
 
-self.onmessage=({data:file})=>{
+// Read declared product information only. An installer's machine type and
+// file version can describe its bootstrapper rather than the installed app.
+// https://learn.microsoft.com/windows/win32/debug/pe-format
+// https://learn.microsoft.com/windows/win32/menurc/vs-versioninfo
+function exeMetadata(read){
+  const dos=read(0,64)
+  if(dos.getUint16(0,true)!==0x5a4d)return {}
+  const pe=dos.getUint32(60,true),header=read(pe,24)
+  if(header.getUint32(0,true)!==0x4550)return {}
+  const sections=header.getUint16(6,true),optional=header.getUint16(20,true)
+  if(!sections||sections>96)return {}
+  const info=read(pe+24,optional+sections*40)
+  const magic=info.getUint16(0,true),directory=magic===0x20b?112:96
+  if(![0x10b,0x20b].includes(magic)||optional<directory+24||info.getUint32(directory-4,true)<3)return {}
+  const resource=info.getUint32(directory+16,true),size=info.getUint32(directory+20,true)
+  if(!resource||!size)return {}
+  function at(rva,length){
+    for(let i=0;i<sections;i++){
+      const section=optional+i*40,delta=rva-info.getUint32(section+12,true)
+      if(delta>=0&&delta+length<=info.getUint32(section+16,true))
+        return read(info.getUint32(section+20,true)+delta,length)
+    }
+    throw Error()
+  }
+  function child(offset,id,folder){
+    if(offset+16>size)throw Error()
+    const node=at(resource+offset,16)
+    const count=node.getUint16(12,true)+node.getUint16(14,true)
+    if(!count||offset+16+count*8>size)throw Error()
+    const entries=at(resource+offset+16,count*8)
+    for(let i=0;i<count;i++){
+      const target=entries.getUint32(i*8+4,true)
+      if((id==null||entries.getUint32(i*8,true)===id)&&!!(target>>>31)===folder)return target&0x7fffffff
+    }
+    throw Error()
+  }
+  // RT_VERSION, first name, first language.
+  const leaf=child(child(child(0,16,true),null,true),null,false)
+  if(leaf+16>size)return {}
+  const entry=at(resource+leaf,16),length=entry.getUint32(4,true)
+  if(!length||length>65536)return {}
+  const data=at(entry.getUint32(0,true),length)
+  const align=n=>(n+3)&~3
+  const decode=new TextDecoder('utf-16le')
+  const text=(a,b)=>decode.decode(new Uint8Array(data.buffer,data.byteOffset+a,b-a)).replace(/\0+$/,'').trim()
+  function block(start,limit){
+    const end=start+data.getUint16(start,true)
+    if(end>limit||end<start+8)throw Error()
+    let p=start+6
+    while(p+2<=end&&data.getUint16(p,true))p+=2
+    const value=align(p+2)
+    const stop=value+data.getUint16(start+2,true)*(data.getUint16(start+4,true)===1?2:1)
+    if(stop>end)throw Error()
+    return {key:text(start+6,p),value,stop,end}
+  }
+  function* children(parent){
+    for(let p=align(parent.stop);p+8<=parent.end;){
+      const node=block(p,parent.end)
+      yield node
+      p=align(node.end)
+    }
+  }
+  const root=block(0,length),result={}
+  if(root.key!=='VS_VERSION_INFO')return {}
+  const fields=new Map([['ProductName','Name'],['CompanyName','Publisher'],['ProductVersion','Version']])
+  for(const group of children(root))if(group.key==='StringFileInfo'){
+    for(const table of children(group))for(const item of children(table)){
+      const key=fields.get(item.key),value=text(item.value,item.stop)
+      if(key&&!result[key]&&value&&!/[\x00-\x1f]/.test(value)&&
+         (key!=='Version'||/^\d+(?:\.\d+){0,3}$/.test(value)))result[key]=value
+    }
+  }
+  if(!result.Version&&root.stop-root.value>=24&&data.getUint32(root.value,true)===0xfeef04bd){
+    const version=[18,16,22,20].map(n=>data.getUint16(root.value+n,true))
+    if(version.some(Boolean))result.Version=version.join('.')
+  }
+  return result
+}
+
+function scriptMetadata(data){
+  const text=new TextDecoder(data.getUint16(0,true)===0xfeff?'utf-16le':'utf-8').decode(data)
+  const header=text.match(/<#PSScriptInfo\b([\s\S]*?)#>/i)?.[1]||''
+  const Version=header.match(/^\s*\.VERSION\s+(\d+(?:\.\d+){0,3})\s*$/im)?.[1]
+  const Publisher=header.match(/^\s*\.COMPANYNAME[ \t]+([^\r\n]+)/im)?.[1].trim()
+  return {...(Version&&{Version}),...(Publisher&&{Publisher})}
+}
+
+self.onmessage=({data:{file,type}})=>{
   try{
-    const reader=new FileReaderSync(),pages=new Map(),pageSize=65536
+    const reader=new FileReaderSync()
+    const slice=(start,length)=>new DataView(reader.readAsArrayBuffer(file.slice(start,start+length)))
+    if(type==='exe')return self.postMessage(exeMetadata(slice))
+    if(type==='ps1')return self.postMessage(scriptMetadata(slice(0,65536)))
+    const pages=new Map(),pageSize=65536
     const result=msiMetadata(file.size,(offset,length)=>{
       const base=offset-offset%pageSize
       if(!pages.has(base)){
         if(pages.size>=512)throw Error('Metadata too large.')
-        pages.set(base,reader.readAsArrayBuffer(file.slice(base,base+pageSize)))
+        pages.set(base,slice(base,pageSize).buffer)
       }
       return new DataView(pages.get(base),offset-base,length)
     })
@@ -1944,6 +2055,77 @@ async function wrapDeployment(entries,d,archive) {
   return output;
 }
 
+// Both archives are produced locally by fflate (single disk, ZIP32, no comment).
+// Reuse the compressed payload and join the two directories for the source download.
+const projectFile='ezadt.json'
+const projectLimit=16*1024*1024
+function sourceArchive(buffer,project){
+  const json=new TextEncoder().encode(JSON.stringify(project))
+  if(json.length>projectLimit)throw Error('The project settings exceed 16 MiB. Reduce the image sizes or shorten the scripts.')
+  const extra=fflate.zipSync({[projectFile]:json})
+  const payload=new Uint8Array(buffer)
+  const end=new DataView(buffer,buffer.byteLength-22)
+  const footer=new DataView(extra.buffer,extra.length-22)
+  const start=end.getUint32(16,true),offset=footer.getUint32(16,true)
+  const count=end.getUint16(10,true)+1
+  if(start+offset>=0xffffffff)throw Error('The source ZIP is too large. Remove unused files and try again.')
+  new DataView(extra.buffer).setUint32(offset+42,start,true)
+  footer.setUint16(8,count,true)
+  footer.setUint16(10,count,true)
+  footer.setUint32(12,end.getUint32(12,true)+footer.getUint32(12,true),true)
+  footer.setUint32(16,start+offset,true)
+  return new Blob([payload.subarray(0,start),extra.subarray(0,offset),payload.subarray(start,-22),extra.subarray(offset)],{type:'application/zip'})
+}
+
+function crc32(bytes){
+  const table=new Uint32Array(256)
+  for(let i=0;i<256;i++){
+    let n=i
+    for(let bit=0;bit<8;bit++)n=(n>>>1)^((n&1)?0xedb88320:0)
+    table[i]=n
+  }
+  let crc=-1
+  for(let i=0;i<bytes.length;i++)crc=(crc>>>8)^table[(crc^bytes[i])&255]
+  return ~crc>>>0
+}
+
+// Only restore original source files and settings. Never trust an imported toolkit.
+async function readArchive(file){
+  const limit=2**31-1
+  const tooLarge={error:'The project exceeds 2 GiB. Extract the Files folder and add it to a new package.'}
+  if(file.size>limit)return tooLarge
+  const bytes=new Uint8Array(await file.arrayBuffer())
+  const directory=new DataView(bytes.buffer)
+  let cursor=directory.getUint32(bytes.length-6,true),total=0,count=0
+  const wanted=new Map()
+  let template=false
+  const contents=fflate.unzipSync(bytes,{filter:entry=>{
+    const {name,originalSize:size}=entry
+    if(++count>MAX_FILES+257||directory.getUint32(cursor,true)!==0x02014b50)throw Error()
+    const crc=directory.getUint32(cursor+16,true)
+    cursor+=46+directory.getUint16(cursor+28,true)+directory.getUint16(cursor+30,true)+directory.getUint16(cursor+32,true)
+    if(name===FRONTEND)template=true
+    if(name!==projectFile&&(!name.startsWith('Files/')||name.endsWith('/')))return false
+    total+=size
+    if(total>limit)return false
+    if(wanted.has(name)||name===projectFile&&size>projectLimit)throw Error()
+    wanted.set(name,{size,crc})
+    return true
+  }})
+  if(total>limit)return tooLarge
+  if(!template&&!wanted.has(projectFile))return {ordinary:true}
+  const items=[]
+  let project
+  for(const [name,{size,crc}] of wanted){
+    const data=contents[name]
+    if(data.length!==size||crc32(data)!==crc)throw Error()
+    if(name===projectFile)project=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))
+    else items.push({path:name.slice(6),file:new Blob([data])})
+  }
+  checkFiles(items)
+  return {items,project}
+}
+
 // fflate is included locally in the worker. All encryption uses Web Crypto.
 'use strict';
 const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
@@ -2032,6 +2214,11 @@ async function createPackage(entries, setup, progress=()=>{},{includeSource=fals
 }
 self.onmessage = async ({data})=>{
   try {
+    if(data.openProject){
+      try{self.postMessage(await readArchive(data.openProject))}
+      catch{self.postMessage({error:'Cannot read this ZIP. Choose the original PSADT source ZIP or add the extracted files.'})}
+      return
+    }
     const progress=(status,percent)=>self.postMessage({status,percent});
     progress('Checking the toolkit',0);
     const raw=atob(data.archive);
@@ -2040,7 +2227,8 @@ self.onmessage = async ({data})=>{
     const entries=await wrapDeployment(data.entries,data.deployment,archive);
     const result=await createPackage(entries,LAUNCHER,progress,{includeSource:true,appName:data.deployment.name});
     result.script=await entries.find(e=>e.path===FRONTEND).file.text();
-    self.postMessage(result,[result.bytes.buffer,result.source]);
+    result.source=sourceArchive(result.source,data.project);
+    self.postMessage(result,[result.bytes.buffer]);
   } catch(error) {
     self.postMessage({error:error.name==='NotReadableError'?'A file is no longer readable. Choose the files again.':error.message||'Packaging failed. Try a smaller folder.'});
   }
@@ -2221,9 +2409,12 @@ const systemInstall=()=>values['Install behaviour']==='System'
 const patched=()=>method()==='msp'||(method()==='msi'&&draft().patch!=null)
 const meta=()=>draft()?.metadata||{}
 const familyRule=()=>method()==='msi'&&!patched()&&values['Detection method']===methods[7]
-const detectionVersion=()=>patched()?draft().patchedVersion:(values['Detection version']??meta().Version??values.Version).trim()
+// MSI detection uses the installed identity even when the Intune label differs.
+// Other targets default to the editable package version and publisher.
+const installedMetadata=()=>extension(files[primary])==='msi'?meta():{}
+const detectionVersion=()=>patched()?draft().patchedVersion:(values['Detection version']??installedMetadata().Version??values.Version).trim()
 const installedName=()=>values['Display name'].trim()
-const installedPublisher=()=>(values['Installed publisher']??meta().Publisher??values.Publisher).trim()
+const installedPublisher=()=>(values['Installed publisher']??installedMetadata().Publisher??values.Publisher).trim()
 const editionText=()=>(values['Edition text']||'').trim()
 const removeName=()=>(removal().name??(installedName()||values.Name)).trim()
 const removeVendor=()=>(removal().vendor??installedPublisher()).trim()
@@ -2260,6 +2451,7 @@ function resetIdentity(){
     delete draft().markerChanged
     delete draft().linkedRule
     draft().manualDetection=false
+    draft().displayEdited=draft().productEdited=false
   }
 }
 function patchError(){
@@ -2393,7 +2585,7 @@ function timingIssue(close){
 // Navigation does not invalidate a completed build. Compare only packaging
 // inputs, excluding open panels, scroll position and other presentation state.
 function buildSignature(){
-  return JSON.stringify([sourceRevision,primary,packageName(),deploymentOptions(),scriptText(),intuneSettings(),returnCodeRows()])
+  return JSON.stringify([sourceRevision,primary,projectSettings(),deploymentOptions(),scriptText(),intuneSettings(),returnCodeRows()])
 }
 
 function detectedMarker(){
@@ -2445,8 +2637,7 @@ function deploymentStages(){
   return stages
 }
 
-// The file is immutable for this source selection. Cache the digest per target,
-// and ignore completions from sources that are no longer selected.
+// A replacement can reuse the index and filename while an older hash is pending.
 function isCopiedFileRule(){
   return method()==='copy'&&values['Detection method']===methods[3]&&!!copiedPath()&&
     values['File or folder path'].toLowerCase()===copiedPath().toLowerCase()
@@ -2457,14 +2648,17 @@ function verifyCopy(){
 async function readCopyHash(){
   const d=draft()
   if(method()!=='copy'||values['File check']==='File exists'||d.digest||d.hashing||d.hashError||!sourceFiles[primary])return
-  d.hashing=true
+  const file=sourceFiles[primary]
+  d.hashing=file
   try{
-    const hash=await crypto.subtle.digest('SHA-256',await sourceFiles[primary].arrayBuffer())
+    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+    if(d.hashing!==file)return
     d.digest=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
   }catch{
+    if(d.hashing!==file)return
     d.hashError='Could not read the copied file. Choose the file again or select File exists.'
   }finally{
-    d.hashing=false
+    if(d.hashing===file)d.hashing=false
   }
   if(d!==draft()||!verifyCopy()||job)return
   if(page===4)editDetection()
@@ -2568,6 +2762,10 @@ function packageDetails(){
     '<p>PSAppDeployToolkit '+toolkitVersion+' · '+(downloads.size/1048576).toFixed(2)+' MiB</p><h3>SHA-256</h3><pre>'+downloads.sha256+'</pre></details>'+
     '<details class="fold"><summary>'+I('Chevron Right')+'View deployment script</summary><pre class="powershell" id="deploymentScript" tabindex="0">'+highlightScript(downloads.script)+'</pre></details>'
 }
+function packagingWorker(){
+  const url=URL.createObjectURL(new Blob([$('#deploymentWorker').textContent],{type:'text/javascript'}))
+  try{return new Worker(url)}finally{URL.revokeObjectURL(url)}
+}
 function buildDeployment(){
   if(job)return
   show(7)
@@ -2589,8 +2787,7 @@ function buildDeployment(){
   try{
     if(!crypto.subtle)throw Error('Open the site over HTTPS or localhost to create a package.')
     const archive=$('#toolkit').textContent
-    const url=URL.createObjectURL(new Blob([$('#deploymentWorker').textContent],{type:'text/javascript'}))
-    try{current.worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    current.worker=packagingWorker()
     current.worker.onerror=()=>fail('The packaging worker stopped. Reload the page and try a smaller folder.')
     current.worker.onmessage=({data})=>{
       if(job!==current)return
@@ -2604,14 +2801,14 @@ function buildDeployment(){
       job=null
       downloads={
         signature:buildSignature(),
-        source:URL.createObjectURL(new Blob([data.source],{type:'application/zip'})),
+        source:URL.createObjectURL(data.source),
         package:URL.createObjectURL(new Blob([data.bytes],{type:'application/octet-stream'})),
         size:data.bytes.length,sha256:data.sha256,script:data.script
       }
       show(7)
       $('.file-action .primary').focus({preventScroll:true})
     }
-    current.worker.postMessage({entries:sourceEntries(),deployment:deploymentOptions(),archive})
+    current.worker.postMessage({entries:sourceEntries(),deployment:deploymentOptions(),project:projectSettings(),archive})
   }catch(e){
     fail(e.message)
   }
@@ -2635,19 +2832,11 @@ function readTargetInfo(i){
   metadataStatus=''
   const filename=i==null?'':files[i].split('\\').pop().replace(/\.[^.]+$/,'')
   applyAppDefaults({Name:filename})
-  if(i==null||extension(files[i])!=='msi')return
+  if(i==null||!['msi','exe','ps1'].includes(extension(files[i])))return
+  const type=extension(files[i])
   const fallback='Some MSI details are unavailable. Fill in the missing fields.'
-  if(typeof Worker==='undefined'){
-    metadataStatus=fallback
-    return
-  }
-  let worker
-  function finish(properties){
-    if(worker!==metadataWorker)return
-    worker.terminate()
-    metadataWorker=null
-    metadataStatus=Object.keys(appFields).every(k=>properties[k])?'':fallback
-    for(const key of ['ProductCode','UpgradeCode'])if(!validProductCode(properties[key]||''))delete properties[key]
+  readMetadata(sourceFiles[i],type,properties=>{
+    metadataStatus=type==='msi'&&!Object.keys(appFields).every(k=>properties[k])?fallback:''
     draft().metadata=properties
     applyAppDefaults({Name:filename,...properties})
     if(!draft().manualDetection){
@@ -2665,19 +2854,33 @@ function readTargetInfo(i){
       $('[data-key="Architecture"]').value=values.Architecture
       $('#architectureNote').innerHTML=architectureNote()
       if(!customPackageName)restorePackageName()
+    }else if(page===0){
+      for(const button of document.querySelectorAll('.replace-source'))button.disabled=false
+      $('#readingMetadata')?.remove()
     }else if([2,3,4,6,7].includes(page))show(page)
+  })
+}
+function readMetadata(file,type,done){
+  let worker
+  function finish(properties){
+    if(worker!==metadataWorker)return
+    worker.terminate()
+    metadataWorker=null
+    for(const key of ['ProductCode','UpgradeCode'])if(!validProductCode(properties[key]||''))delete properties[key]
+    done(properties)
   }
+  if(typeof Worker==='undefined')return done({})
   try{
     const url=URL.createObjectURL(new Blob([$('#msiWorker').textContent],{type:'text/javascript'}))
     try{metadataWorker=worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
-    metadataStatus='Reading MSI details…'
+    metadataStatus='Reading file details…'
     worker.onmessage=event=>finish(event.data)
     worker.onerror=()=>finish({})
-    worker.postMessage(sourceFiles[i])
+    worker.postMessage({file,type})
   }catch{
     worker?.terminate()
     metadataWorker=null
-    metadataStatus=fallback
+    done({})
   }
 }
 function appInformation(){
@@ -2724,6 +2927,393 @@ function brandingIssue(brand){
   }
   return ''
 }
+
+// Save the editable settings before token expansion. File indices are local to
+// one session, so persist paths for every reference, including nested actions.
+function mapProjectFiles(d,map){
+  d.transform=map(d.transform)
+  d.patch=map(d.patch)
+  for(const stage of d.stages)for(const a of stage.items)if(a.kind==='copy')a.source=map(a.source)
+  for(const r of Object.values(d.removals)){
+    for(const k of Object.keys(r.files))r.files[k]=map(r.files[k])
+    delete r.previousExecutable
+  }
+}
+function projectSettings(){
+  const d=structuredClone(draft())
+  if(d.ps)delete d.ps.open
+  for(const k of ['expanded','hashing','hashError','digest'])delete d[k]
+  for(const stage of d.stages)for(const a of stage.items)if(a.kind!=='copy')delete a.source
+  mapProjectFiles(d,i=>active.includes(i)?files[i]:null)
+  return {schema:1,target:files[primary],draft:d,values,edited:[...editedAppFields],
+    customPackageName,roots:[...selectedRoots],extraPaths,ux,events}
+}
+
+// Validate before changing the live wizard. Labels, option keys, file references
+// and image URLs can all end up in markup, even when their panel is hidden.
+function validateProject(p,items){
+  function check(ok){if(!ok)throw Error('Invalid project')}
+  const string=x=>typeof x==='string'
+  const record=x=>x&&typeof x==='object'&&!Array.isArray(x)&&!Object.hasOwn(x,'__proto__')
+  const strings=x=>record(x)&&Object.values(x).every(string)
+  const list=x=>Array.isArray(x)&&x.every(string)
+  const match=(x,sample)=>{
+    check(record(x))
+    for(const [k,v] of Object.entries(sample)){
+      if(Array.isArray(v))check(Array.isArray(x[k]))
+      else if(typeof v==='number')check(/^\d{1,6}$/.test(String(x[k]))&&['number','string'].includes(typeof x[k]))
+      else check(typeof x[k]===typeof v)
+      if(k==='label')check(x[k]===v)
+    }
+  }
+  check(p?.schema===1&&strings(p.values)&&list(p.edited)&&p.edited.every(k=>Object.hasOwn(appFields,k)))
+  check(list(p.roots)&&p.roots.every(x=>roots.includes(x))&&list(p.extraPaths)&&string(p.customPackageName))
+  match(p.values,initialValues)
+  check(methods.includes(p.values['Detection method'])&&scopes.includes(p.values['Installation scope']))
+  check(restartOptions.includes(p.values['Restart behaviour'])&&['System','User'].includes(p.values['Install behaviour']))
+  const paths=new Map(items.map(({path},i)=>[path.replaceAll('/','\\'),i]))
+  check(paths.has(p.target))
+  const d=p.draft
+  check([defaultMethod(p.target),'copy','custom'].includes(d.method))
+  match(d,{product:'',patchedVersion:'',destination:'',custom:'',removeArgs:''})
+  check(strings(d.args)&&strings(d.uninstall)&&strings(d.options)&&record(d.removals)&&Object.hasOwn(d.removals,d.method))
+  match(d.options,defaultOptions())
+  check(Object.keys(d.options).length===Object.keys(defaultOptions()).length)
+  check(!d.archEdited||['x64','x86','ARM64','Architecture independent'].includes(d.architecture))
+  for(const key of ['hashError','digest','hashing'])delete d[key]
+  if(d.metadata!==undefined){
+    check(strings(d.metadata))
+    for(const k of ['ProductCode','UpgradeCode'])if(d.metadata[k])check(validProductCode(d.metadata[k]))
+  }
+  if(d.linkedRule!==undefined)check(strings(d.linkedRule))
+  if(d.ps||extension(p.target)==='ps1')check(['64-bit','32-bit'].includes(d.ps.architecture)&&['Inherit','Bypass'].includes(d.ps.policy))
+  for(const [key,r] of Object.entries(d.removals)){
+    check(Object.hasOwn(installers,key)&&Number.isInteger(r.choice)&&!!removalMethods[r.choice]&&record(r.files)&&strings(r.args))
+    for(const k of ['name','vendor','path','architecture','policy'])check(r[k]===undefined||string(r[k]))
+  }
+  check(Array.isArray(d.stages)&&d.stages.length===stageNames.length)
+  for(const stage of d.stages){
+    check(Array.isArray(stage.items)&&stage.editing===null)
+    for(const a of stage.items){
+      check(Object.hasOwn(actions,a.kind)&&string(a.kind))
+      match(a,{command:'',destination:'',path:'',target:'',key:'',name:'',type:'',data:''})
+      if(a.kind==='terminate')check(string(a.processes))
+      if(a.kind==='copy')check(paths.has(a.source))
+    }
+  }
+  mapProjectFiles(d,path=>{
+    if(path===null)return null
+    check(paths.has(path))
+    return paths.get(path)
+  })
+  check(d.transform===null||extension(items[d.transform].path)==='mst')
+  check(d.patch===null||extension(items[d.patch].path)==='msp')
+  check(record(p.ux)&&Object.keys(p.ux).length===Object.keys(defaultUX).length)
+  for(const [k,sample] of Object.entries(defaultUX))match(p.ux[k],sample)
+  for(const app of p.ux.close.apps)match(app,{name:'',description:''})
+  const b=p.ux.brand
+  check(/^#[a-f\d]{6}$/i.test(b.accent)&&['Classic','Fluent'].includes(b.style))
+  for(const data of [b.light,b.dark,b.banner])check(!data||/^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(data))
+  check(Array.isArray(p.events)&&p.events.length===defaultEvents.length)
+  p.events.forEach((e,i)=>{
+    match(e,defaultEvents[i])
+    check(['Information','Error','Warning','None'].includes(e.icon))
+  })
+  return paths.get(p.target)
+}
+
+let projectReader=null,sourceMessage='',sourceTone='info',upgrade=null
+function pickProjectFile(accept,handler){
+  const input=document.createElement('input')
+  input.type='file'
+  input.accept=accept
+  input.onchange=()=>{if(input.files.length)handler(input.files[0])}
+  input.click()
+}
+function openProject(file,allowOrdinary=false){
+  if(active.length||page!==0)return
+  projectReader?.terminate()
+  sourceMessage=''
+  const revision=sourceRevision
+  let reader
+  function finish(data){
+    reader?.terminate()
+    if(reader!==projectReader)return
+    projectReader=null
+    if(revision!==sourceRevision||page!==0)return
+    const {items,project,ordinary,error}=data
+    if(ordinary&&allowOrdinary)return addFiles([{path:file.name,file}])
+    sourceTone='error'
+    if(ordinary||error){
+      sourceMessage=error||'This ZIP has no EZADT project. Choose a PSADT source ZIP.'
+    }else if(project===undefined){
+      sourceTone='warning'
+      sourceMessage='This ZIP has no saved settings. Check the target file and rebuild the settings.'
+      return addFiles(items)
+    }else if(project?.schema!==1){
+      sourceMessage='This project version is unsupported. Open it with the EZADT version that created it.'
+    }else{
+      try{
+        const target=validateProject(project,items)
+        appendSources(items)
+        primary=target
+        drafts.set(target,project.draft)
+        Object.assign(values,project.values)
+        Object.assign(ux,project.ux)
+        events.splice(0,events.length,...project.events)
+        customPackageName=project.customPackageName
+        project.edited.forEach(k=>editedAppFields.add(k))
+        extraPaths=project.extraPaths
+        selectedRoots.clear()
+        project.roots.forEach(x=>selectedRoots.add(x))
+        syncTarget()
+        sourceRevision++
+        sourceTone='info'
+        sourceMessage='Opened '+file.name
+        show(0)
+        $('#replaceTarget')?.focus()
+        return
+      }catch{
+        if(active.length)clearSources()
+        sourceMessage='The project settings or files are invalid. Choose the original ZIP or add its Files folder.'
+      }
+    }
+    show(0)
+  }
+  try{
+    reader=projectReader=packagingWorker()
+    reader.onmessage=({data})=>finish(data)
+    reader.onerror=()=>finish({error:'Cannot open the ZIP. Extract its Files folder and add it here.'})
+    reader.postMessage({openProject:file})
+    show(0)
+  }catch{
+    projectReader=reader
+    finish({error:'Cannot start the ZIP reader. Reload the page and try again.'})
+  }
+}
+
+function packageFields(){
+  const d=draft(),r=removal()
+  return {...values,'Target file':files[primary],'Package name':packageName(),
+    'MSI product code':productCode(),'MSI upgrade code':meta().UpgradeCode||'',
+    'Detection version':detectionVersion(),'Installed publisher':installedPublisher(),
+    Transform:files[transformIndex()],'MSI patch':files[d.patch],Uninstaller:files[r.files[r.choice]]}
+}
+
+// Restrict only references that require a particular file type. Custom
+// commands and copies can target arbitrary files.
+function replacementTypes(i){
+  if(i===primary&&!['custom','copy'].includes(method()))return method()==='cmd'?['cmd','bat']:[method()]
+  if(i===transformIndex())return ['mst']
+  if(method()==='msi'&&draft().patch===i)return ['msp']
+  const r=removal()
+  if(r&&[2,3].includes(r.choice)&&r.files[r.choice]===i)return [r.choice===2?'exe':'ps1']
+  return []
+}
+function chooseReplacement(i){
+  const types=replacementTypes(i)
+  pickProjectFile(types.map(type=>'.'+type).join(','),file=>replaceSource(i,file))
+}
+function replaceSource(i,file){
+  if(!active.includes(i)||metadataWorker)return
+  const type=extension(file.name),types=replacementTypes(i)
+  if(types.length&&!types.includes(type))return toast('Choose a '+types.map(x=>'.'+x).join(' or ')+' file for this action.')
+  if(!file.size&&(i===primary||types.length))return toast('The file is empty. Choose another file.')
+  const target=primary,revision=sourceRevision,original=files[i]
+  const path=original.slice(0,original.lastIndexOf('\\')+1)+file.name
+  try{
+    checkFiles(sourceEntries().map((entry,n)=>active[n]===i?{path:path.replaceAll('\\','/'),file}:entry))
+  }catch(e){return toast(e.message)}
+  sourceMessage=''
+  function commit(properties){
+    metadataStatus=''
+    if(revision!==sourceRevision||target!==primary){
+      sourceTone='warning'
+      sourceMessage='The file list changed. Select Replace to try again.'
+      show(page)
+      return
+    }
+    if(i===primary&&method()==='msi'&&!Object.keys(properties).length){
+      sourceTone='error'
+      sourceMessage='Cannot read the replacement MSI. Choose another file. The original MSI is still in the package.'
+      show(page)
+      return
+    }
+    const d=draft()
+    if(d&&!upgrade){
+      syncRemoval()
+      upgrade={before:packageFields(),metadata:meta(),replaced:new Map()}
+    }
+    const previous=d&&packageFields()
+    if(upgrade&&!upgrade.replaced.has(i))upgrade.replaced.set(i,original)
+    files[i]=path
+    sizes[i]=fileSize(file)
+    sourceFiles[i]=file
+    sourceRevision++
+    if(i===primary){
+      delete d.digest
+      delete d.hashError
+      delete d.hashing
+      d.ps=type==='ps1'?d.ps||{architecture:'64-bit',policy:'Inherit',open:false}:null
+      d.metadata=properties
+      const name=properties.Name||file.name.replace(/\.[^.]+$/,'')
+      if(!editedAppFields.has('Name'))values.Name=name
+      for(const key of ['Publisher','Version']){
+        if(!editedAppFields.has(key)&&(properties[key]||method()==='msi'))values[key]=properties[key]||''
+      }
+      if(!d.archEdited&&properties.Architecture)values.Architecture=properties.Architecture
+      if(!d.displayEdited)values['Display name']=name
+      if(!d.productEdited)values['Product code']=productCode()
+      if(!d.manualDetection&&method()==='msi')values['Detection method']=identityDefault()
+      syncCloseDefaults()
+    }else if(drafts.has(i)){
+      const other=drafts.get(i)
+      if(defaultMethod(original)!==defaultMethod(path))drafts.delete(i)
+      else for(const key of ['digest','hashing','hashError','metadata'])delete other[key]
+    }
+    if(d){
+      syncSuggestedRule()
+      syncRemoval()
+      const next=packageFields()
+      upgrade.automatic??={}
+      for(const key of Object.keys(next))if(next[key]!==previous[key])upgrade.automatic[key]=next[key]
+      if(method()==='copy')readCopyHash()
+    }
+    sourceTone='info'
+    sourceMessage='Replaced '+original+(original===path?'':' with '+path)
+    show(page)
+    if(page===0)$('footer .primary').focus()
+  }
+  if(i===primary&&['msi','exe','ps1'].includes(type)){
+    readMetadata(file,type,commit)
+    if(metadataWorker)show(0)
+  }else commit({})
+}
+
+function upgradeWarnings(){
+  if(!upgrade)return []
+  const prev=upgrade.metadata,now=meta(),d=draft(),warnings=[]
+  const warn=(step,key,message)=>warnings.push({step,key,message})
+  const changed=upgrade.replaced.has(primary),msi=changed&&method()==='msi'
+  const rule=values['Detection method']
+  if(msi&&prev.UpgradeCode&&prev.UpgradeCode.toLowerCase()!==now.UpgradeCode?.toLowerCase())
+    warn(4,'MSI upgrade code','The upgrade code changed. Check that both installers belong to the same app.')
+  if(msi&&prev.Architecture&&now.Architecture&&prev.Architecture!==now.Architecture)
+    warn(1,'Architecture','The MSI architecture changed. Check the target devices.')
+  const oldVersion=prev.Version||upgrade.before.Version
+  if(changed&&now.Version&&numericVersion(oldVersion)&&numericVersion(now.Version)&&versionGreater(oldVersion,now.Version))
+    warn(1,'Version','The new file has an older version. Check that you selected the intended release.')
+  if(changed&&now.Version&&values.Version!==now.Version)
+    warn(1,'Version','The file reports version '+now.Version+'. Check the saved app version.')
+  if(changed&&!msi&&!now.Version&&values.Version===upgrade.before.Version)
+    warn(1,'Version','The file has no readable version. Check the saved app version.')
+  if(msi&&(!now.Version||!now.ProductCode||!now.Architecture))
+    warn(1,'Target file','Some MSI details are missing. Check the version, architecture and product code.')
+  if(method()==='msi'&&d.transform!=null&&(changed||upgrade.replaced.has(d.transform)))
+    warn(2,'Transform','Check that the transform works with this MSI.')
+  if(patched()&&(changed||upgrade.replaced.has(d.patch)))
+    warn(2,'Patched version','Check the product code and installed version for this patch.')
+  if(msi&&d.product&&d.product!==now.ProductCode)warn(3,'MSI product code','Check the saved uninstall code against the new MSI.')
+  if(msi&&rule===methods[6]&&values['Product code']!==now.ProductCode)
+    warn(4,'Product code','Check the saved detection code against the new MSI.')
+  if(changed&&values['Detection version']!=null&&detectionVersion()!==(installedMetadata().Version||values.Version)&&![methods[3],methods[4],methods[5]].includes(rule)&&!detectionOptions().anyVersion)
+    warn(4,'Detection version','Check the saved detection version against the new file.')
+  if(changed&&now.Publisher&&values.Publisher!==now.Publisher)warn(1,'Publisher','The file lists '+now.Publisher+' as its publisher. Check the saved publisher.')
+  if(changed&&now.Publisher&&[methods[0],methods[1],methods[7]].includes(rule)&&values['Installed publisher']!=null&&installedPublisher()!==now.Publisher)
+    warn(4,'Installed publisher','Check the saved publisher against the new file.')
+  if(changed&&now.Name&&[methods[0],methods[1]].includes(rule)&&d.displayEdited&&installedName()!==now.Name)
+    warn(4,'Display name','Check the saved display name against the new file.')
+  if(rule===methods[4])warn(4,'Custom script','Check the detection script for old paths, versions and product codes.')
+  const stale=[...upgrade.replaced].filter(([i,path])=>path!==files[i]).map(([,path])=>path.split('\\').pop())
+  if(changed&&oldVersion&&oldVersion!==values.Version)stale.push(oldVersion)
+  if(msi&&prev.ProductCode&&prev.ProductCode!==now.ProductCode)stale.push(prev.ProductCode)
+  const references=s=>s&&stale.some(token=>s.toLowerCase().includes(token.toLowerCase()))
+  for(const step of [2,3]){
+    const commands=step===2?[d.custom,d.args[d.method]]:[removalTemplate(),d.removeArgs,...Object.values(removal().args)]
+    for(const stage of d.stages.slice(step===2?0:2,step===2?2:4))for(const a of stage.items)commands.push(a.command,a.path,a.target,a.data)
+    if(commands.some(references))warn(step,'','Check '+titles[step].toLowerCase()+' actions for references to the previous file.')
+  }
+  if(rule===methods[3]&&references(values['File or folder path']))warn(4,'File or folder path','Update the path if the installed filename changed.')
+  if(rule===methods[2]&&references(values['File path']))warn(4,'File path','Update the path if the installed filename changed.')
+  if(removal().choice===5&&references(removal().path))warn(3,'File to remove','Check the filename in the removal path.')
+  return warnings
+}
+
+function warningMessages(warnings){
+  return warnings.map(w=>guidance(w.message,'warning')).join('')
+}
+function upgradeNotices(step){
+  return upgrade&&step>=1&&step<=4?'<div id="upgradeNotices"></div>':''
+}
+function upgradeReview(){
+  if(!upgrade)return ''
+  const before=upgrade.before,after=packageFields(),warnings=upgradeWarnings()
+  const keys=['Name','Publisher','Version','Architecture','Package name','MSI product code','MSI upgrade code','Detection method']
+  if(method()==='copy')keys.push('File to remove')
+  if(patched())keys.push('Patched version')
+  const rule=values['Detection method']
+  if([methods[0],methods[1]].includes(rule))keys.push('Display name','Installed publisher')
+  if(rule===methods[7])keys.push('Installed publisher')
+  if(rule===methods[3])keys.push('File or folder path')
+  if(rule===methods[2])keys.push('File path')
+  if(![methods[3],methods[4],methods[5]].includes(rule)&&!detectionOptions().anyVersion)keys.push('Detection version')
+  const tint=k=>warnings.some(w=>w.key===k)?'file-check':after[k]===upgrade.automatic[k]?'file-updated':''
+  const rows=[]
+  for(const [i,original] of upgrade.replaced){
+    const key=i===primary?'Target file':i===transformIndex()?'Transform':i===draft().patch?'MSI patch':
+      i===removal().files[removal().choice]?'Uninstaller':'Supporting file'
+    const current=files[i]+(original===files[i]?' (replaced)':'')
+    rows.push([key,esc(original),'<span class="file-updated">'+esc(current)+'</span>'])
+  }
+  for(const k of keys)if(before[k]!==after[k])rows.push([k,esc(before[k]||'None'),
+    '<span class="'+tint(k)+'">'+esc(after[k]||'None')+'</span>'])
+  const notices=warningMessages(warnings)
+  return notices+(rows.length?'<h2>Package changes</h2>'+table(['Field','Previous','Current'],rows,'package-changes'):'')
+}
+
+function markUpdates(){
+  $('#previousValue')?.remove()
+  if(!upgrade||page<1||page>4)return
+  const warnings=upgradeWarnings()
+  const notices=$('#upgradeNotices')
+  const html=warningMessages(warnings.filter(w=>w.step===page))
+  if(notices&&notices.dataset.messages!==html){
+    notices.innerHTML=html
+    notices.dataset.messages=html
+  }
+  for(const el of document.querySelectorAll('main [data-key],main #packageName,main #targetFile,main #transformFile,main #patchFile,main #removeFile')){
+    const key=el.dataset.key||targetLabels[el.id]||'Package name'
+    const old=upgrade.before[key],value=targetLabels[el.id]?files[el.value]:el.value
+    const warning=warnings.find(w=>w.key===key)
+    const changed=old!==undefined&&old!==value&&value===upgrade.automatic[key]
+    el.classList.toggle('file-updated',changed&&!warning)
+    el.classList.toggle('file-check',!!warning)
+    const text=[warning?.message,changed?'Previously '+(old||'empty'):''].filter(Boolean).join(' ')
+    if(text){
+      el.title=text
+      el.setAttribute('aria-description',text)
+    }else if(el.hasAttribute('aria-description')){
+      el.removeAttribute('title')
+      el.removeAttribute('aria-description')
+    }
+  }
+}
+
+// Native title text covers pointer hover. Show the same comparison on keyboard focus.
+document.addEventListener('focusin',({target})=>{
+  if(!upgrade||!target.matches('main .file-updated:focus-visible,main .file-check:focus-visible')||!target.title)return
+  const tip=document.createElement('div')
+  tip.id='previousValue'
+  tip.textContent=target.title
+  tip.setAttribute('aria-hidden','true')
+  document.body.append(tip)
+  const box=target.getBoundingClientRect()
+  tip.style.left=Math.max(4,Math.min(box.left,innerWidth-tip.offsetWidth-8))+'px'
+  tip.style.top=(box.top>tip.offsetHeight+12?box.top-tip.offsetHeight-4:box.bottom+4)+'px'
+})
+document.addEventListener('focusout',()=>$('#previousValue')?.remove())
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#previousValue')?.remove()})
+document.addEventListener('scroll',()=>$('#previousValue')?.remove(),true)
 
 const $=s=>document.querySelector(s), I=n=>icons[n]||'', B=(label,action,c='',icon='')=>'<button class="'+c+'" onclick="'+action+'">'+I(icon)+label+'</button>', go=(label,n,c='',i)=>B(label,'show('+n+')',c,i)
 const titles=['Source files','Package information','Installation','Uninstallation','Detection','User experience','Package review','Download','Help','About'], symbols=['Folder','Apps','Box','Subtract Circle','Document Search','Person','Clipboard Task','Arrow Download','Question Circle','Info']
@@ -2800,6 +3390,7 @@ function editPackageName(input){
 function restorePackageName(){
   customPackageName=''
   $('#packageName').value=defaultPackageName()
+  markUpdates()
 }
 function packageField(){
   return '<div class="field"><label for="packageName">'+fieldLabel('Package name')+'</label><div class="filename"><input id="packageName" value="'+esc(packageName())+'" oninput="editPackageName(this)" onblur="this.value=packageName()" aria-describedby="extension"><span id="extension">.intunewin</span></div></div>'+
@@ -2819,6 +3410,8 @@ function update(el){
   if(page===1&&k==='Architecture')$('#architectureNote').innerHTML=architectureNote()
   if(page===4&&draft()){
     draft().manualDetection=true
+    if(k==='Display name')draft().displayEdited=true
+    if(k==='Product code')draft().productEdited=true
     delete draft().markerChanged
   }
   updateTarget(k,el.value)
@@ -2883,6 +3476,7 @@ function useSuggestion(){
   if(!rule)return
   Object.assign(values,rule.fields)
   delete draft().markerChanged
+  if(rule.fields['Product code'])draft().productEdited=false
   draft().linkedRule=rule.fields
   draft().manualDetection=true
   syncCloseDefaults()
@@ -3062,9 +3656,10 @@ function detectionBody(){
 function refreshDetection(key){
   const main=$('main'),top=main.scrollTop
   if(main.querySelector('#advanced')?.open)advancedOpen=true
-  main.innerHTML='<h1>'+titles[page]+'</h1>'+detection()
+  main.innerHTML='<h1>'+titles[page]+'</h1>'+upgradeNotices(page)+detection()
   if(key)main.querySelector('[data-key="'+key+'"]')?.focus({preventScroll:true})
   main.scrollTop=top
+  markUpdates()
 }
 function editDetection(){
   const error=detectionError()
@@ -3223,10 +3818,15 @@ const fileTypes=new Map(Object.entries({msi:'Windows Installer',mst:'MSI transfo
 const extension=path=>path?.split('.').pop().toLowerCase()
 let sourceRevision=0,sourceFiles=[]
 function clearSources(){
+  projectReader?.terminate()
+  projectReader=null
+  upgrade=null
+  sourceMessage=''
   sourceRevision++
   active=[];files=[];sizes=[];sourceFiles=[]
   editedAppFields.clear()
   resetTargets()
+  for(const key of Object.keys(values))delete values[key]
   Object.assign(values,initialValues)
   customPackageName=''
   extraPaths=[]
@@ -3236,17 +3836,27 @@ function clearSources(){
   events.splice(0,events.length,...structuredClone(defaultEvents))
   show(0)
 }
-function addFiles(items){
-  if(!items.length)return toast('The folder is empty. Choose a folder with files.')
-  try{checkFiles([...sourceEntries(),...items])}
-  catch(error){return toast(error.message)}
+function fileSize({size}){
+  return size<1024?size+' B':size<1048576?Math.ceil(size/1024)+' KB':(size/1048576).toFixed(1)+' MB'
+}
+function appendSources(items){
   for(const {path,file} of items){
     active.push(files.length)
     files.push(path.replaceAll('/','\\'))
     sourceFiles.push(file)
-    const size=file.size
-    sizes.push(size<1024?size+' B':size<1048576?Math.ceil(size/1024)+' KB':(size/1048576).toFixed(1)+' MB')
+    sizes.push(fileSize(file))
   }
+}
+function receiveFiles(items){
+  if(!active.length&&items.length===1&&extension(items[0].path)==='zip')return openProject(items[0].file,true)
+  addFiles(items)
+}
+function addFiles(items){
+  if(!items.length)return toast('The folder is empty. Choose a folder with files.')
+  try{checkFiles([...sourceEntries(),...items])}
+  catch(error){return toast(error.message)}
+  if(sourceTone==='error')sourceMessage=''
+  appendSources(items)
   if(primary==null){
     const target=chooseSetup(sourceEntries())
     if(target)selectTarget(files.lastIndexOf(target.replaceAll('/','\\')))
@@ -3261,7 +3871,7 @@ function choose(folder=false){
   input.type='file'
   input.multiple=true
   if(folder)input.webkitdirectory=true
-  input.onchange=()=>addFiles(Array.from(input.files,file=>({path:file.webkitRelativePath?file.webkitRelativePath.split('/').slice(1).join('/'):file.name,file})))
+  input.onchange=()=>(folder?addFiles:receiveFiles)(Array.from(input.files,file=>({path:file.webkitRelativePath?file.webkitRelativePath.split('/').slice(1).join('/'):file.name,file})))
   input.click()
 }
 async function dropSources(event){
@@ -3287,7 +3897,7 @@ async function dropSources(event){
       for(const entry of entries)await collect(entry)
       if(entries.length===1&&entries[0].isDirectory)for(const item of items)item.path=item.path.split('/').slice(1).join('/')
     }else for(const f of event.dataTransfer.files)items.push({path:f.name,file:f})
-    if(revision===sourceRevision&&page===0)addFiles(items)
+    if(revision===sourceRevision&&page===0)receiveFiles(items)
   }catch{toast('Couldn’t list the files. Select Add files or Add folder to try again.')}
 }
 function selected(){return [...document.querySelectorAll('td input:checked')].map(e=>+e.value)}
@@ -3296,7 +3906,12 @@ function remove(){
   if(!s.length)return toast('Select the files you want to remove.')
   sourceRevision++
   active=active.filter(i=>!s.includes(i))
-  if(s.includes(primary))selectTarget(null)
+  if(s.includes(primary)){sourceMessage='';selectTarget(null)}
+  else if(upgrade){
+    for(const i of s)upgrade.replaced.delete(i)
+    if(!upgrade.replaced.size)upgrade=null
+    sourceMessage=''
+  }
   for(const i of s){drafts.delete(i);sourceFiles[i]=null}
   if(!active.length)return clearSources()
   show(0)
@@ -3306,13 +3921,19 @@ function source(){
     const ext=extension(files[i]),name=esc(files[i])
     const role=i===primary?'Target file':i===transformIndex()?'Transform':method()==='msi'&&draft().patch===i?'Patch':'Supporting file'
     return ['<input aria-label="Select '+name+'" type=checkbox value='+i+' style="min-height:0">',
-      '<div class=row>'+I(ext==='msi'?'Box':ext==='mst'?'Document Settings':'Code')+name+'</div>',
-      esc(fileTypes.get(ext)||'File'),sizes[i],role]
+      '<div class="row'+(upgrade?.replaced.has(i)?' file-updated':'')+'">'+I(ext==='msi'?'Box':ext==='mst'?'Document Settings':'Code')+name+'</div>',
+      esc(fileTypes.get(ext)||'File'),sizes[i],role,
+      '<button class="link replace-source" '+(i===primary?'id="replaceTarget" ':'')+(metadataWorker?'disabled ':'')+
+      'aria-label="Replace '+name+'" onclick="chooseReplacement('+i+')">Replace</button>']
   })
-  return '<button class=drop onclick="choose()">'+I('Folder Open')+'<b>Drop files or a folder here</b><span class=accent>Browse files</span></button><div class=bar>'+
+  if(projectReader)return '<p role="status">Opening project…</p>'+B('Cancel','clearSources()','outline')
+  return (sourceMessage?guidance(sourceMessage,sourceTone):'')+
+    (metadataWorker?'<div role="status" id="readingMetadata">Reading file details…</div>':'')+
+    '<button class=drop onclick="choose()">'+I('Folder Open')+'<b>'+(active.length?'Drop files or a folder here':'Drop an installer, folder or PSADT source ZIP')+'</b><span class=accent>Browse files</span></button><div class=bar>'+
+    (active.length?'':B('Open project','pickProjectFile(\'.zip\',openProject)','outline','Folder Open'))+
     B('Add files','choose()','','Add')+B('Add folder','choose(true)','','Folder Add')+
     (active.length?B('Remove','remove()','','Delete')+B('Clear list','clearSources()','right link'):'')+'</div>'+
-    (active.length?table(['','Name','Type','Size','Role'],rows,'sources')+
+    (active.length?table(['','Name','Type','Size','Role',''],rows,'sources')+
       '<div class="row target-link">'+go(primary==null?'Choose target file':'Change target file',2,'link')+'</div>':
       '')+
     '<div class="row muted source-note">'+I('Shield Checkmark')+'Files stay on this device. Add up to 4,000 files.</div>'
@@ -3526,6 +4147,7 @@ function resetTargets(){
 }
 function selectTarget(i){
   if(i===primary)return
+  upgrade=null
   primary=i
   if(i!=null&&!drafts.has(i))drafts.set(i,{
     ps:extension(files[i])==='ps1'?{architecture:'64-bit',policy:'Inherit',open:false}:null,
@@ -4573,7 +5195,7 @@ function downloadIssues(){
   const issues=[]
   const add=(step,reason)=>{if(reason)issues.push({step,reason})}
   if(active.length){
-    if(metadataWorker)add(1,'Wait for the MSI details to load.')
+    if(metadataWorker)add(1,'Wait for the file details to load.')
     for(const [key,message] of Object.entries(appFields))if(!values[key].trim())add(1,message)
     try{outputName(packageName())}catch(e){add(1,e.message)}
   }
@@ -4637,7 +5259,7 @@ function downloadPage(){
   const issues=downloadIssues()
   if(issues.length)return '<h2>Incomplete settings</h2><ul class="fix-list">'+issues.map(({step,reason})=>
     '<li><div><b>'+titles[step]+'</b><p>'+esc(reason)+'</p></div>'+go('Edit',step,'link')+'</li>').join('')+'</ul>'
-  return buildPanel()+'<section class="handoff"><div class="handoff-heading"><h2>Intune settings</h2>'+
+  return (upgrade&&!downloads?warningMessages(upgradeWarnings()):'')+buildPanel()+'<section class="handoff"><div class="handoff-heading"><h2>Intune settings</h2>'+
     (downloads?B('Download settings (.txt)','downloadSettings()','link','Arrow Download'):'')+'</div>'+
     handoffTabs()+packageDetails()+'</section>'
 }
@@ -4663,7 +5285,7 @@ function packageReview(result){
     installationSummary(),
     installationSummary(2),
     detectionSummary(),uxSummary()]
-  return reviewChecks()+table(['Section','Configuration',''],rows.map((x,i)=>[titles[i],x,go('Edit',i,'link')]),'summary')+
+  return reviewChecks()+upgradeReview()+table(['Section','Configuration',''],rows.map((x,i)=>[titles[i],x,go('Edit',i,'link')]),'summary')+
     (customCodes()&&!codeError()?returnCodeTable():'')+troubleshooting()
 }
 function screen(n){let result=esc(packageName())+'.intunewin'
@@ -4684,6 +5306,10 @@ case 8:return `<div class="help">
     <li>In <strong>Detection</strong>, choose a rule that matches the installed app. Test installation, detection and removal on a Windows device before rollout.</li>
   </ol>
   <p>Hover over a field icon or focus it with Tab to see what the setting controls.</p>
+
+  <h2>Package updates</h2>
+  <p>Save the PSADT source ZIP from <strong>Download</strong>. Drop it into <strong>Source files</strong> to reopen the project. Select <strong>Replace</strong> beside any file to update it.</p>
+  <p>Green fields show updates. Check amber fields before building. <strong>Package review</strong> compares the old and new values.</p>
 
   <h2>Troubleshooting</h2>
   <ul>
@@ -4758,7 +5384,8 @@ function show(n){
   renderHeader()
   $('aside').innerHTML='<b>Package settings</b>'+[0,1,2,3,4,5,6,7].map(nav).join('')+'<hr>'+nav(8)+nav(9)+
     '<small class="rail-credit">by <a href="https://conditionalaccess.uk" target="_blank" rel="noopener noreferrer">Lewis Barry</a></small>'
-  $('main').innerHTML='<h1>'+titles[n]+'</h1>'+screen(n)
+  $('main').innerHTML='<h1>'+titles[n]+'</h1>'+upgradeNotices(n)+screen(n)
+  markUpdates()
   $('footer').innerHTML=n>7?go('Return to package',packageStep,'outline'):
     n===7?go('Back to review',6,'outline')+B('Start over','resetPreview()','link right'):
     (n?go('Go back',n-1,'outline'):'')+(n<6?(n===1?B('Continue','continueFromApp()','primary'):go('Continue',n+1,'primary'))+go('Review package',6,'outline'):reviewButton())
@@ -4766,6 +5393,7 @@ function show(n){
   $('aside button.active')?.scrollIntoView?.({block:'nearest',inline:'nearest'})
   $('main').scrollTop=0;document.title=titles[n]+' | EZADT'
 }
+document.addEventListener('input',markUpdates)
 const defaultUX=structuredClone(ux),defaultEvents=structuredClone(events)
 document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',dropSources);show(0)
 </script>

@@ -146,20 +146,3 @@ function msiMetadata(size,read){
   }
   return result
 }
-
-self.onmessage=({data:file})=>{
-  try{
-    const reader=new FileReaderSync(),pages=new Map(),pageSize=65536
-    const result=msiMetadata(file.size,(offset,length)=>{
-      const base=offset-offset%pageSize
-      if(!pages.has(base)){
-        if(pages.size>=512)throw Error('Metadata too large.')
-        pages.set(base,reader.readAsArrayBuffer(file.slice(base,base+pageSize)))
-      }
-      return new DataView(pages.get(base),offset-base,length)
-    })
-    self.postMessage(result)
-  }catch{
-    self.postMessage({})
-  }
-}

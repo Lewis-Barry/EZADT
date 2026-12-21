@@ -95,6 +95,10 @@ function packageDetails(){
     '<p>PSAppDeployToolkit '+toolkitVersion+' · '+(downloads.size/1048576).toFixed(2)+' MiB</p><h3>SHA-256</h3><pre>'+downloads.sha256+'</pre></details>'+
     '<details class="fold"><summary>'+I('Chevron Right')+'View deployment script</summary><pre class="powershell" id="deploymentScript" tabindex="0">'+highlightScript(downloads.script)+'</pre></details>'
 }
+function packagingWorker(){
+  const url=URL.createObjectURL(new Blob([$('#deploymentWorker').textContent],{type:'text/javascript'}))
+  try{return new Worker(url)}finally{URL.revokeObjectURL(url)}
+}
 function buildDeployment(){
   if(job)return
   show(7)
@@ -116,8 +120,7 @@ function buildDeployment(){
   try{
     if(!crypto.subtle)throw Error('Open the site over HTTPS or localhost to create a package.')
     const archive=$('#toolkit').textContent
-    const url=URL.createObjectURL(new Blob([$('#deploymentWorker').textContent],{type:'text/javascript'}))
-    try{current.worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    current.worker=packagingWorker()
     current.worker.onerror=()=>fail('The packaging worker stopped. Reload the page and try a smaller folder.')
     current.worker.onmessage=({data})=>{
       if(job!==current)return
@@ -131,14 +134,14 @@ function buildDeployment(){
       job=null
       downloads={
         signature:buildSignature(),
-        source:URL.createObjectURL(new Blob([data.source],{type:'application/zip'})),
+        source:URL.createObjectURL(data.source),
         package:URL.createObjectURL(new Blob([data.bytes],{type:'application/octet-stream'})),
         size:data.bytes.length,sha256:data.sha256,script:data.script
       }
       show(7)
       $('.file-action .primary').focus({preventScroll:true})
     }
-    current.worker.postMessage({entries:sourceEntries(),deployment:deploymentOptions(),archive})
+    current.worker.postMessage({entries:sourceEntries(),deployment:deploymentOptions(),project:projectSettings(),archive})
   }catch(e){
     fail(e.message)
   }
@@ -162,19 +165,11 @@ function readTargetInfo(i){
   metadataStatus=''
   const filename=i==null?'':files[i].split('\\').pop().replace(/\.[^.]+$/,'')
   applyAppDefaults({Name:filename})
-  if(i==null||extension(files[i])!=='msi')return
+  if(i==null||!['msi','exe','ps1'].includes(extension(files[i])))return
+  const type=extension(files[i])
   const fallback='Some MSI details are unavailable. Fill in the missing fields.'
-  if(typeof Worker==='undefined'){
-    metadataStatus=fallback
-    return
-  }
-  let worker
-  function finish(properties){
-    if(worker!==metadataWorker)return
-    worker.terminate()
-    metadataWorker=null
-    metadataStatus=Object.keys(appFields).every(k=>properties[k])?'':fallback
-    for(const key of ['ProductCode','UpgradeCode'])if(!validProductCode(properties[key]||''))delete properties[key]
+  readMetadata(sourceFiles[i],type,properties=>{
+    metadataStatus=type==='msi'&&!Object.keys(appFields).every(k=>properties[k])?fallback:''
     draft().metadata=properties
     applyAppDefaults({Name:filename,...properties})
     if(!draft().manualDetection){
@@ -192,19 +187,33 @@ function readTargetInfo(i){
       $('[data-key="Architecture"]').value=values.Architecture
       $('#architectureNote').innerHTML=architectureNote()
       if(!customPackageName)restorePackageName()
+    }else if(page===0){
+      for(const button of document.querySelectorAll('.replace-source'))button.disabled=false
+      $('#readingMetadata')?.remove()
     }else if([2,3,4,6,7].includes(page))show(page)
+  })
+}
+function readMetadata(file,type,done){
+  let worker
+  function finish(properties){
+    if(worker!==metadataWorker)return
+    worker.terminate()
+    metadataWorker=null
+    for(const key of ['ProductCode','UpgradeCode'])if(!validProductCode(properties[key]||''))delete properties[key]
+    done(properties)
   }
+  if(typeof Worker==='undefined')return done({})
   try{
     const url=URL.createObjectURL(new Blob([$('#msiWorker').textContent],{type:'text/javascript'}))
     try{metadataWorker=worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
-    metadataStatus='Reading MSI details…'
+    metadataStatus='Reading file details…'
     worker.onmessage=event=>finish(event.data)
     worker.onerror=()=>finish({})
-    worker.postMessage(sourceFiles[i])
+    worker.postMessage({file,type})
   }catch{
     worker?.terminate()
     metadataWorker=null
-    metadataStatus=fallback
+    done({})
   }
 }
 function appInformation(){

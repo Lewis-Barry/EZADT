@@ -83,7 +83,7 @@ try{
     await click('Add files')
     await (await choice).setFiles(file)
     await click('Continue')
-    await page.waitForFunction(()=>document.querySelector('#metadataStatus')?.textContent!=='Reading MSI details…')
+    await page.waitForFunction(()=>document.querySelector('#metadataStatus')?.textContent!=='Reading file details…')
   }
   await addInstaller({name:'Setup.msi',mimeType:'application/octet-stream',buffer:msiFixture()})
   const publisher=page.locator('#app-Publisher')

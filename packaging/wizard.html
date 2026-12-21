@@ -571,6 +571,26 @@ header .home img{flex:none}
 .app-issue:not(:empty){margin:4px 0 8px}
 .app-field input[aria-invalid]{border-color:#a4262c}
 [data-theme=dark] .app-field input[aria-invalid]{border-color:#ffb5b9}
+.package-changes{table-layout:fixed;margin-bottom:24px}
+.package-changes td{overflow-wrap:anywhere}
+@media(max-width:620px){
+  main .sources :is(th,td){padding:7px 4px}
+  main .sources :is(th,td):is(:nth-child(3),:nth-child(4)){display:none}
+  main .sources td:nth-child(2) svg{display:none}
+  main .sources .replace-source{padding-inline:2px}
+  main .package-changes tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  main .package-changes th:first-child{display:none}
+  main .package-changes td:first-child{grid-column:1/-1;border:0;font-weight:600;padding-bottom:0}
+  main .package-changes :is(th,td){height:auto;padding:8px 4px}
+}
+.package-changes span{display:inline-block;padding:3px 6px;border-radius:3px}
+main .file-updated{background-color:color-mix(in srgb,var(--success) 13%,var(--surface));border-color:var(--success)}
+main .file-check{background-color:#fff4ce;border-color:#996500}
+[data-theme=dark] main .file-check{background-color:#423615;border-color:#ffe8a5}
+main .bar{flex-wrap:wrap}
+main .sources .file-updated{width:fit-content;border-radius:3px;padding:3px 6px}
+main .hint span{min-width:0;overflow-wrap:anywhere}
+#previousValue{position:fixed;z-index:4;background:var(--surface);color:var(--text);border:1px solid var(--tip);box-shadow:0 2px 6px #0002;padding:6px 10px;max-width:min(460px,90vw);overflow-wrap:anywhere;pointer-events:none}
 </style>
 <!-- MSI WORKER -->
 <!-- DEPLOYMENT WORKER -->
@@ -654,6 +674,7 @@ function editPackageName(input){
 function restorePackageName(){
   customPackageName=''
   $('#packageName').value=defaultPackageName()
+  markUpdates()
 }
 function packageField(){
   return '<div class="field"><label for="packageName">'+fieldLabel('Package name')+'</label><div class="filename"><input id="packageName" value="'+esc(packageName())+'" oninput="editPackageName(this)" onblur="this.value=packageName()" aria-describedby="extension"><span id="extension">.intunewin</span></div></div>'+
@@ -673,6 +694,8 @@ function update(el){
   if(page===1&&k==='Architecture')$('#architectureNote').innerHTML=architectureNote()
   if(page===4&&draft()){
     draft().manualDetection=true
+    if(k==='Display name')draft().displayEdited=true
+    if(k==='Product code')draft().productEdited=true
     delete draft().markerChanged
   }
   updateTarget(k,el.value)
@@ -737,6 +760,7 @@ function useSuggestion(){
   if(!rule)return
   Object.assign(values,rule.fields)
   delete draft().markerChanged
+  if(rule.fields['Product code'])draft().productEdited=false
   draft().linkedRule=rule.fields
   draft().manualDetection=true
   syncCloseDefaults()
@@ -916,9 +940,10 @@ function detectionBody(){
 function refreshDetection(key){
   const main=$('main'),top=main.scrollTop
   if(main.querySelector('#advanced')?.open)advancedOpen=true
-  main.innerHTML='<h1>'+titles[page]+'</h1>'+detection()
+  main.innerHTML='<h1>'+titles[page]+'</h1>'+upgradeNotices(page)+detection()
   if(key)main.querySelector('[data-key="'+key+'"]')?.focus({preventScroll:true})
   main.scrollTop=top
+  markUpdates()
 }
 function editDetection(){
   const error=detectionError()
@@ -1077,10 +1102,15 @@ const fileTypes=new Map(Object.entries({msi:'Windows Installer',mst:'MSI transfo
 const extension=path=>path?.split('.').pop().toLowerCase()
 let sourceRevision=0,sourceFiles=[]
 function clearSources(){
+  projectReader?.terminate()
+  projectReader=null
+  upgrade=null
+  sourceMessage=''
   sourceRevision++
   active=[];files=[];sizes=[];sourceFiles=[]
   editedAppFields.clear()
   resetTargets()
+  for(const key of Object.keys(values))delete values[key]
   Object.assign(values,initialValues)
   customPackageName=''
   extraPaths=[]
@@ -1090,17 +1120,27 @@ function clearSources(){
   events.splice(0,events.length,...structuredClone(defaultEvents))
   show(0)
 }
-function addFiles(items){
-  if(!items.length)return toast('The folder is empty. Choose a folder with files.')
-  try{checkFiles([...sourceEntries(),...items])}
-  catch(error){return toast(error.message)}
+function fileSize({size}){
+  return size<1024?size+' B':size<1048576?Math.ceil(size/1024)+' KB':(size/1048576).toFixed(1)+' MB'
+}
+function appendSources(items){
   for(const {path,file} of items){
     active.push(files.length)
     files.push(path.replaceAll('/','\\'))
     sourceFiles.push(file)
-    const size=file.size
-    sizes.push(size<1024?size+' B':size<1048576?Math.ceil(size/1024)+' KB':(size/1048576).toFixed(1)+' MB')
+    sizes.push(fileSize(file))
   }
+}
+function receiveFiles(items){
+  if(!active.length&&items.length===1&&extension(items[0].path)==='zip')return openProject(items[0].file,true)
+  addFiles(items)
+}
+function addFiles(items){
+  if(!items.length)return toast('The folder is empty. Choose a folder with files.')
+  try{checkFiles([...sourceEntries(),...items])}
+  catch(error){return toast(error.message)}
+  if(sourceTone==='error')sourceMessage=''
+  appendSources(items)
   if(primary==null){
     const target=chooseSetup(sourceEntries())
     if(target)selectTarget(files.lastIndexOf(target.replaceAll('/','\\')))
@@ -1115,7 +1155,7 @@ function choose(folder=false){
   input.type='file'
   input.multiple=true
   if(folder)input.webkitdirectory=true
-  input.onchange=()=>addFiles(Array.from(input.files,file=>({path:file.webkitRelativePath?file.webkitRelativePath.split('/').slice(1).join('/'):file.name,file})))
+  input.onchange=()=>(folder?addFiles:receiveFiles)(Array.from(input.files,file=>({path:file.webkitRelativePath?file.webkitRelativePath.split('/').slice(1).join('/'):file.name,file})))
   input.click()
 }
 async function dropSources(event){
@@ -1141,7 +1181,7 @@ async function dropSources(event){
       for(const entry of entries)await collect(entry)
       if(entries.length===1&&entries[0].isDirectory)for(const item of items)item.path=item.path.split('/').slice(1).join('/')
     }else for(const f of event.dataTransfer.files)items.push({path:f.name,file:f})
-    if(revision===sourceRevision&&page===0)addFiles(items)
+    if(revision===sourceRevision&&page===0)receiveFiles(items)
   }catch{toast('Couldn’t list the files. Select Add files or Add folder to try again.')}
 }
 function selected(){return [...document.querySelectorAll('td input:checked')].map(e=>+e.value)}
@@ -1150,7 +1190,12 @@ function remove(){
   if(!s.length)return toast('Select the files you want to remove.')
   sourceRevision++
   active=active.filter(i=>!s.includes(i))
-  if(s.includes(primary))selectTarget(null)
+  if(s.includes(primary)){sourceMessage='';selectTarget(null)}
+  else if(upgrade){
+    for(const i of s)upgrade.replaced.delete(i)
+    if(!upgrade.replaced.size)upgrade=null
+    sourceMessage=''
+  }
   for(const i of s){drafts.delete(i);sourceFiles[i]=null}
   if(!active.length)return clearSources()
   show(0)
@@ -1160,13 +1205,19 @@ function source(){
     const ext=extension(files[i]),name=esc(files[i])
     const role=i===primary?'Target file':i===transformIndex()?'Transform':method()==='msi'&&draft().patch===i?'Patch':'Supporting file'
     return ['<input aria-label="Select '+name+'" type=checkbox value='+i+' style="min-height:0">',
-      '<div class=row>'+I(ext==='msi'?'Box':ext==='mst'?'Document Settings':'Code')+name+'</div>',
-      esc(fileTypes.get(ext)||'File'),sizes[i],role]
+      '<div class="row'+(upgrade?.replaced.has(i)?' file-updated':'')+'">'+I(ext==='msi'?'Box':ext==='mst'?'Document Settings':'Code')+name+'</div>',
+      esc(fileTypes.get(ext)||'File'),sizes[i],role,
+      '<button class="link replace-source" '+(i===primary?'id="replaceTarget" ':'')+(metadataWorker?'disabled ':'')+
+      'aria-label="Replace '+name+'" onclick="chooseReplacement('+i+')">Replace</button>']
   })
-  return '<button class=drop onclick="choose()">'+I('Folder Open')+'<b>Drop files or a folder here</b><span class=accent>Browse files</span></button><div class=bar>'+
+  if(projectReader)return '<p role="status">Opening project…</p>'+B('Cancel','clearSources()','outline')
+  return (sourceMessage?guidance(sourceMessage,sourceTone):'')+
+    (metadataWorker?'<div role="status" id="readingMetadata">Reading file details…</div>':'')+
+    '<button class=drop onclick="choose()">'+I('Folder Open')+'<b>'+(active.length?'Drop files or a folder here':'Drop an installer, folder or PSADT source ZIP')+'</b><span class=accent>Browse files</span></button><div class=bar>'+
+    (active.length?'':B('Open project','pickProjectFile(\'.zip\',openProject)','outline','Folder Open'))+
     B('Add files','choose()','','Add')+B('Add folder','choose(true)','','Folder Add')+
     (active.length?B('Remove','remove()','','Delete')+B('Clear list','clearSources()','right link'):'')+'</div>'+
-    (active.length?table(['','Name','Type','Size','Role'],rows,'sources')+
+    (active.length?table(['','Name','Type','Size','Role',''],rows,'sources')+
       '<div class="row target-link">'+go(primary==null?'Choose target file':'Change target file',2,'link')+'</div>':
       '')+
     '<div class="row muted source-note">'+I('Shield Checkmark')+'Files stay on this device. Add up to 4,000 files.</div>'
@@ -1380,6 +1431,7 @@ function resetTargets(){
 }
 function selectTarget(i){
   if(i===primary)return
+  upgrade=null
   primary=i
   if(i!=null&&!drafts.has(i))drafts.set(i,{
     ps:extension(files[i])==='ps1'?{architecture:'64-bit',policy:'Inherit',open:false}:null,
@@ -2427,7 +2479,7 @@ function downloadIssues(){
   const issues=[]
   const add=(step,reason)=>{if(reason)issues.push({step,reason})}
   if(active.length){
-    if(metadataWorker)add(1,'Wait for the MSI details to load.')
+    if(metadataWorker)add(1,'Wait for the file details to load.')
     for(const [key,message] of Object.entries(appFields))if(!values[key].trim())add(1,message)
     try{outputName(packageName())}catch(e){add(1,e.message)}
   }
@@ -2491,7 +2543,7 @@ function downloadPage(){
   const issues=downloadIssues()
   if(issues.length)return '<h2>Incomplete settings</h2><ul class="fix-list">'+issues.map(({step,reason})=>
     '<li><div><b>'+titles[step]+'</b><p>'+esc(reason)+'</p></div>'+go('Edit',step,'link')+'</li>').join('')+'</ul>'
-  return buildPanel()+'<section class="handoff"><div class="handoff-heading"><h2>Intune settings</h2>'+
+  return (upgrade&&!downloads?warningMessages(upgradeWarnings()):'')+buildPanel()+'<section class="handoff"><div class="handoff-heading"><h2>Intune settings</h2>'+
     (downloads?B('Download settings (.txt)','downloadSettings()','link','Arrow Download'):'')+'</div>'+
     handoffTabs()+packageDetails()+'</section>'
 }
@@ -2517,7 +2569,7 @@ function packageReview(result){
     installationSummary(),
     installationSummary(2),
     detectionSummary(),uxSummary()]
-  return reviewChecks()+table(['Section','Configuration',''],rows.map((x,i)=>[titles[i],x,go('Edit',i,'link')]),'summary')+
+  return reviewChecks()+upgradeReview()+table(['Section','Configuration',''],rows.map((x,i)=>[titles[i],x,go('Edit',i,'link')]),'summary')+
     (customCodes()&&!codeError()?returnCodeTable():'')+troubleshooting()
 }
 function screen(n){let result=esc(packageName())+'.intunewin'
@@ -2538,6 +2590,10 @@ case 8:return `<div class="help">
     <li>In <strong>Detection</strong>, choose a rule that matches the installed app. Test installation, detection and removal on a Windows device before rollout.</li>
   </ol>
   <p>Hover over a field icon or focus it with Tab to see what the setting controls.</p>
+
+  <h2>Package updates</h2>
+  <p>Save the PSADT source ZIP from <strong>Download</strong>. Drop it into <strong>Source files</strong> to reopen the project. Select <strong>Replace</strong> beside any file to update it.</p>
+  <p>Green fields show updates. Check amber fields before building. <strong>Package review</strong> compares the old and new values.</p>
 
   <h2>Troubleshooting</h2>
   <ul>
@@ -2612,7 +2668,8 @@ function show(n){
   renderHeader()
   $('aside').innerHTML='<b>Package settings</b>'+[0,1,2,3,4,5,6,7].map(nav).join('')+'<hr>'+nav(8)+nav(9)+
     '<small class="rail-credit">by <a href="https://conditionalaccess.uk" target="_blank" rel="noopener noreferrer">Lewis Barry</a></small>'
-  $('main').innerHTML='<h1>'+titles[n]+'</h1>'+screen(n)
+  $('main').innerHTML='<h1>'+titles[n]+'</h1>'+upgradeNotices(n)+screen(n)
+  markUpdates()
   $('footer').innerHTML=n>7?go('Return to package',packageStep,'outline'):
     n===7?go('Back to review',6,'outline')+B('Start over','resetPreview()','link right'):
     (n?go('Go back',n-1,'outline'):'')+(n<6?(n===1?B('Continue','continueFromApp()','primary'):go('Continue',n+1,'primary'))+go('Review package',6,'outline'):reviewButton())
@@ -2620,6 +2677,7 @@ function show(n){
   $('aside button.active')?.scrollIntoView?.({block:'nearest',inline:'nearest'})
   $('main').scrollTop=0;document.title=titles[n]+' | EZADT'
 }
+document.addEventListener('input',markUpdates)
 const defaultUX=structuredClone(ux),defaultEvents=structuredClone(events)
 document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',dropSources);show(0)
 </script>

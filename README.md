@@ -14,12 +14,20 @@ The wizard bundles [PSAppDeployToolkit](https://psappdeploytoolkit.com/) and gen
 
 ## Your own app
 
-Drop your folder into **Source files**. In **Package information**, check the required name, publisher and version. The wizard fills these in from the selected MSI when available. Choose whether the installer runs as System or as the signed-in user.
+Drop your folder into **Source files**. In **Package information**, check the required name, publisher and version. The wizard reads available details from MSI, EXE and PowerShell files. Choose whether the installer runs as System or as the signed-in user.
 
 - **Installation.** Run an MSI, EXE, PowerShell script or batch file. Apply an MSI transform or patch, copy a file or supply your own command.
 - **Additional actions.** Run PowerShell before an upgrade or copy a configuration file after installation.
 - **Detection.** Match an MSI product or related releases, check a copied file’s contents or look for an installed app. For per-user apps, check the signed-in user’s registry or AppData folders.
 - **User experience.** Keep installation silent or preview the progress window, notifications and prompts. Give users time to save their work before an app closes.
+
+## Package updates
+
+Save the **PSADT source** ZIP from **Download**. Drop it into an empty **Source files** list or select **Open project**. Edit the settings or select **Replace** beside any file, including the installer, uninstaller and supporting files.
+
+EZADT keeps the folder structure, linked actions and manual settings. Green fields show automatic updates. Hover over a changed field or focus it with Tab to see its previous value. Check amber fields and compare versions in **Package review**. Save the new ZIP for the next update.
+
+Older ZIPs without `ezadt.json` restore the original files only. [Project files and limits](docs/README.md#project-files)
 
 ## Intune settings
 
@@ -31,7 +39,7 @@ Review the [detection and removal rules](docs/README.md#detection-and-removal) b
 | App information | Copy the name, description, publisher and version into the matching Intune fields. The description defaults to the app name. |
 | Program | Copy both commands and the installation time. Check the uninstall option, install behavior, restart behavior and return codes. |
 | Detection script (`.ps1`) | Under **Detection rules**, choose **Use a custom detection script** and upload the file. |
-| PSADT source (`.zip`) | Keep an editable copy of the deployment script, toolkit and original files. |
+| PSADT source (`.zip`) | Reopen the project in EZADT or inspect the deployment script, toolkit and original files. |
 | Intune settings (`.txt`) | Save the commands, detection filename, return codes and package checksum with your deployment records. |
 
 The wizard accepts up to **4,000 files**. Test installation, detection and removal on a Windows device before assigning the app more widely.

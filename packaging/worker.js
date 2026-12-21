@@ -86,6 +86,11 @@ async function createPackage(entries, setup, progress=()=>{},{includeSource=fals
 }
 self.onmessage = async ({data})=>{
   try {
+    if(data.openProject){
+      try{self.postMessage(await readArchive(data.openProject))}
+      catch{self.postMessage({error:'Cannot read this ZIP. Choose the original PSADT source ZIP or add the extracted files.'})}
+      return
+    }
     const progress=(status,percent)=>self.postMessage({status,percent});
     progress('Checking the toolkit',0);
     const raw=atob(data.archive);
@@ -94,7 +99,8 @@ self.onmessage = async ({data})=>{
     const entries=await wrapDeployment(data.entries,data.deployment,archive);
     const result=await createPackage(entries,LAUNCHER,progress,{includeSource:true,appName:data.deployment.name});
     result.script=await entries.find(e=>e.path===FRONTEND).file.text();
-    self.postMessage(result,[result.bytes.buffer,result.source]);
+    result.source=sourceArchive(result.source,data.project);
+    self.postMessage(result,[result.bytes.buffer]);
   } catch(error) {
     self.postMessage({error:error.name==='NotReadableError'?'A file is no longer readable. Choose the files again.':error.message||'Packaging failed. Try a smaller folder.'});
   }

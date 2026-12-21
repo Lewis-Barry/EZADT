@@ -14,7 +14,7 @@ Hover over a field icon or focus it with Tab. Select **View documentation** to o
 2. In **Package information**, check the required name, publisher and version. For MSI targets, the wizard reads those fields, the product and upgrade codes and the platform from the base installer. Manual edits take priority. Set device requirements separately in Intune.
 3. Choose a target in **Installation**. For MSI files, enter properties such as `ALLUSERS=1`. PSADT adds quiet and restart suppression options. For EXE files, verify unattended operation before confirming the install and removal commands. Custom commands use cmd.exe in the payload folder. The before and after PowerShell editors insert your code into the deployment script.
 4. Set a detection rule and choose any prompts or notifications. The default is silent deployment with Intune managing restarts.
-5. Select **Package review** and **Create package**. Download the `.intunewin` and detection `.ps1`. Use **App information** and **Program** on the Download page to copy values into Intune. If you leave Description blank in Package information, the wizard uses the app name. The optional ZIP contains the same source files as the package. You can inspect the generated deployment script on **Download**.
+5. Select **Package review** and **Create package**. Download the `.intunewin` and detection `.ps1`. Use **App information** and **Program** on the Download page to copy values into Intune. If you leave Description blank in Package information, the wizard uses the app name. Keep the PSADT source ZIP to reopen the project. You can inspect the generated deployment script on **Download**.
 6. Select **Download settings (.txt)** to keep the commands, return codes, detection filename and SHA-256 checksum. This file is for your records. It cannot restore a session.
 
 In **User experience**, turn on **Dialog branding** and select **Edit** to choose the PSADT logo for Fluent dialogs and the notification tray.
@@ -23,6 +23,22 @@ In **User experience**, turn on **Dialog branding** and select **Edit** to choos
 - **Upload company logo** accepts a PNG up to 2 MiB. You can upload a second PNG for dark Fluent dialogs.
 
 Classic dialogs use a banner. The tray uses the main logo in both modes.
+
+## Project files
+
+Drop a trusted PSADT source ZIP into an empty **Source files** list or select **Open project**. EZADT reads the original files under `Files/` and the selected target’s settings from `ezadt.json`. It regenerates the script and toolkit from the bundled template. Edits made directly to the generated PowerShell wrapper or toolkit files are lost. Older ZIPs without saved settings recover the files only.
+
+Select **Replace** beside any source file. EZADT keeps the folder, actions and manual overrides. A replacement must work with the selected action. For example, a batch action accepts either `.cmd` or `.bat`. To switch installer types, add the new file and change the target in **Installation**.
+
+- MSI files supply app details, architecture and product and upgrade codes. Check transforms and patches against the new release.
+- EXE files can supply a product name, publisher and version. Check these against the installed app. Some vendors describe the setup program instead.
+- PowerShell scripts can supply a version and company name in a `PSScriptInfo` header.
+- File copies refresh the linked detection and removal paths and recalculate the checksum, even when the name stays the same.
+- Commands using `{file}`, selected uninstallers and file copy actions follow the replacement. Review any filenames written directly into scripts and commands.
+
+**Package review** compares the original and current values. Check amber fields, especially when a file has no version information. Save a new source ZIP after rebuilding.
+
+The project file is exclusive to the source ZIP. It can contain scripts, arguments, branding and saved options, including values in inactive fields. Protect it with the same care as the installer. Project import requires the ZIP and its extracted project data to each fit below 2 GiB. Settings can occupy up to 16 MiB. Browser memory may impose a smaller limit.
 
 ## Detection and removal
 
@@ -67,7 +83,7 @@ The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard,
 
 ## Development
 
-Edit `packaging/wizard.html` and `packaging/wizard.js` for the wizard. Shared detection and validation rules live in `packaging/lifecycle.js`. The PSADT generator lives in `packaging/psadt.js`. The packaging logic lives in `core.js` and `worker.js`. The build and packaging tests require Node.js 22 or later and Python 3.
+Edit `packaging/wizard.html` and `packaging/wizard.js` for the wizard. Shared detection and validation rules live in `packaging/lifecycle.js`. Project settings and file comparisons live in `packaging/project.js`. The file reader uses `packaging/metadata.js` and `packaging/msi.js`. The worker reads and writes project archives with `packaging/project-zip.js`. The PSADT generator lives in `packaging/psadt.js`. The packaging logic lives in `core.js` and `worker.js`. The build and packaging tests require Node.js 22 or later and Python 3.
 
 ```sh
 node packaging/build.mjs

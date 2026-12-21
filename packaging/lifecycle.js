@@ -3,9 +3,12 @@ const systemInstall=()=>values['Install behaviour']==='System'
 const patched=()=>method()==='msp'||(method()==='msi'&&draft().patch!=null)
 const meta=()=>draft()?.metadata||{}
 const familyRule=()=>method()==='msi'&&!patched()&&values['Detection method']===methods[7]
-const detectionVersion=()=>patched()?draft().patchedVersion:(values['Detection version']??meta().Version??values.Version).trim()
+// MSI detection uses the installed identity even when the Intune label differs.
+// Other targets default to the editable package version and publisher.
+const installedMetadata=()=>extension(files[primary])==='msi'?meta():{}
+const detectionVersion=()=>patched()?draft().patchedVersion:(values['Detection version']??installedMetadata().Version??values.Version).trim()
 const installedName=()=>values['Display name'].trim()
-const installedPublisher=()=>(values['Installed publisher']??meta().Publisher??values.Publisher).trim()
+const installedPublisher=()=>(values['Installed publisher']??installedMetadata().Publisher??values.Publisher).trim()
 const editionText=()=>(values['Edition text']||'').trim()
 const removeName=()=>(removal().name??(installedName()||values.Name)).trim()
 const removeVendor=()=>(removal().vendor??installedPublisher()).trim()
@@ -42,6 +45,7 @@ function resetIdentity(){
     delete draft().markerChanged
     delete draft().linkedRule
     draft().manualDetection=false
+    draft().displayEdited=draft().productEdited=false
   }
 }
 function patchError(){
@@ -175,7 +179,7 @@ function timingIssue(close){
 // Navigation does not invalidate a completed build. Compare only packaging
 // inputs, excluding open panels, scroll position and other presentation state.
 function buildSignature(){
-  return JSON.stringify([sourceRevision,primary,packageName(),deploymentOptions(),scriptText(),intuneSettings(),returnCodeRows()])
+  return JSON.stringify([sourceRevision,primary,projectSettings(),deploymentOptions(),scriptText(),intuneSettings(),returnCodeRows()])
 }
 
 function detectedMarker(){
@@ -227,8 +231,7 @@ function deploymentStages(){
   return stages
 }
 
-// The file is immutable for this source selection. Cache the digest per target,
-// and ignore completions from sources that are no longer selected.
+// A replacement can reuse the index and filename while an older hash is pending.
 function isCopiedFileRule(){
   return method()==='copy'&&values['Detection method']===methods[3]&&!!copiedPath()&&
     values['File or folder path'].toLowerCase()===copiedPath().toLowerCase()
@@ -239,14 +242,17 @@ function verifyCopy(){
 async function readCopyHash(){
   const d=draft()
   if(method()!=='copy'||values['File check']==='File exists'||d.digest||d.hashing||d.hashError||!sourceFiles[primary])return
-  d.hashing=true
+  const file=sourceFiles[primary]
+  d.hashing=file
   try{
-    const hash=await crypto.subtle.digest('SHA-256',await sourceFiles[primary].arrayBuffer())
+    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+    if(d.hashing!==file)return
     d.digest=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
   }catch{
+    if(d.hashing!==file)return
     d.hashError='Could not read the copied file. Choose the file again or select File exists.'
   }finally{
-    d.hashing=false
+    if(d.hashing===file)d.hashing=false
   }
   if(d!==draft()||!verifyCopy()||job)return
   if(page===4)editDetection()

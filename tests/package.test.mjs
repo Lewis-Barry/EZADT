@@ -121,7 +121,7 @@ function runWizard(setup){
   const nodes=new Map();
   const document={
     documentElement:{dataset:{}},addEventListener(){},querySelectorAll:()=>[],
-    querySelector(key){if(!nodes.has(key))nodes.set(key,{});return nodes.get(key);}
+    querySelector(key){if(!nodes.has(key))nodes.set(key,{remove(){nodes.delete(key)}});return nodes.get(key);}
   };
   return runInNewContext(wizardSource+fixtureSetup+'\n'+setup,
     {...shared,clearTimeout,setTimeout,document,item,sampleEntries,preference:'system',systemTheme:{addEventListener(){}}});
@@ -129,19 +129,19 @@ function runWizard(setup){
 function wizard(setup='loadFixture()'){
   return runWizard(setup+'\n;({entries:sourceEntries(),settings:deploymentOptions(),issues:downloadIssues(),detection:scriptText(),name:packageName(),report:downloadIssues().length?null:settingsText("checksum")})')
 }
-async function runWorker({entries,settings},data=archive){
+async function runWorker({entries,settings,project},data=archive){
   let result;
   const self={...shared,postMessage(v){if(!v.status)result=v;}};
   self.self=self;
   runInNewContext(workerSource,self);
-  await self.onmessage({data:{entries,deployment:settings,archive:data}});
+  await self.onmessage({data:{entries,deployment:settings,archive:data,project}});
   return result;
 }
 const runtime=new Function('fflate',read('core.js')+'\n'+read('psadt.js')+
   '\nreturn {deploymentScript,installationLines,removalLines,wrapDeployment}')(zip);
 const text=bytes=>new TextDecoder().decode(bytes);
 const frontend='Invoke-AppDeployToolkit.ps1';
-test('published wizard wraps the sample with the original PSADT release and returns the exact source ZIP',async()=>{
+test('published wizard adds editable settings only to the PSADT source ZIP',async()=>{
   assert(wizardPage.includes("connect-src 'none'"));
   for(const file of ['core.js','worker.js','psadt.js'])assert(workerSource.includes(read(file)));
   assert(wizardSource.includes(read('wizard.js')));
@@ -150,9 +150,14 @@ test('published wizard wraps the sample with the original PSADT release and retu
   assert.match(sample.detection,/installed-v1\.txt/);
   assert(sample.report.includes('Description\t'+sample.settings.name+'\r\n'));
   assert(sample.report.includes('Installation time required (mins)\t60\r\n'));
+  sample.project=runWizard('loadFixture();projectSettings()');
   const result=await runWorker(sample);
   assert.equal(result.error,undefined);
-  const unpacked=zip.unzipSync(new Uint8Array(result.source));
+  const source=Buffer.from(await result.source.arrayBuffer());
+  python('assert z.testzip() is None and "ezadt.json" in z.namelist()',source);
+  const unpacked=zip.unzipSync(source);
+  assert.deepEqual(JSON.parse(text(unpacked['ezadt.json'])),JSON.parse(JSON.stringify(sample.project)));
+  delete unpacked['ezadt.json'];
   for(const [path,bytes] of Object.entries(template)){
     if([frontend,'Config/config.psd1'].includes(path))continue;
     if(path.startsWith('Files/')||path.startsWith('SupportFiles/'))assert(!(path in unpacked));
@@ -168,8 +173,40 @@ test('published wizard wraps the sample with the original PSADT release and retu
   assert.doesNotMatch(script,/^\s*Show-ADT|Contoso|UseDefaultMsi/m);
   assert.match(text(unpacked['Config/config.psd1']),/BalloonNotifications = \$false/);
   const expected=Object.entries(unpacked).map(([path,bytes])=>item(path,bytes));
-  await verify(expected,'Invoke-AppDeployToolkit.exe',async()=>result,false,result.source,sample.settings.name);
+  await verify(expected,'Invoke-AppDeployToolkit.exe',async()=>result,false,null,sample.settings.name);
 });
+test('metadata worker reads EXE product resources and PowerShell script headers',()=>{
+  const {exeMetadata,scriptMetadata}=new Function('self',getBlock('msiWorker')+'\nreturn {exeMetadata,scriptMetadata}')({})
+  const exe=template['Invoke-AppDeployToolkit.exe']
+  const info=exeMetadata((start,length)=>new DataView(exe.buffer,exe.byteOffset+start,length))
+  assert.match(info.Name,/PSAppDeployToolkit/)
+  assert.equal(info.Version,'4.1.8.0')
+  assert.equal(info.Publisher,'Invoke-AppDeployToolkit')
+  const header='<#PSScriptInfo\n.VERSION 1.2\n.COMPANYNAME Contoso\n#>\nWrite-Output "Done"'
+  for(const encoding of ['utf8','utf16le']){
+    const b=Buffer.from('\ufeff'+header,encoding)
+    assert.deepEqual(scriptMetadata(new DataView(b.buffer,b.byteOffset,b.length)),{Version:'1.2',Publisher:'Contoso'})
+  }
+})
+test('project validation checks references and rejects invalid settings before import',()=>{
+  const evaluate=change=>runWizard(`
+    loadFixture()
+    const p=JSON.parse(JSON.stringify(projectSettings()))
+    const items=sourceEntries().reverse()
+    ${change}
+    validateProject(p,items)
+  `)
+  assert.equal(evaluate(''),sampleEntries().length-1)
+  for(const change of [
+    'p.target="missing.cmd"',
+    'p.schema=42',
+    'p.ux.brand.light="https://example.com/logo.png"',
+    'p.events[0].label="<b>untrusted</b>"',
+    'p.draft.stages[0].items=[{kind:"unknown"}]',
+    'p.draft.removals.cmd.files[2]="deleted.exe"',
+    'p.draft.options.Name="Unexpected"'
+  ])assert.throws(()=>evaluate(change),/Invalid project/)
+})
 test('worker rejects corrupt templates and missing targets',async()=>{
   const sample=wizard();
   assert.match((await runWorker(sample,'YQ==')).error,/checksum/);

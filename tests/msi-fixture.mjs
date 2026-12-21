@@ -1,6 +1,6 @@
 // Tiny compound document containing only the three database streams the wizard
 // reads. Names are fixed MSI code units, independent of the reader's encoder.
-export function msiFixture({wide=false,publisher='Éditeur',regular=false,identity=null}={}){
+export function msiFixture({wide=false,version='2.1',publisher='Éditeur',regular=false,identity=null}={}){
   const sector=512,end=0xfffffffe,free=0xffffffff
   const bytes=Buffer.alloc(sector*(regular?13:identity?6:5))
   const block=i=>bytes.subarray((i+1)*sector,(i+2)*sector)
@@ -47,7 +47,7 @@ export function msiFixture({wide=false,publisher='Éditeur',regular=false,identi
     directory.writeUInt32LE(size,p+120)
   }
   entry(0,'Root Entry',3,identity?512:192)
-  const strings=['Manufacturer','ProductName','ProductVersion',publisher,'Editor','2.1']
+  const strings=['Manufacturer','ProductName','ProductVersion',publisher,'Editor',version]
   if(identity){
     strings.splice(3,0,'ProductCode','UpgradeCode')
     strings.push(identity.product,identity.upgrade)

@@ -26,11 +26,11 @@ const wizard=base
   .replaceAll('/*EZADT LOGO*/',()=>logo)
   .replace('/*PSADT LIGHT*/',()=>wordmark('light'))
   .replace('/*PSADT DARK*/',()=>wordmark('dark'))
-  .replace('<!-- MSI WORKER -->',()=>'<script id="msiWorker" type="text/plain">'+read('msi.js')+'</script>')
+  .replace('<!-- MSI WORKER -->',()=>'<script id="msiWorker" type="text/plain">'+read('msi.js')+'\n'+read('metadata.js')+'</script>')
   .replace('<!-- DEPLOYMENT WORKER -->',()=>'<script id="deploymentWorker" type="text/plain">\n'+
-    read('fflate-0.8.3.js')+'\n;\n'+core+'\n'+psadt+'\n'+read('worker.js')+'\n</script>')
+    read('fflate-0.8.3.js')+'\n;\n'+core+'\n'+psadt+'\n'+read('project-zip.js')+'\n'+read('worker.js')+'\n</script>')
   .replace('/*DEPLOYMENT CORE*/',()=>core)
-  .replace('/*DEPLOYMENT UI*/',()=>[read('documentation.js'),read('lifecycle.js'),read('wizard.js')].join('\n'))
+  .replace('/*DEPLOYMENT UI*/',()=>[read('documentation.js'),read('lifecycle.js'),read('wizard.js'),read('project.js')].join('\n'))
   .replace('<!-- TOOLKIT ARCHIVE -->',()=>'<script id="toolkit" type="text/plain">'+archive.toString('base64')+'</script>')
   .replace('<!-- LICENSES -->',()=>[
     '<!-- EZADT and PSAppDeployToolkit 4.1.8 (LGPL-3.0-or-later)',
