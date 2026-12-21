@@ -311,7 +311,7 @@ dialog.ux-pane:has(.apps-grid){width:min(1100px,100vw)}
 .action-controls .later svg{transform:rotate(90deg)}
 .stage-form{padding:12px 16px 16px;background:var(--soft);border-top:1px solid var(--line)}
 .stage-form label{display:block;margin:0 0 14px}
-.stage-form :is(input,select,textarea){display:block;width:100%;margin-top:6px;background:var(--surface)}
+.stage-form :is(input,select,textarea){display:block;width:100%;margin-top:6px;background-color:var(--surface)}
 .stage-form textarea{resize:vertical;min-height:86px}
 .stage-form textarea:focus{outline:2px solid var(--blue);outline-offset:-2px}
 .stage-form .hint,.stage-actions .hint{margin:8px 0}
@@ -368,7 +368,20 @@ main>*{max-width:1120px}
 main>.ux-page{max-width:900px}
 main .field{min-height:54px;column-gap:18px}
 main .field input,main .field select,.ux-page .ux-line select{min-height:35px}
-main .field select{padding-right:10px}
+@media (forced-colors:none){
+  select{
+    appearance:none;
+    padding-right:36px;
+    text-overflow:ellipsis;
+    background-repeat:no-repeat;
+    background-position:right 12px center;
+    background-size:12px 8px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23323130' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+  }
+  [data-theme=dark] select{
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23f3f2f1' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+  }
+}
 main .field:has(>span:empty){min-height:34px}
 main .field-name{gap:8px}
 main .rule-suggestion{margin-left:248px}
@@ -2674,7 +2687,7 @@ function selectTarget(i){
     product:'',removals:{},patch:null,patchedVersion:'',options:defaultOptions(),
     stages:stageNames.map(()=>({items:[],editing:null})),
     method:defaultMethod(files[i]),args:{},transform:null,
-    destination:'',custom:'',uninstall:{},removeArgs:''
+    destination:'',custom:'{file}',uninstall:{},removeArgs:''
   })
   if(i!=null)values.Architecture=draft().architecture||draft().metadata?.Architecture||(extension(files[i])==='msi'?'x64':values.Architecture)
   resetIdentity()
@@ -2691,7 +2704,6 @@ function syncTarget(){
   values['Uninstallation arguments']=d.removeArgs
   values['Destination folder']=d.destination
   values['Command template']=d.custom
-  values['Removal command']=d.uninstall[d.method]||''
   Object.assign(values,d.options)
   syncRemoval()
 }
@@ -2772,7 +2784,13 @@ function updateTarget(k,value){
   if(page===3&&$('#removePreview'))$('#removePreview').innerHTML=removalPreview()
 }
 function validFolder(path){return /^(?:[a-z]:\\|%[\w()]+%(?:\\|$)|\\\\[^\\]+\\[^\\]+)/i.test(path)&&!/[<>*?"|\r\n]/.test(path)}
-function installError(){
+function expandFileTemplate(template){
+  return template.replaceAll('{file}',()=>'"'+files[primary]+'"')
+}
+function hasCommandText(template){
+  return !!template.replaceAll('{file}','').replaceAll('"','').trim()
+}
+function installError({preview=false}={}){
   if(!draft())return 'Choose a target file in Installation.'
   if(!sourceFiles[primary]?.size)return 'The target file is empty. Choose a different file.'
   if(['msi','msp'].includes(method())){
@@ -2781,7 +2799,11 @@ function installError(){
   }
   if(['cmd','custom'].includes(method())&&files[primary].includes('%'))return 'Rename the target file to remove the percent sign before using cmd.exe.'
   if(method()==='copy'&&!validFolder(draft().destination.trim()))return 'Enter a destination folder such as C:\\ProgramData\\Contoso.'
-  if(method()==='custom'&&(!draft().custom.includes('{file}')||!draft().custom.replaceAll('{file}','').replaceAll('"','').trim()))return 'Enter a command with {file} where the file path belongs.'
+  if(method()==='custom'){
+    const template=draft().custom
+    if(!template.includes('{file}'))return 'Add {file} where the target path belongs.'
+    if(!preview&&!hasCommandText(template))return 'Add a command or arguments to {file} in the command template.'
+  }
   return ''
 }
 // The Intune command starts the native PSADT launcher on 64-bit Windows.
@@ -2828,8 +2850,8 @@ function packagePreview(type,preview){
   return '<h2 class="package-step">'+heading+'</h2><div id="'+(install?'install':'remove')+'Preview" aria-live="polite">'+preview+'</div>'+
     '<p>Intune starts PSADT. Copy the <b>'+type+' command</b> from the Download page.</p>'
 }
-function installCommand(){
-  if(installError())return ''
+function installCommand(options){
+  if(installError(options))return ''
   const d=draft(),file=files[primary],quoted='"'+file+'"',args=(d.args[d.method]||'').trim()
   const suffix=args?' '+args:'',mst=transformIndex()
   switch(d.method){
@@ -2842,7 +2864,7 @@ function installCommand(){
     case 'exe':return quoted+suffix
     case 'ps1':return 'powershell.exe '+powerShellLaunch().arguments
     case 'cmd':return 'cmd.exe /d /v:off /s /c "'+quoted+suffix+'"'
-    case 'custom':return d.custom.replaceAll('{file}',()=>quoted)
+    case 'custom':return expandFileTemplate(d.custom)
     case 'copy':return 'Copy '+file+' to '+d.destination.trim()
   }
 }
@@ -2961,8 +2983,12 @@ function removal(){
   if(d.method==='exe')return d.removals.exe??={choice:2,files:{2:primary},args:{}}
   return d.removals[d.method]??={choice:d.method==='msi'?0:d.method==='copy'?5:4,files:{},args:{}}
 }
+function removalTemplate(){
+  return draft().uninstall[method()]??'{file}'
+}
 function syncRemoval(){
   const d=draft(),r=removal()
+  values['Removal command']=removalTemplate()
   values['MSI product code']=productCode()
   values['Patched version']=d.patchedVersion
   values['App name']=removeName()
@@ -2974,7 +3000,7 @@ function removalFiles(r){
   return active.filter(i=>extension(files[i])===(r.choice===2?'exe':'ps1'))
 }
 function removalSwitches(){
-  const command=draft().uninstall[method()]?.trim()||''
+  const command=removalTemplate().trim()
   return /^[-/]/.test(command)?command:''
 }
 function executableRemoval(file,args){
@@ -3009,8 +3035,13 @@ function removalError({preview=false}={}){
   if((r.choice===2||r.choice===3)&&!removalFiles(r).includes(r.files[r.choice]))return 'Choose an uninstaller or add one in Source files.'
   if([2,3].includes(r.choice)&&!sourceFiles[r.files[r.choice]]?.size)return 'The uninstaller is empty. Choose a different file.'
   if(!preview&&r.choice===2&&method()==='exe'&&r.files[2]===primary&&!r.args[2]?.trim())return 'Enter uninstall arguments for the installer or choose another uninstaller.'
-  if(r.choice===4&&!draft().uninstall[method()]?.trim())return 'Enter a removal command or choose another method.'
-  if(r.choice===4&&removalSwitches())return 'Enter the program name before the arguments or choose Executable.'
+  if(r.choice===4){
+    const template=removalTemplate().trim()
+    if(!template)return 'Enter a removal command or choose another method.'
+    if(removalSwitches())return 'Enter the program name before the arguments or choose Executable.'
+    if(template.includes('{file}')&&files[primary].includes('%'))return 'Rename the target file to remove the percent sign before using cmd.exe.'
+    if(!preview&&!hasCommandText(template))return 'Add uninstall arguments to {file} or enter a full removal command.'
+  }
   if(r.choice===5&&!validFile(r.path??copiedPath()))return 'Enter the full path to the file to remove.'
   return ''
 }
@@ -3027,7 +3058,7 @@ function removeCommand(options){
     const vendor=removeVendor()
     return 'Find one exact match for '+removeName()+(vendor?' by '+vendor:'')+' and run its silent uninstaller.'
   }
-  if(choice===4)return draft().uninstall[method()].trim()
+  if(choice===4)return expandFileTemplate(removalTemplate().trim())
   if(choice===5)return "Remove-ADTFile -LiteralPath '"+(r.path??copiedPath()).replaceAll("'","''")+"'"
   if(choice===2)return executableRemoval(r.files[2],r.args[2]||'')
   const path='".\\'+files[r.files[choice]]+'"'
@@ -3063,7 +3094,10 @@ function uninstallation(){
     html+='<details class="fold msi-options" id="removeOptions" '+(draft().removeArgs.trim()?'open':'')+'>'+msiSettings(false)+'</details>'
   }else if(choice===1){
     html+=field('App name')+field('App publisher')+note('Removal skips absent apps. Multiple matches or a missing silent uninstaller stop removal.')
-  }else if(choice===4)html+=field('Removal command')+(method()==='msp'?note('Use the vendor’s silent patch removal command. Verify that the patch supports removal.'):'')
+  }else if(choice===4){
+    html+=field('Removal command')+'<div class="field"><span></span><small class="muted">Use <code>{file}</code> for the quoted target path or enter a full removal command.</small></div>'
+    if(method()==='msp')html+=note('Use the vendor’s silent patch removal command. Verify that the patch supports removal.')
+  }
   else if(choice===5)html+=field('File to remove')
   else{
     const list=removalFiles(r)
@@ -3080,8 +3114,10 @@ function uninstallation(){
 }
 
 function installPreview(){
-  if(installError())return guidance(installError())
-  const command=method()==='ps1'&&draft().ps.open?powerShellCommand():installCommand()
+  const options={preview:true}
+  const issue=installError(options)
+  if(issue)return guidance(issue)
+  const command=method()==='ps1'&&draft().ps.open?powerShellCommand():installCommand(options)
   return '<pre>'+esc(command)+'</pre>'
 }
 function installation(){

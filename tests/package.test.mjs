@@ -635,3 +635,13 @@ test('single-part detection versions compare as major.0 on both sides',()=>{
     assert.ok(state.detection.includes(comparison==='Exact version'?' -eq $v':' -ge $v'))
   }
 })
+
+test('custom removal expands the quoted target in the deployment and settings',()=>{
+  const setup=base+"removal().choice=4;files[0]='Editor Setup.msi';"
+  problem(wizard(setup),3,/removal command/)
+  const result=wizard(setup+"draft().uninstall.msi='msiexec /x {file} /qn'")
+  const command='msiexec /x "Editor Setup.msi" /qn'
+  assert.equal(result.settings.removal.command,command)
+  assert(deployment(result).includes(command))
+  assert(result.report.includes('Removal\t'+command))
+})
