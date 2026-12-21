@@ -4,6 +4,16 @@ on:
   pull_request:
   push:
     branches: [main]
+    paths:
+      - '.github/workflows/pages.yml'
+      - 'packaging/**'
+      - 'tests/**'
+      - 'preview.cjs'
+      - 'docs/index.html'
+      - 'docs/assets/**'
+      - 'docs/GPL-3.0.txt'
+      - 'LICENSE'
+      - '!**/*.md'
   workflow_dispatch:
 
 permissions:
@@ -31,13 +41,10 @@ jobs:
           npx playwright install --with-deps chromium
           node tests/browser.mjs
           node tests/lifecycle-browser.mjs
-      - name: Stage public files
+      - name: Stage the standalone app
         run: |
           mkdir _site
-          cp docs/index.html docs/.nojekyll docs/GPL-3.0.txt _site/
-          cp LICENSE _site/LGPL-3.0.txt
-          cp packaging/fflate-LICENSE.txt _site/
-          sed -e 's|(../LICENSE)|(LGPL-3.0.txt)|g' -e 's|(../packaging/fflate-LICENSE.txt)|(fflate-LICENSE.txt)|g' docs/ATTRIBUTIONS.md > _site/ATTRIBUTIONS.md
+          cp docs/index.html _site/
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         with:

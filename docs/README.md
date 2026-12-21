@@ -59,7 +59,7 @@ Repeat with a previous version and a newer release. Test any MST and MSP on both
 
 Run `node preview.cjs` and open the URL it prints. The server uses port 4173 when available. The wizard includes its assets and workers. The project path matches GitHub Pages.
 
-The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git and runs the packaging, Chromium and Windows PowerShell tests on pull requests and pushes to `main`. The workflow publishes only on a manual run from `main`. It stages the HTML file, credits, licences and `.nojekyll`. Keep installers and generated packages out of the repository.
+The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git and runs the packaging, Chromium and Windows PowerShell tests on pull requests and pushes to `main` that affect the app, tests or workflow. The workflow publishes only on a manual run from `main`. It stages only `index.html`, which includes the app assets and licence notices. Keep installers and generated packages out of the repository.
 
 1. Once the workflow is on `main`, open **Settings > Pages** and choose **GitHub Actions** as the source. A branch source has its own automatic publishing rules.
 2. In **Actions > GitHub Pages**, select **Run workflow** on `main`.
