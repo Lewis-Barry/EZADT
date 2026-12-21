@@ -32,7 +32,7 @@ function resetIdentity(){
   values['Detection method']=identityDefault()
   values['Display name']=meta().Name||values.Name
   values['Product code']=meta().ProductCode||''
-  values['Name match']='Exact name'
+  values['Name match']='Name with version'
   values['Version comparison']='This version or newer'
   values['Installation scope']=systemInstall()?scopes[0]:scopes[1]
   for(const key of ['Detection version','Installed publisher','Edition text','Registry view','File check'])delete values[key]

@@ -472,7 +472,7 @@ test('target changes reset manual detection, label edits preserve installed iden
     update({dataset:{key:'Name'},value:'Portal name'})
     update({dataset:{key:'Detection version'},value:'2.0'})
   `)
-  assert.match(state.detection,/DisplayName -eq'Editor'.*-ge'2\.0\.0\.0'/)
+  assert.match(state.detection,/DisplayName -match'\^Editor\(.*-ge'2\.0\.0\.0'/)
   assert.equal(state.settings.version,'2.1')
   const next=runWizard(base+`
     values['Detection method']=methods[6];values['Product code']='old'
@@ -697,6 +697,27 @@ test('installed app detection supports literal partial names without publisher o
   assert.doesNotMatch(state.detection,/DisplayVersion|Publisher|HKCU|\[version\]/)
   const strict=wizard(setup+";removal().choice=1;values['Installed publisher']='Vendor'")
   assert.match(strict.detection,/DisplayName -eq.*Publisher -eq'Vendor'/)
+})
+
+test('installed app detection accepts a version and architecture after the name',()=>{
+  const setup=`addFiles([item('7z2603-x64.exe')])
+    Object.assign(values,{Publisher:'Igor Pavlov',Version:'26.03','Display name':"7-Zip [x] O'Neil",'Installed publisher':'Igor Pavlov','Detection version':'26.03'})`
+  const state=wizard(setup)
+  assert.ok(state.detection.includes(String.raw`$_.DisplayName -match'^7-Zip \[x\] O''Neil(?:[\s-]+v?\d[\w.+-]*)?(?:\s*\(.*\))?$'-and$_.Publisher -eq'Igor Pavlov'`))
+  assert.match(runWizard(setup+';detectionSummaryText()'),/Name with version: 7-Zip/)
+  assert.match(runWizard(setup+";values['Display name']='7-Zip 26.03 (x64)';detectionReport()"),/includes the version/)
+  assert.doesNotMatch(runWizard(setup+';detectionReport()'),/includes the version/)
+  const exact=wizard(setup+";values['Name match']='Exact name'")
+  assert.match(exact.detection,/DisplayName -eq'7-Zip/)
+})
+
+test('installed app detection matches the uninstall key from Installed app removal',()=>{
+  const state=wizard(`addFiles([item('7z2603-x64.exe')])
+    Object.assign(values,{Publisher:'Igor Pavlov',Version:'26.03','Display name':'7-Zip','Installed publisher':'Igor Pavlov','Detection version':'26.03'})
+    Object.assign(removal(),{choice:1,key:'7-Zip'})`)
+  assert.equal(state.issues.length,0,JSON.stringify(state.issues))
+  assert.match(state.detection,/\|\?\{\$_\.PSChildName -eq'7-Zip'\}\)/)
+  assert.doesNotMatch(state.detection,/DisplayName/)
 })
 
 test('detection explains version format and range separately',()=>{

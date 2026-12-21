@@ -717,12 +717,12 @@ const roots=['%LOCALAPPDATA%\\Programs','%LOCALAPPDATA%','%APPDATA%']
 const selectedRoots=new Set(roots)
 let extraPaths=[]
 Object.assign(values,{
-  'Detection method':methods[0],'Name match':'Exact name','Installation scope':scopes[0],
+  'Detection method':methods[0],'Name match':'Name with version','Installation scope':scopes[0],
   'Folder name':'',Executable:'','File path':'','File or folder path':'',
   'Custom script':'','Check file version':'Yes'
 })
 Object.assign(intuneFields,{
-  'Name match':['Detection script · DisplayName','Contains matches the text anywhere in the installed name. Use enough text to identify one app.'],
+  'Name match':['Detection script · DisplayName','Name with version also accepts a version or bracketed text after the name, as in 7-Zip 26.03 (x64). Contains matches the text anywhere in the name.'],
   'Detection version':['Detection script · DisplayVersion','Set the minimum or exact installed version. This leaves the app version unchanged.'],
   'Installed publisher':['Detection script · Publisher','Enter the publisher shown in Installed apps.'],
   'Edition text':['Detection script · DisplayName','If editions share an upgrade code, enter the part of the installed name that identifies this edition. Omit the version.'],
@@ -829,8 +829,11 @@ function detectionOptions(){
   const bases=auto?[...(user&&values.Executable.trim()?selectedRoots:[]),...extraPaths.filter(p=>user||!userRoot.test(p))]:[]
   const flexible=auto&&removal()?.choice!==1
   const contains=flexible&&values['Name match']==='Contains'
+  const versioned=flexible&&values['Name match']==='Name with version'
+  // Installed app removal by key identifies the app the same way here.
+  const key=registry&&removal()?.choice===1&&removeKey()
   const anyVersion=auto&&values['Version comparison']==='Any version'
-  return {method,scope,auto,registry,user,system,bases,flexible,contains,anyVersion}
+  return {method,scope,auto,registry,user,system,bases,flexible,contains,versioned,key,anyVersion}
 }
 const userRoot=/%(?:localappdata|appdata|userprofile|homepath|onedrive(?:consumer|commercial)?)%/i
 function detectionError(){
@@ -889,8 +892,12 @@ function scriptText(){
   if(detectionError())return ''
   return (markerOwner()?.script||'')+detectionBody()
 }
+// The name alone, or followed by a version and text in brackets: 7-Zip, 7-Zip 26.03 (x64), Notepad++ (64-bit x64).
+// Other words after the name fail, so 7-Zip ZS stays separate.
+const versionedName=name=>'^'+name.replace(/[\\^$.|?*+()[\]{}]/g,'\\$&')+'(?:[\\s-]+v?\\d[\\w.+-]*)?(?:\\s*\\(.*\\))?$'
+const versionInName=()=>{const v=detectionVersion();return v.includes('.')&&installedName().includes(v)}
 function detectionBody(){
-  const {method,registry,user,system,bases,contains,anyVersion}=detectionOptions()
+  const {method,registry,user,system,bases,contains,versioned,key,anyVersion}=detectionOptions()
   if(method===methods[4])return values['Custom script']
   if(method===methods[7])return msiDetection()
   if(method===methods[5]||method===methods[6])return extraDetection(method)
@@ -898,7 +905,9 @@ function detectionBody(){
   const version=(values['Version comparison']==='Exact version'?'-eq':'-ge')+q(comparisonVersion())
   if(registry){
     const publisher=installedPublisher()
-    const match=(contains?'"$($_.DisplayName)".IndexOf('+q(installedName())+',[StringComparison]::OrdinalIgnoreCase)-ge 0':'$_.DisplayName -eq'+q(installedName()))+
+    const match=key?'$_.PSChildName -eq'+q(key):
+      (contains?'"$($_.DisplayName)".IndexOf('+q(installedName())+',[StringComparison]::OrdinalIgnoreCase)-ge 0':
+        versioned?'$_.DisplayName -match'+q(versionedName(installedName())):'$_.DisplayName -eq'+q(installedName()))+
       (publisher?'-and$_.Publisher -eq'+q(publisher):'')
     const newer=anyVersion?'':readVersion('$_.DisplayVersion')+version
     let entries=uninstallEntries(system?'HKLM':'HKCU','*')
@@ -998,7 +1007,7 @@ function advancedDetection(){
   return html+B('Restore defaults','restoreDetection()','link restore','Arrow Sync')+'</details>'
 }
 function detectionReport(){
-  const {method,registry,system,user,bases,contains,anyVersion}=detectionOptions()
+  const {method,registry,system,user,bases,contains,versioned,key,anyVersion}=detectionOptions()
   if(detectionError()||method===methods[4])return ''
   const version='version '+esc(detectionVersion())+(values['Version comparison']==='Exact version'?' only':' or newer')
   const lines=[]
@@ -1011,7 +1020,8 @@ function detectionReport(){
     lines.push('The script checks the '+(values['Install behaviour']==='User'?'current user’s':'device’s')+' uninstall entries for <b>'+esc(patched()?productCode():values['Product code'])+'</b>.','It accepts '+version+' with the same product code.')
   }else if(registry){
     const who=system?(user?'the device and the current user':'the device'):'the current user'
-    lines.push('The script looks for '+(contains?'a name containing ':'the exact name ')+'<b>'+v('Display name')+'</b>'+(installedPublisher()?' by '+esc(installedPublisher()):'')+' in the 32-bit and 64-bit registry entries for '+who+'.',
+    lines.push('The script looks for '+(key?'the uninstall key <b>'+esc(key)+'</b>':(contains?'a name containing ':versioned?'':'the exact name ')+'<b>'+v('Display name')+'</b>'+(versioned?', with or without a version or architecture after it,':''))+
+      (installedPublisher()?' by '+esc(installedPublisher()):'')+' in the 32-bit and 64-bit registry entries for '+who+'.',
       anyVersion?'Any version qualifies.':'It accepts '+version+'.')
     if(bases.length){
       const file=[values['Folder name'],values.Executable].filter(Boolean).map(esc).join('\\')
@@ -1023,8 +1033,9 @@ function detectionReport(){
   else lines.push('Intune detects the app if <b>'+v('File or folder path')+'</b> exists.')
   const owner=markerOwner()
   if(owner)lines.push('Windows must also list '+esc(owner.label)+' as installed.')
-  const warning=registry&&systemInstall()&&values['Installation scope']===scopes[2]
-    ?note('System checks only the device. Choose User in Package information to include the signed-in account.'):''
+  const warning=(registry&&systemInstall()&&values['Installation scope']===scopes[2]
+    ?note('System checks only the device. Choose User in Package information to include the signed-in account.'):'')+
+    (registry&&!key&&versionInName()?guidance('The name includes the version. Detection fails after an update. Remove the version.','warning'):'')
   return '<h2>Detection summary</h2>'+(lines.length===1?'<p>'+lines[0]+'</p>':'<ol>'+lines.map(line=>'<li>'+line+'</li>').join('')+'</ol>')+warning
 }
 function cleanupNote(){
@@ -1051,7 +1062,7 @@ function detection(){
       note('For a match, write a message to standard output and exit with code 0. Your browser never runs the script.')
   }else{
     if(registry){
-      if(flexible)html+=field('Name match',['Exact name','Contains'])
+      if(flexible)html+=field('Name match',['Name with version','Exact name','Contains'])
       html+=field('Display name')+field('Installed publisher',null,installedPublisher())
     }else html+=field(method===methods[2]?'File path':'File or folder path')
     if(method===methods[3]&&draft()?.method==='copy')html+='<div id="copyCheck" '+(isCopiedFileRule()?'':'hidden')+'>'+field('File check',['SHA-256','File exists'],values['File check']||'SHA-256')+'</div>'
@@ -1066,7 +1077,7 @@ function scriptActions(){
   return '<div class="bar script-actions">'+(detectionError()?actions.replaceAll('<button ','<button disabled '):actions)+'</div>'
 }
 function detectionSummaryText(){
-  const {method,scope,registry,bases,contains,anyVersion}=detectionOptions()
+  const {method,scope,registry,bases,contains,versioned,key,anyVersion}=detectionOptions()
   if(detectionError())return method+' · '+detectionError()
   const parts=[method]
   const owner=markerOwner()
@@ -1074,7 +1085,7 @@ function detectionSummaryText(){
   if(method===methods[5])parts.push(registryValuePath(),values['Value name'],values['Expected data']||'Any data',registryView())
   if(method===methods[6])parts.push(patched()?productCode():values['Product code'],detectionVersion(),patched()?'This version or newer':values['Version comparison'])
   if(method===methods[7])parts.push(meta().UpgradeCode,installedPublisher(),editionText(),detectionVersion(),values['Version comparison'])
-  if(registry)parts.push(scope,(contains?'Name contains ':'')+values['Display name'],installedPublisher())
+  if(registry)parts.push(scope,key?'Uninstall key '+key:(contains?'Name contains ':versioned?'Name with version: ':'')+values['Display name'],installedPublisher())
   if(method===methods[2])parts.push(values['File path'])
   if(method===methods[3])parts.push(values['File or folder path'],verifyCopy()?'SHA-256':'Exists')
   if(registry||method===methods[2])parts.push(anyVersion?'':detectionVersion(),values['Version comparison'])
