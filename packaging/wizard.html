@@ -931,7 +931,7 @@ function detectionBody(){
     lines.push(indent+'$p=[Environment]::ExpandEnvironmentVariables('+(loop?'$path':q(paths[0]))+')')
     if(verifyCopy())lines.push(indent+'if ((Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -eq '+q(draft().digest)+') '+pass)
     else if(method===methods[3]||anyVersion||(registry&&values['Check file version']==='No'))lines.push(indent+'if (Test-Path -LiteralPath $p '+(registry?'-PathType Leaf ':'')+'-EA 0) '+pass)
-    else lines.push(indent+'$f=Get-Item -LiteralPath $p -EA 0',indent+'if ('+readVersion('$f.VersionInfo.FileVersion')+' '+op+' $v) '+pass)
+    else lines.push(indent+'$f=Get-Item -LiteralPath $p -EA 0',indent+'if ($f.VersionInfo.FileVersionRaw '+op+' $v) '+pass) // The text form can carry words, as in "10.0.1 (WinBuild)".
     if(loop)lines.push('}')
   }
   return [...lines,'exit 1'].join('\n')
@@ -1135,16 +1135,18 @@ function receiveFiles(items){
   if(!active.length&&items.length===1&&extension(items[0].path)==='zip')return openProject(items[0].file,true)
   addFiles(items)
 }
+function pickTarget(){
+  if(primary!=null)return
+  const target=chooseSetup(sourceEntries()).replaceAll('/','\\')
+  if(target)selectTarget(active.find(i=>files[i]===target))
+}
 function addFiles(items){
   if(!items.length)return toast('The folder is empty. Choose a folder with files.')
   try{checkFiles([...sourceEntries(),...items])}
   catch(error){return toast(error.message)}
   if(sourceTone==='error')sourceMessage=''
   appendSources(items)
-  if(primary==null){
-    const target=chooseSetup(sourceEntries())
-    if(target)selectTarget(files.lastIndexOf(target.replaceAll('/','\\')))
-  }
+  pickTarget()
   if(!values['Display name'])values['Display name']=values.Name
   syncCloseDefaults()
   sourceRevision++
@@ -1198,6 +1200,7 @@ function remove(){
   }
   for(const i of s){drafts.delete(i);sourceFiles[i]=null}
   if(!active.length)return clearSources()
+  pickTarget()
   show(0)
 }
 function source(){

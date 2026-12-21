@@ -64,16 +64,16 @@ function msiInstallation(d,target) {
   const patch='Start-ADTMsiProcess -Action Patch -FilePath '+windowsPath(d.patch)+
     (d.method==='msp'?msiProperties(d.args):'')+' -ErrorAction Stop';
   return [
-    '$requiredVersion = [version]'+psLiteral(d.patchedVersion),
+    '$requiredVersion = [version]'+psLiteral(padVersion(d.patchedVersion)),
     '$baseProducts = '+query,
     "if ($baseProducts.Count -gt 1) { throw 'Multiple MSI registrations found. Check the product code.' }",
     'if (!$baseProducts.Count) {',
     '    '+(d.method==='msp'?"throw 'Install the base MSI before applying this patch.'":install),
-    '} elseif (($baseProducts[0].DisplayVersion -as [version]) -lt $requiredVersion) {',
+    '} elseif ('+readVersion('$baseProducts[0].DisplayVersion')+' -lt $requiredVersion) {',
     '    '+patch,
     '}',
     '$updatedProducts = '+query,
-    'if ($updatedProducts.Count -ne 1 -or ($updatedProducts[0].DisplayVersion -as [version]) -lt $requiredVersion) {',
+    'if ($updatedProducts.Count -ne 1 -or '+readVersion('$updatedProducts[0].DisplayVersion')+' -lt $requiredVersion) {',
     "    throw 'Windows Installer did not register the required patched version. Check the patch and MSI log.'",
     '}'
   ];

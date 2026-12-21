@@ -1,2 +1,6 @@
+# The built page embeds the sources byte for byte, so check them out with LF on every platform.
+* text=auto eol=lf
+# The sample package is built from these exact bytes, CRLF included.
+example/source/** -text
 # Generated static page contains a base64 copy of the signed toolkit archive.
 docs/index.html -diff -text

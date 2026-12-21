@@ -52,6 +52,10 @@ function psLiteral(text) {
   return "'" + String(text).replace(/['\u2018-\u201b]/g, c => c+c) + "'";
 }
 
+// System.Version ranks 1.2.3 below 1.2.3.0, so compare four parts on both sides.
+const padVersion = version => version + '.0'.repeat(Math.max(0, 4 - version.split('.').length));
+const readVersion = property => `(((@(([string]${property}).Split('.')) + 0,0,0)[0..3] -join '.') -as [version])`;
+
 function terminationNames(input) {
   const names = new Map();
   for (const entry of input.split(/[,;\r\n]+/)) {

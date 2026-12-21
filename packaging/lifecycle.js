@@ -13,9 +13,7 @@ const editionText=()=>(values['Edition text']||'').trim()
 const removeName=()=>(removal().name??(installedName()||values.Name)).trim()
 const removeVendor=()=>(removal().vendor??installedPublisher()).trim()
 const productCode=()=>(draft()?.product||meta().ProductCode||'').trim()
-// System.Version requires a minor component on both sides of the comparison.
-const comparisonVersion=()=>detectionVersion().replace(/^(\d+)$/, '$1.0')
-const readVersion=property=>`((${property} -replace '^([0-9]+)$', '$1.0') -as [version])`
+const comparisonVersion=()=>padVersion(detectionVersion())
 const numericVersion=value=>/^\d+(?:\.\d+){1,3}$/.test(value)&&value.split('.').every(n=>Number(n)<=2147483647)
 function versionGreater(left,right){
   const a=left.split('.').map(Number),b=right.split('.').map(Number)

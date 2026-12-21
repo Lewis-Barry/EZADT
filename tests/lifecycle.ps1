@@ -1,3 +1,4 @@
+using namespace System.Management.Automation.Language
 # Only synthetic test cases from package.test.mjs. No toolkit or Windows installer needed.
 $ErrorActionPreference = 'Stop'
 $cases = [Console]::In.ReadToEnd() | ConvertFrom-Json
@@ -6,6 +7,36 @@ foreach ($source in $cases.scripts) {
     $null = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$null, [ref]$errors)
     if ($errors) { throw ($errors | Out-String) }
 }
+
+# The stand-ins below accept any parameter. Check every toolkit call against the
+# bundled module, so a toolkit upgrade that renames one fails here and not on a device.
+$known = @{}
+$module = [Parser]::ParseInput($cases.module, [ref]$null, [ref]$null)
+foreach ($function in $module.FindAll({ param($node) $node -is [FunctionDefinitionAst] }, $true)) {
+    $names = @('ErrorAction')
+    foreach ($parameter in $function.Body.ParamBlock.Parameters) {
+        $names += $parameter.Name.VariablePath.UserPath
+        $names += $parameter.Attributes | Where-Object { $_.TypeName.Name -eq 'Alias' } | ForEach-Object { $_.PositionalArguments.Value }
+    }
+    # Dynamic parameters such as -Title are declared as quoted names.
+    $names += [regex]::Matches([string]$function.Body.DynamicParamBlock, "'(\w+)'") | ForEach-Object { $_.Groups[1].Value }
+    $known[$function.Name] = $names
+}
+foreach ($source in $cases.scripts) {
+    $parsed = [Parser]::ParseInput($source, [ref]$null, [ref]$null)
+    foreach ($command in $parsed.FindAll({ param($node) $node -is [CommandAst] }, $true)) {
+        $name = $command.GetCommandName()
+        if ($name -notlike '*-ADT*') { continue }
+        if (!$known.ContainsKey($name)) { throw "The bundled toolkit has no $name command" }
+        foreach ($parameter in $command.CommandElements | Where-Object { $_ -is [CommandParameterAst] }) {
+            if ($parameter.ParameterName -notin $known[$name]) { throw "$name has no -$($parameter.ParameterName) parameter in the bundled toolkit" }
+        }
+    }
+}
+
+# System.Version ranks 1.2.3 below 1.2.3.0. The generated comparison must not.
+$installed = '1.2.3'
+if (!(& ([scriptblock]::Create($cases.version)))) { throw 'Missed an equal version with fewer parts' }
 
 if ($env:OS -eq 'Windows_NT') {
     # Exercise the read-only RelatedProducts COM API before using test doubles.

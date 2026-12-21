@@ -345,7 +345,7 @@ try{
   const patched=await build()
   assert.match(patched.script,/-Transforms .*Corp.mst.*-Patches .*Fix.msp.*-AdditionalArgumentList 'ALLUSERS=1'/)
   assert.match(patched.script,/-Action Patch/)
-  assert.match(patched.ps1,/\[version\]'2.2'/)
+  assert.match(patched.ps1,/\[version\]'2.2.0.0'/)
   await page.reload()
   await pick('Open project',input('patch.zip',patched.source))
   await loc('#replaceTarget').waitFor()

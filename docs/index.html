@@ -1772,6 +1772,10 @@ function psLiteral(text) {
   return "'" + String(text).replace(/['\u2018-\u201b]/g, c => c+c) + "'";
 }
 
+// System.Version ranks 1.2.3 below 1.2.3.0, so compare four parts on both sides.
+const padVersion = version => version + '.0'.repeat(Math.max(0, 4 - version.split('.').length));
+const readVersion = property => `(((@(([string]${property}).Split('.')) + 0,0,0)[0..3] -join '.') -as [version])`;
+
 function terminationNames(input) {
   const names = new Map();
   for (const entry of input.split(/[,;\r\n]+/)) {
@@ -1858,16 +1862,16 @@ function msiInstallation(d,target) {
   const patch='Start-ADTMsiProcess -Action Patch -FilePath '+windowsPath(d.patch)+
     (d.method==='msp'?msiProperties(d.args):'')+' -ErrorAction Stop';
   return [
-    '$requiredVersion = [version]'+psLiteral(d.patchedVersion),
+    '$requiredVersion = [version]'+psLiteral(padVersion(d.patchedVersion)),
     '$baseProducts = '+query,
     "if ($baseProducts.Count -gt 1) { throw 'Multiple MSI registrations found. Check the product code.' }",
     'if (!$baseProducts.Count) {',
     '    '+(d.method==='msp'?"throw 'Install the base MSI before applying this patch.'":install),
-    '} elseif (($baseProducts[0].DisplayVersion -as [version]) -lt $requiredVersion) {',
+    '} elseif ('+readVersion('$baseProducts[0].DisplayVersion')+' -lt $requiredVersion) {',
     '    '+patch,
     '}',
     '$updatedProducts = '+query,
-    'if ($updatedProducts.Count -ne 1 -or ($updatedProducts[0].DisplayVersion -as [version]) -lt $requiredVersion) {',
+    'if ($updatedProducts.Count -ne 1 -or '+readVersion('$updatedProducts[0].DisplayVersion')+' -lt $requiredVersion) {',
     "    throw 'Windows Installer did not register the required patched version. Check the patch and MSI log.'",
     '}'
   ];
@@ -2292,6 +2296,10 @@ function psLiteral(text) {
   return "'" + String(text).replace(/['\u2018-\u201b]/g, c => c+c) + "'";
 }
 
+// System.Version ranks 1.2.3 below 1.2.3.0, so compare four parts on both sides.
+const padVersion = version => version + '.0'.repeat(Math.max(0, 4 - version.split('.').length));
+const readVersion = property => `(((@(([string]${property}).Split('.')) + 0,0,0)[0..3] -join '.') -as [version])`;
+
 function terminationNames(input) {
   const names = new Map();
   for (const entry of input.split(/[,;\r\n]+/)) {
@@ -2419,9 +2427,7 @@ const editionText=()=>(values['Edition text']||'').trim()
 const removeName=()=>(removal().name??(installedName()||values.Name)).trim()
 const removeVendor=()=>(removal().vendor??installedPublisher()).trim()
 const productCode=()=>(draft()?.product||meta().ProductCode||'').trim()
-// System.Version requires a minor component on both sides of the comparison.
-const comparisonVersion=()=>detectionVersion().replace(/^(\d+)$/, '$1.0')
-const readVersion=property=>`((${property} -replace '^([0-9]+)$', '$1.0') -as [version])`
+const comparisonVersion=()=>padVersion(detectionVersion())
 const numericVersion=value=>/^\d+(?:\.\d+){1,3}$/.test(value)&&value.split('.').every(n=>Number(n)<=2147483647)
 function versionGreater(left,right){
   const a=left.split('.').map(Number),b=right.split('.').map(Number)
@@ -3647,7 +3653,7 @@ function detectionBody(){
     lines.push(indent+'$p=[Environment]::ExpandEnvironmentVariables('+(loop?'$path':q(paths[0]))+')')
     if(verifyCopy())lines.push(indent+'if ((Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash -eq '+q(draft().digest)+') '+pass)
     else if(method===methods[3]||anyVersion||(registry&&values['Check file version']==='No'))lines.push(indent+'if (Test-Path -LiteralPath $p '+(registry?'-PathType Leaf ':'')+'-EA 0) '+pass)
-    else lines.push(indent+'$f=Get-Item -LiteralPath $p -EA 0',indent+'if ('+readVersion('$f.VersionInfo.FileVersion')+' '+op+' $v) '+pass)
+    else lines.push(indent+'$f=Get-Item -LiteralPath $p -EA 0',indent+'if ($f.VersionInfo.FileVersionRaw '+op+' $v) '+pass) // The text form can carry words, as in "10.0.1 (WinBuild)".
     if(loop)lines.push('}')
   }
   return [...lines,'exit 1'].join('\n')
@@ -3851,16 +3857,18 @@ function receiveFiles(items){
   if(!active.length&&items.length===1&&extension(items[0].path)==='zip')return openProject(items[0].file,true)
   addFiles(items)
 }
+function pickTarget(){
+  if(primary!=null)return
+  const target=chooseSetup(sourceEntries()).replaceAll('/','\\')
+  if(target)selectTarget(active.find(i=>files[i]===target))
+}
 function addFiles(items){
   if(!items.length)return toast('The folder is empty. Choose a folder with files.')
   try{checkFiles([...sourceEntries(),...items])}
   catch(error){return toast(error.message)}
   if(sourceTone==='error')sourceMessage=''
   appendSources(items)
-  if(primary==null){
-    const target=chooseSetup(sourceEntries())
-    if(target)selectTarget(files.lastIndexOf(target.replaceAll('/','\\')))
-  }
+  pickTarget()
   if(!values['Display name'])values['Display name']=values.Name
   syncCloseDefaults()
   sourceRevision++
@@ -3914,6 +3922,7 @@ function remove(){
   }
   for(const i of s){drafts.delete(i);sourceFiles[i]=null}
   if(!active.length)return clearSources()
+  pickTarget()
   show(0)
 }
 function source(){

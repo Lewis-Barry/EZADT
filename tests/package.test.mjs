@@ -13,7 +13,8 @@ const {createPackage,chooseSetup,checkFiles,outputName}=new Function('fflate','s
 // Verify only freshly produced fixtures, using unrelated ZIP, XML and crypto APIs.
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 function python(program,bytes) {
-  const run=spawnSync('python3',['-c','import zipfile,io,sys,json,hashlib,xml.etree.ElementTree as ET\nz=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))\n'+program],
+  // On Windows, python3 is a Microsoft Store stub.
+  const run=spawnSync(process.platform==='win32'?'python':'python3',['-c','import zipfile,io,sys,json,hashlib,xml.etree.ElementTree as ET\nz=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))\n'+program],
     {input:bytes,maxBuffer:Math.max(1000000,bytes.length*2)});
   assert.equal(run.status,0,run.stderr.toString());
   return run.stdout;
@@ -312,6 +313,11 @@ test('clearing the list resets settings and incomplete choices block creation',(
   assert(state.issues.some(x=>x.step===3));
 });
 
+test('removing the target file selects the only installer left',()=>{
+  const pick=left=>runWizard(`addFiles([item('Old.exe')]);addFiles([${left}]);selected=()=>[0];remove();files[primary]`)
+  assert.equal(pick("item('New.exe')"),'New.exe')
+  assert.equal(pick("item('New.exe'),item('Other.exe')"),undefined)
+})
 test('settings export follows custom codes, postponements and deployment commands',()=>{
   const {report,issues,settings}=wizard(`
     addFiles([item('Editor.msi')])
@@ -450,7 +456,7 @@ test('summary platform and MSI identity drive family detection and removal',()=>
     assert.equal(state.issues.length,0)
     assert.match(state.detection,/RelatedProducts/)
     assert(state.detection.includes(upgrade))
-    assert.match(state.detection,/Publisher -eq 'Contoso'.*-ge \[version\]'2.1'/)
+    assert.match(state.detection,/Publisher -eq 'Contoso'.*-ge \[version\]'2.1.0.0'/)
     assert.equal(state.detection.includes('WOW6432Node'),arch==='x86')
     assert.doesNotMatch(state.detection,/Managed app|DisplayName|HKCU/)
     assert.match(deployment(state),/matchedProducts.Count -gt 1[\s\S]*-ProductCode \$matchedProducts\[0\]/)
@@ -461,7 +467,7 @@ test('target changes reset manual detection, label edits preserve installed iden
     update({dataset:{key:'Name'},value:'Portal name'})
     update({dataset:{key:'Detection version'},value:'2.0'})
   `)
-  assert.match(state.detection,/\$n='Editor'[\s\S]*\[version\]'2.0'/)
+  assert.match(state.detection,/\$n='Editor'[\s\S]*\[version\]'2.0.0.0'/)
   assert.equal(state.settings.version,'2.1')
   const next=runWizard(base+`
     values['Detection method']=methods[6];values['Product code']='old'
@@ -571,7 +577,7 @@ test('MSI patches handle base, fresh and current installs and require a post-pat
   assert.equal(state.issues.length,0)
   const body=deployment(state)
   assert.match(body,/if \(!\$baseProducts.Count\)[\s\S]*-Action Install.*-Patches[\s\S]*elseif.*-lt \$requiredVersion[\s\S]*-Action Patch[\s\S]*updatedProducts.Count/)
-  assert.match(state.detection,/\[version\]'2.2'/)
+  assert.match(state.detection,/\[version\]'2.2.0.0'/)
   assert(state.detection.includes(product))
   const msp=wizard("addFiles([item('Fix.msp')]);draft().product='"+product+"';draft().patchedVersion='2.2'")
   assert.match(deployment(msp),/Install the base MSI before applying this patch/)
@@ -644,10 +650,22 @@ test('PowerShell parses generated scripts and exercises the deployment branches'
       draft().digest='${sha('sample')}'
       show(4)
     `)
-    const scripts=[family,patch,installed,dword,wizard(),x86,copy]
+    // Every dialog and action in one package, so the parameter check sees each toolkit command.
+    const full=wizard(base+String.raw`
+      Object.assign(ux.close,{on:true,scope:'Both',defer:true,block:true,apps:[{name:'Editor',description:'Editor'}]})
+      Object.assign(ux.progress,{on:true,scope:'Both'});ux.notices.on=true;events.forEach(e=>e.on=true)
+      values['Restart behaviour']='Managed by PSADT'
+      draft().stages[1].items.push({kind:'folder',path:'C:\\Contoso'},{kind:'shortcut',path:'C:\\Contoso\\App.lnk',target:'C:\\Contoso\\App.exe'},
+        {kind:'set',type:'String',key:'HKLM\\Software\\Contoso',name:'Ready',data:'1'})
+      draft().stages[3].items.push({kind:'unset',key:'HKLM\\Software\\Contoso',name:'Ready'},{kind:'delete',path:'C:\\Contoso\\App.lnk'})
+    `)
+    assert.equal(full.issues.length,0,JSON.stringify(full.issues))
+    const scripts=[family,patch,installed,dword,wizard(),x86,copy,full]
       .flatMap(s=>[s.detection,deployment(s)])
     const result=spawnSync(pwsh,['-NoProfile','-NonInteractive','-File','tests/lifecycle.ps1'],{
       input:JSON.stringify({
+        module:text(template['PSAppDeployToolkit/PSAppDeployToolkit.psm1']),
+        version:runWizard("readVersion('$installed')+' -ge [version]'+psLiteral(padVersion('1.2.3.0'))"),
         scripts,copy:copy.detection,failure,patch:runtime.installationLines(patch.settings).join('\n'),
         family:family.settings.removal.family.join('\n'),
         remove:runtime.removalLines(installed.settings.removal).join('\n')
@@ -676,13 +694,16 @@ test('detection explains version format and range separately',()=>{
   assert.equal(error('5.2.1'),'')
 })
 
-test('single-part detection versions compare as major.0 on both sides',()=>{
+test('detection versions compare as four parts on both sides',()=>{
   for(const comparison of ['Exact version','This version or newer']){
     const state=wizard(base+`Object.assign(values,{'Detection version':'2','Version comparison':'${comparison}'})`)
-    assert.ok(state.detection.includes("$v=[version]'2.0'"))
-    assert.ok(state.detection.includes("$_.DisplayVersion -replace '^([0-9]+)$', '$1.0'"))
+    assert.ok(state.detection.includes("$v=[version]'2.0.0.0'"))
+    assert.ok(state.detection.includes("([string]$_.DisplayVersion).Split('.')) + 0,0,0)[0..3]"))
     assert.ok(state.detection.includes(comparison==='Exact version'?' -eq $v':' -ge $v'))
   }
+  problem(wizard(base+"values['Detection version']='1.2.3.4.5'"),4,/Enter a version/)
+  const file=wizard(base+String.raw`Object.assign(values,{'Detection method':'File version','File path':'C:\\App\\app.exe'})`)
+  assert.match(file.detection,/\$f\.VersionInfo\.FileVersionRaw -ge \$v/)
 })
 
 test('custom removal expands the quoted target in the deployment and settings',()=>{
