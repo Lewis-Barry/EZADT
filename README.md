@@ -12,7 +12,7 @@ The wizard bundles [PSAppDeployToolkit](https://psappdeploytoolkit.com/) and gen
 
 **[Open EZADT](https://lewis-barry.github.io/EZADT/)**
 
-[![Watch Sumatra PDF go from installer to Intune app in 96 seconds](docs/assets/ezadt-demo.jpg)](docs/assets/ezadt-demo.mp4)
+[![Watch Sumatra PDF go from installer to Intune app in 96 seconds](docs/assets/ezadt-demo.jpg)](https://images.conditionalaccess.uk/ezadt-demo.mp4)
 
 ## Your own app
 
