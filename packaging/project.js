@@ -59,7 +59,7 @@ function validateProject(p,items){
   if(d.ps||extension(p.target)==='ps1')check(['64-bit','32-bit'].includes(d.ps.architecture)&&['Inherit','Bypass'].includes(d.ps.policy))
   for(const [key,r] of Object.entries(d.removals)){
     check(Object.hasOwn(installers,key)&&Number.isInteger(r.choice)&&!!removalMethods[r.choice]&&record(r.files)&&strings(r.args))
-    for(const k of ['name','vendor','path','architecture','policy'])check(r[k]===undefined||string(r[k]))
+    for(const k of ['name','vendor','key','path','architecture','policy'])check(r[k]===undefined||string(r[k]))
   }
   check(Array.isArray(d.stages)&&d.stages.length===stageNames.length)
   for(const stage of d.stages){

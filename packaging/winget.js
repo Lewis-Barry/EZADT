@@ -67,7 +67,9 @@ function wingetChoice({root,installers},{file,arch,system}){
   const best=(named.length?named:entries).sort((a,b)=>rank(b)-rank(a))[0]
   const switches=best?.InstallerSwitches||{},silent=switches.Silent??wingetDefaults[best?.InstallerType]
   return {version:root.PackageVersion||'',args:silent?[silent,switches.Custom].filter(Boolean).join(' '):'',match:named.length?'file':'name',
-    name:best?.AppsAndFeaturesEntries.DisplayName||'',publisher:best?.AppsAndFeaturesEntries.Publisher||''}
+    name:best?.AppsAndFeaturesEntries.DisplayName||'',publisher:best?.AppsAndFeaturesEntries.Publisher||'',
+    // For these installer types winget's ProductCode is the key name under Uninstall.
+    key:best?.AppsAndFeaturesEntries.ProductCode||best?.ProductCode||'',scope:best?.Scope||''}
 }
 
 let wingetIndex
@@ -139,7 +141,7 @@ function wingetPanel(){
   const id=state.rows.length>1?'<select id="wingetPick" aria-label="winget package" onchange="wingetLookup(+this.value)">'+
     state.rows.map((x,i)=>'<option value="'+i+'"'+(i===state.pick?' selected':'')+'>'+esc(x.id)+'</option>').join('')+'</select>':esc(result.id)
   return id+' '+esc(result.version)+(result.args?' on winget · '+(result.match==='file'?'file name matches':'matched by name. Check this is your app.'):
-    ' on winget lists no silent arguments for this installer.')
+    ' on winget lists no silent arguments for this installer.')+wingetScopeNote()
 }
 function wingetPaint(){
   const box=$('#winget'),button=$('#wingetAct')
@@ -160,6 +162,11 @@ function useInstalledApp(){
   r.choice=1
   if(result.name)r.name=result.name
   if(result.publisher)r.vendor=result.publisher
+  if(result.key)r.key=result.key
   show(3)
   $('#removeMethod')?.focus?.()
+}
+// A per-user installer registers in the user's hive. A System package cannot find or remove it there.
+function wingetScopeNote(){
+  return winget()?.result?.scope==='user'&&systemInstall()?guidance('winget lists this installer as per-user. Choose User in Package information.','warning'):''
 }

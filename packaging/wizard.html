@@ -324,7 +324,7 @@ dialog.ux-pane:has(.apps-grid){width:min(1100px,100vw)}
 .fold p{margin:5px 0 10px}
 .fold h3{font-size:14px;margin:12px 0 6px}
 .field input,.field select{min-width:0}
-.winget-input{display:flex;gap:8px;min-width:0}.winget-input input{flex:1}.winget-field{min-height:0}.winget{margin:-2px 0 12px;font-size:13px;color:var(--muted)}.winget .hint{margin:0;font-size:14px}.target-fields .winget select{width:auto;max-width:100%;margin-right:2px}
+.winget-input{display:flex;gap:8px;min-width:0}.winget-input input{flex:1}.winget-field{min-height:0}.winget{margin:-2px 0 12px;font-size:13px;color:var(--muted)}.winget .hint{margin:6px 0 0;font-size:14px}.target-fields .winget select{width:auto;max-width:100%;margin-right:2px}
 .summary .hint{margin:5px 0}
 .stage-form .action-title{margin:0 0 12px;font-size:14px}
 .summary td:first-child{width:170px}
@@ -852,7 +852,7 @@ function detectionError(){
   if(registry&&draft()?.method==='exe'&&/^(setup|installer|install)$/i.test(installedName()))
     return 'Enter the installed app name from Windows Settings or choose a file rule.'
   if(registry&&removal()?.choice===1){
-    if(removeName().toLowerCase()!==installedName().toLowerCase()||removeVendor().toLowerCase()!==installedPublisher().toLowerCase())
+    if(!removeKey()&&(removeName().toLowerCase()!==installedName().toLowerCase()||removeVendor().toLowerCase()!==installedPublisher().toLowerCase()))
       return 'The name or publisher differs from Uninstallation. Match both fields.'
     if(values['Installation scope']!==scopes[systemInstall()?0:1])return 'Match the detection scope to the install account for Installed app removal.'
   }
@@ -1504,6 +1504,10 @@ function updateTarget(k,value){
   else if(k==='Removal policy')r.policy=value
   else if(k==='App name')r.name=value
   else if(k==='App publisher')r.vendor=value
+  else if(k==='Uninstall key'){
+    r.key=value
+    if(page===3&&$('#nameMatch')){$('#nameMatch').hidden=!!removeKey();$('#keySource').hidden=!keyFromWinget()}
+  }
   else if(k==='File to remove')r.path=value.trim()
   else if(k==='Uninstallation arguments'&&r.choice!==0){
     r.args[r.choice]=value
@@ -1630,6 +1634,7 @@ Object.assign(toolkitFields,{
   'MSI product code':['Start-ADTMsiProcess -ProductCode','Enter the product code from the installed MSI. Leave it blank to use the packaged MSI when available.'],
   'App name':['Get-ADTApplication -Name','Match the exact name in Installed apps. PSADT checks the device during removal.'],
   'App publisher':['Get-ADTApplication -FilterScript','Match the publisher too. Removal stops if more than one app matches.'],
+  'Uninstall key':['Get-ADTApplication -FilterScript','Optional. Enter the app’s key name under Uninstall in the registry. Removal then matches the key and ignores the name and publisher.'],
   'Uninstaller':['Start-ADTProcess -FilePath','Choose a packaged executable or script to remove the app.'],
   'File to remove':['Remove-ADTFile -LiteralPath','Remove this file only. Other files in the folder stay in place.']
 })
@@ -1738,6 +1743,7 @@ function syncRemoval(){
   values['Patched version']=d.patchedVersion
   values['App name']=removeName()
   values['App publisher']=removeVendor()
+  values['Uninstall key']=r.key||''
   values['File to remove']=r.path??copiedPath()
   values['Uninstallation arguments']=r.choice===0?d.removeArgs:r.args[r.choice]||''
 }
@@ -1770,13 +1776,15 @@ function undoInstallerRemoval(){
   show(3)
   $('[data-key="Removal command"]').focus()
 }
+const keyFromWinget=()=>!!removeKey()&&removeKey()===winget()?.result?.key
 function removalError({preview=false}={}){
   const r=removal()
   if(!r)return ''
   if(r.choice===0&&msiSwitchError(draft().removeArgs))return msiSwitchError(draft().removeArgs)
   if(r.choice===0&&!(method()==='msi'&&!draft().product)&&!validProductCode(draft().product))return 'Enter the MSI product code in braces or choose another method.'
-  if(r.choice===1&&!removeName())return 'Enter the name shown in Installed apps.'
-  if(r.choice===1&&!removeVendor())return 'Enter the publisher shown in Installed apps.'
+  if(r.choice===1&&/[\\/]/.test(removeKey()))return 'Enter the key name only, without its registry path.'
+  if(r.choice===1&&!removeKey()&&!removeName())return 'Enter the name shown in Installed apps.'
+  if(r.choice===1&&!removeKey()&&!removeVendor())return 'Enter the publisher shown in Installed apps.'
   if((r.choice===2||r.choice===3)&&!removalFiles(r).includes(r.files[r.choice]))return 'Choose an uninstaller or add one in Source files.'
   if([2,3].includes(r.choice)&&!sourceFiles[r.files[r.choice]]?.size)return 'The uninstaller is empty. Choose a different file.'
   if(!preview&&r.choice===2&&method()==='exe'&&r.files[2]===primary&&!r.args[2]?.trim())return 'Enter uninstall arguments for the installer or choose another uninstaller.'
@@ -1801,7 +1809,10 @@ function removeCommand(options){
   }
   if(choice===1){
     const vendor=removeVendor()
-    return 'Find one exact match for '+removeName()+(vendor?' by '+vendor:'')+' and run its silent uninstaller.'
+    // Lead with the outcome. The command itself is only known on the device.
+    const where=systemInstall()?' from the device.':' for the signed-in user.',key=removeKey()
+    return key?'Uninstalls '+(values.Name.trim()||key)+where+' Runs the silent uninstaller the app registered in Windows as '+key+'.':
+      'Uninstalls '+removeName()+(vendor?' by '+vendor:'')+where+' Runs the silent uninstaller the app registered in Windows.'
   }
   if(choice===4)return expandFileTemplate(removalTemplate().trim())
   if(choice===5)return "Remove-ADTFile -LiteralPath '"+(r.path??copiedPath()).replaceAll("'","''")+"'"
@@ -1838,7 +1849,9 @@ function uninstallation(){
     if(!familyRule()&&!patched())html+=field('MSI product code')
     html+='<details class="fold msi-options" id="removeOptions" '+(draft().removeArgs.trim()?'open':'')+'>'+msiSettings(false)+'</details>'
   }else if(choice===1){
-    html+=field('App name')+field('App publisher')+note('Removal skips absent apps. Multiple matches or a missing silent uninstaller stop removal.')
+    html+=field('Uninstall key')+'<div class="field winget-field" id="keySource"'+(keyFromWinget()?'':' hidden')+'><span></span><small class="muted">From '+esc(winget()?.result?.id||'')+' on winget</small></div>'+
+      '<div id="nameMatch"'+(removeKey()?' hidden':'')+'>'+field('App name')+field('App publisher')+'</div>'+wingetScopeNote()+
+      note('Devices without this app are skipped. Removal stops on multiple matches or a missing silent uninstaller.')
   }else if(choice===4){
     html+=field('Removal command')+'<div class="field"><span></span><small class="muted">Use <code>{file}</code> for the quoted target path or enter a full removal command.</small></div>'
     if(method()==='msp')html+=note('Use the vendor’s silent patch removal command. Verify that the patch supports removal.')

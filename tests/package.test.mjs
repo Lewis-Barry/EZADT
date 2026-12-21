@@ -266,6 +266,11 @@ test('PowerShell, EXE, file copy, custom command and uninstaller choices stay di
   const remove=(choice,props={})=>runtime.removalLines({choice,...props}).join('\n');
   assert.match(remove(0,{product:'{test}'}),/-ProductCode/);
   assert.match(remove(1,{name:'App',vendor:'Vendor'}),/NameMatch Exact.*Publisher[\s\S]*Count -ne 1[\s\S]*QuietUninstallStringFilePath/);
+  // An uninstall key replaces the name and publisher match.
+  const keyed=remove(1,{key:"O'Brien App",name:'App',vendor:'Vendor',scope:'User'});
+  assert.match(keyed,/Get-ADTApplication -IncludeUpdatesAndHotfixes \| Where-Object \{ \$_\.PSChildName -eq 'O''Brien App' -and \$_\.PSPath -like '\*Registry::HKEY_CURRENT_USER\\\*' \}/);
+  assert.doesNotMatch(keyed,/NameMatch|Publisher/);
+  assert.match(keyed,/Check the uninstall key\.[\s\S]*QuietUninstallStringFilePath/);
   assert.match(remove(2,{file:'Remove.exe'}),/Join-Path .*Remove.exe/);
   assert.match(remove(3,{file:'Remove.ps1',args:''}),/-File .*Remove.ps1/);
   assert.match(remove(4,{command:'Uninstall.cmd'}),/ComSpec.*Uninstall.cmd/);
@@ -611,6 +616,13 @@ test('installed app lookup shares scope and identity and preserves uninstaller r
   assert.match(state.detection,/Publisher -eq'Contoso'/)
   assert.match(deployment(state),/Publisher -eq 'Contoso'.*HKEY_LOCAL_MACHINE[\s\S]*if \(\$matchesFound.Count\)[\s\S]*Uninstall-ADTApplication .* -PassThru[\s\S]*SetExitCode\(\$removed.ExitCode\)/)
   problem(wizard(base+"removal().choice=1;removal().vendor='Different'"),4,/publisher/)
+  // With an uninstall key, removal no longer depends on the name or publisher.
+  const keyed=wizard(base+"removal().choice=1;removal().vendor='Different';removal().key='ContosoEditor'")
+  assert.equal(keyed.issues.length,0)
+  assert.match(deployment(keyed),/PSChildName -eq 'ContosoEditor' -and \$_\.PSPath -like '\*Registry::HKEY_LOCAL_MACHINE/)
+  assert.match(keyed.settings.removal.command,/^Uninstalls \S.* from the device\. Runs the silent uninstaller the app registered in Windows as ContosoEditor\.$/)
+  assert.equal(state.settings.removal.command,'Uninstalls '+state.settings.removal.name+' by Contoso from the device. Runs the silent uninstaller the app registered in Windows.')
+  problem(wizard(base+"removal().choice=1;removal().key='Software\\\\Editor'"),3,/key name/)
 })
 test('PowerShell removal inherits host and policy and supports an independent override',()=>{
   const setup=base+String.raw`
@@ -746,7 +758,7 @@ test('winget lookup matches packages by name and reads silent arguments from man
   const pick=(name,file,system=true,arch='x64')=>wingetChoice(wingetManifest(wingetFixture(name+'.installer.yaml')),{file,arch,system})
   const sumatra='SumatraPDF.SumatraPDF'
   assert.deepEqual({...pick(sumatra,'SumatraPDF-3.6.1-64-install.exe')},
-    {version:'3.6.1',args:'-s -allusers -install -with-preview',match:'file',name:'',publisher:''})
+    {version:'3.6.1',args:'-s -allusers -install -with-preview',match:'file',name:'',publisher:'',key:'',scope:'machine'})
   assert.equal(pick(sumatra,'Tools\\sumatrapdf-3.6.1-64-INSTALL.exe',false).args,'-s -install -with-preview')
   const renamed=pick(sumatra,'Reader.exe',true,'arm64')
   assert.equal(renamed.match,'name')
@@ -755,7 +767,10 @@ test('winget lookup matches packages by name and reads silent arguments from man
   assert.equal(pick('7zip.7zip','7z2606-x64.exe').version,'26.06')
   // Nullsoft entries list no switches. winget supplies /S.
   assert.deepEqual({...pick('Notepad++.Notepad++','npp.8.9.9.1.Installer.x64.exe')},
-    {version:'8.9.9.1',args:'/S',match:'file',name:'',publisher:''})
+    {version:'8.9.9.1',args:'/S',match:'file',name:'',publisher:'',key:'Notepad++',scope:'machine'})
+  // Claude installs per user only. Its product code is the uninstall key name.
+  assert.deepEqual({...pick('Anthropic.Claude','Claude-be6e82c95ab7bafdada597dc61e8c231289b62a4.exe')},
+    {version:'19.28495.1',args:'--silent',match:'file',name:'',publisher:'',key:'AnthropicClaude',scope:'user'})
   // Root switches apply to every installer.
   assert.equal(pick('Git.Git','Git-2.56.1.2-64-bit.exe').args,'/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART')
 
@@ -766,7 +781,7 @@ test('winget lookup matches packages by name and reads silent arguments from man
     ...silent,'  - Architecture: x64','    InstallerType: wix','    InstallerUrl: https://example.com/dl/Contoso.msi'
   ].join('\r\n')),{file:'Contoso Setup.exe',arch:'x64',system:true})
   assert.deepEqual({...contoso(['    InstallerSwitches:','      Silent: "/quiet"'])},
-    {version:'1.0',args:'/quiet',match:'file',name:'Contoso App (x64)',publisher:'Contoso Ltd'})
+    {version:'1.0',args:'/quiet',match:'file',name:'Contoso App (x64)',publisher:'Contoso Ltd',key:'',scope:''})
   // winget has no default for plain EXE installers.
   assert.equal(contoso([]).args,'')
   assert.equal(wingetChoice(wingetManifest('PackageVersion: 2\nInstallers:\n- InstallerType: zip\n  InstallerUrl: https://example.com/a.zip'),
@@ -821,6 +836,31 @@ test('winget suggestion fills installation arguments and offers Installed app fo
   assert.equal(result.requests.length,7)
   assert.match(result.removalField,/data-key="Uninstallation arguments"[\s\S]*>Use Installed app<[\s\S]*winget removes this app with the uninstaller it registers in Windows\. Installed app does the same\./)
   assert.equal(result.choice,1)
+
+  const claude=await runWizard(`
+    const pages=${JSON.stringify({index:wingetFixture('index.v2.csv'),manifest:wingetFixture('Anthropic.Claude.installer.yaml')})}
+    globalThis.fetch=async url=>({ok:true,status:200,text:async()=>url.endsWith('.csv')?pages.index:pages.manifest})
+    clearSources()
+    addFiles([item('Claude-be6e82c95ab7bafdada597dc61e8c231289b62a4.exe')])
+    selectTarget(0)
+    values.Name='Claude'
+    values.Publisher='Anthropic, PBC'
+    ;(async()=>{
+      page=2
+      await wingetLookup()
+      const system=wingetScopeNote()
+      values['Install behaviour']='User'
+      const user=wingetScopeNote()
+      page=3
+      wingetAct()
+      return {system,user,args:draft().args.exe,choice:removal().choice,key:removal().key,command:removeCommand()}
+    })()`)
+  assert.equal(claude.args,'--silent')
+  assert.match(claude.system,/winget lists this installer as per-user\. Choose User in Package information\./)
+  assert.equal(claude.user,'')
+  assert.equal(claude.choice,1)
+  assert.equal(claude.key,'AnthropicClaude')
+  assert.equal(claude.command,'Uninstalls Claude for the signed-in user. Runs the silent uninstaller the app registered in Windows as AnthropicClaude.')
 
   const missing=await run(`
     values.Name='Contoso Line of Business'

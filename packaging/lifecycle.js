@@ -12,6 +12,8 @@ const installedPublisher=()=>(values['Installed publisher']??installedMetadata()
 const editionText=()=>(values['Edition text']||'').trim()
 const removeName=()=>(removal().name??(installedName()||values.Name)).trim()
 const removeVendor=()=>(removal().vendor??installedPublisher()).trim()
+// The key name under Uninstall. It identifies an app more reliably than its name and publisher.
+const removeKey=()=>(removal().key||'').trim()
 const productCode=()=>(draft()?.product||meta().ProductCode||'').trim()
 const comparisonVersion=()=>padVersion(detectionVersion())
 const numericVersion=value=>/^\d+(?:\.\d+){1,3}$/.test(value)&&value.split('.').every(n=>Number(n)<=2147483647)
@@ -217,9 +219,10 @@ function markerOwner(){
   const code=method()==='msi'||r.choice===0?productCode():''
   const registration=r.choice===1
   if(!registration&&!validProductCode(code))return
-  const match=registration?'|?{$_.DisplayName -eq'+psLiteral(removeName())+'-and$_.Publisher -eq'+psLiteral(removeVendor())+'}':''
+  const key=registration&&removeKey()
+  const match=key?'|?{$_.PSChildName -eq'+psLiteral(key)+'}':registration?'|?{$_.DisplayName -eq'+psLiteral(removeName())+'-and$_.Publisher -eq'+psLiteral(removeVendor())+'}':''
   return {
-    label:registration?removeName()+' by '+removeVendor():code,
+    label:key||(registration?removeName()+' by '+removeVendor():code),
     script:'if(@('+uninstallEntries(hive,registration?'*':code)+match+').Count -ne 1){exit 1}\n'
   }
 }

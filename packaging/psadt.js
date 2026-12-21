@@ -108,11 +108,12 @@ function removalLines(r) {
     case 1:{
       const hive=r.scope==='User'?'HKEY_CURRENT_USER':'HKEY_LOCAL_MACHINE';
       return [
-        '$matchesFound = @(Get-ADTApplication -Name '+psLiteral(r.name)+' -NameMatch Exact -IncludeUpdatesAndHotfixes'+
-          ' | Where-Object { '+(r.vendor?'$_.Publisher -eq '+psLiteral(r.vendor)+' -and ':'')+
+        // An uninstall key name is exact. Display names and publishers vary between releases.
+        '$matchesFound = @(Get-ADTApplication '+(r.key?'':'-Name '+psLiteral(r.name)+' -NameMatch Exact ')+'-IncludeUpdatesAndHotfixes'+
+          ' | Where-Object { '+(r.key?'$_.PSChildName -eq '+psLiteral(r.key)+' -and ':r.vendor?'$_.Publisher -eq '+psLiteral(r.vendor)+' -and ':'')+
           '$_.PSPath -like '+psLiteral('*Registry::'+hive+'\\*')+' })',
         'if ($matchesFound.Count) {',
-        "    if ($matchesFound.Count -ne 1) { throw 'Multiple installed apps match. Check the name and publisher.' }",
+        "    if ($matchesFound.Count -ne 1) { throw 'Multiple installed apps match. Check the "+(r.key?'uninstall key':'name and publisher')+".' }",
         '    $app = $matchesFound[0]',
         "    if (!$app.WindowsInstaller -and !$app.QuietUninstallStringFilePath) { throw 'No silent uninstaller found.' }",
         "    if ($app.WindowsInstaller -and !$app.ProductCode) { throw 'Missing MSI product code.' }",

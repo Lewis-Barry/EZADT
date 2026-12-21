@@ -39,6 +39,7 @@ const fieldDocs={
   Transform:msiDoc('transforms'),'MSI patch':msiDoc('patches'),'MSI product code':msiDoc('productcode'),
   'App name':commandDoc('Get-ADTApplication','-name'),
   'App publisher':commandDoc('Get-ADTApplication','-filterscript'),
+  'Uninstall key':commandDoc('Get-ADTApplication','-filterscript'),
   'File to remove':commandDoc('Remove-ADTFile','-literalpath'),
   'PowerShell architecture':processDoc('filepath'),'Removal PowerShell':processDoc('filepath'),
   'Removal policy':powershellGuide+'-executionpolicy-executionpolicy',
