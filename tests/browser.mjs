@@ -209,6 +209,8 @@ try{
   assert.equal(await page.locator('.ux-toast .ux-title img').getAttribute('src'),png)
   await click('Cancel')
   await click('Review package')
+  await page.locator('aside').getByRole('button',{name:'Download',exact:true}).click()
+  assert(await page.locator('#buildPanel .primary').evaluate(b=>getComputedStyle(b.querySelector('svg')).color===getComputedStyle(b).color),'button icon matches its text')
   await click('Create package')
   await page.getByText('Download settings (.txt)',{exact:true}).waitFor()
   await click('About')
