@@ -330,7 +330,8 @@ dialog.ux-pane:has(.apps-grid){width:min(1100px,100vw)}
 .fold p{margin:5px 0 10px}
 .fold h3{font-size:14px;margin:12px 0 6px}
 .field input,.field select{min-width:0}
-.winget-input{display:flex;gap:8px;min-width:0}.winget-input input{flex:1}.winget-field{min-height:0}.winget{margin:-2px 0 12px;font-size:13px;color:var(--muted)}.winget .hint{margin:6px 0 0;font-size:14px}.target-fields .winget select{width:auto;max-width:100%;margin-right:2px}
+.winget-input{display:flex;gap:8px;min-width:0}.winget-input input{flex:1}.winget-field{min-height:0}.winget{margin:-2px 0 12px;font-size:13px;color:var(--muted)}.winget:empty{margin:0}main .target-fields .winget-field:has(.winget:empty):not(:has(.winget:not(:empty))){min-height:0;margin:0}.winget .hint{margin:6px 0 0;font-size:14px}.target-fields .winget select{width:auto;max-width:100%;margin-right:2px}
+.winget-input button{white-space:nowrap}@media(max-width:620px){.winget-input{flex-wrap:wrap}.winget-input input{flex-basis:100%}}.scan fieldset{margin:0 0 12px}.scan .checks{display:grid;gap:0;max-height:200px;overflow:auto;padding:4px 10px;border:1px solid var(--line)}.scan .checks label{flex-wrap:nowrap}.scan .checks span{min-width:0}.scan .checks label[hidden]{display:none}.scan input[type=search]{margin-bottom:10px}
 .summary .hint{margin:5px 0}
 .stage-form .action-title{margin:0 0 12px;font-size:14px}
 .summary td:first-child{width:170px}
@@ -849,7 +850,7 @@ function detectionOptions(){
 }
 const userRoot=/%(?:localappdata|appdata|userprofile|homepath|onedrive(?:consumer|commercial)?)%/i
 function detectionError(){
-  const {method,registry,user,bases,flexible,anyVersion}=detectionOptions()
+  const {method,registry,user,bases,flexible,key,anyVersion}=detectionOptions()
   if(patched())return patchError()
   if(markerError())return markerError()
   if(method===methods[4]){
@@ -864,7 +865,8 @@ function detectionError(){
   if(method===methods[7]&&(!meta().UpgradeCode||!meta().ProductCode||!installedPublisher()))return 'Select an MSI with an upgrade code and publisher or choose another detection method.'
   if(draft()?.method==='copy'&&registry)return 'A file copy creates no Installed apps entry. Use the copied file or choose another detection rule.'
   if(method===methods[7]&&removal()?.choice===1)return 'Installed app removal matches an exact name. Choose MSI removal or Registry detection.'
-  if(registry&&draft()?.method==='exe'&&/^(setup|installer|install)$/i.test(installedName()))
+  // An uninstall key replaces the name and publisher.
+  if(registry&&!key&&draft()?.method==='exe'&&/^(setup|installer|install)$/i.test(installedName()))
     return 'Enter the installed app name from Windows Settings or choose a file rule.'
   if(registry&&removal()?.choice===1){
     if(!removeKey()&&(removeName().toLowerCase()!==installedName().toLowerCase()||removeVendor().toLowerCase()!==installedPublisher().toLowerCase()))
@@ -879,8 +881,8 @@ function detectionError(){
   }
   if(method===methods[6]&&productCode()&&values['Product code'].trim().toLowerCase()!==productCode().toLowerCase())return 'The product code differs from the selected MSI. Use its product code or change the removal settings.'
   if(method===methods[6]&&!validProductCode(values['Product code'].trim()))return 'Enter the MSI product code in braces.'
-  if(registry&&!flexible&&!installedPublisher())return 'Enter the publisher shown in Installed apps.'
-  if(registry&&!values['Display name'].trim())return 'Enter the app name shown in Windows Settings.'
+  if(registry&&!key&&!flexible&&!installedPublisher())return 'Enter the publisher shown in Installed apps.'
+  if(registry&&!key&&!values['Display name'].trim())return 'Enter the app name shown in Windows Settings.'
   if(!anyVersion&&method!==methods[3]&&!numericVersion(comparisonVersion())){
     const parts=detectionVersion().split('.')
     if(parts.some(part=>/^\d+$/.test(part)&&Number(part)>2147483647))return 'Use 2147483647 or less for each part of the version.'
@@ -1033,7 +1035,7 @@ function detectionReport(){
   }else if(registry){
     const who=system?(user?'the device and the current user':'the device'):'the current user'
     lines.push('The script looks for '+(key?'the uninstall key <b>'+esc(key)+'</b>':(contains?'a name containing ':versioned?'':'the exact name ')+'<b>'+v('Display name')+'</b>'+(versioned?', with or without a version or architecture after it,':''))+
-      (installedPublisher()?' by '+esc(installedPublisher()):'')+' in the 32-bit and 64-bit registry entries for '+who+'.',
+      (!key&&installedPublisher()?' by '+esc(installedPublisher()):'')+' in the 32-bit and 64-bit registry entries for '+who+'.',
       anyVersion?'Any version qualifies.':'It accepts '+version+'.')
     if(bases.length){
       const file=[values['Folder name'],values.Executable].filter(Boolean).map(esc).join('\\')
@@ -1055,7 +1057,7 @@ function cleanupNote(){
   return action?note('After uninstallation, PSADT removes '+esc(action.kind==='delete'?action.path:action.key+'\\'+action.name)+'.'):''
 }
 function detection(){
-  const {method,registry,auto,flexible,anyVersion}=detectionOptions()
+  const {method,registry,auto,flexible,key,anyVersion}=detectionOptions()
   if(patched())return (patchError()?'':note('The patch requires product '+esc(productCode())+' at version '+esc(detectionVersion())+' or newer. Change these values in Installation.'))+preview()
   let html=field('Detection method',meta().UpgradeCode&&draft().method==='msi'&&meta().ProductCode?methods:methods.slice(0,7))+'<div id="suggestion">'+suggestedRule()+'</div>'
   const versionFields=()=>{
@@ -1075,7 +1077,8 @@ function detection(){
   }else{
     if(registry){
       if(flexible)html+=field('Name match',['Name with version','Exact name','Contains'])
-      html+=field('Display name')+field('Installed publisher',null,installedPublisher())
+      if(key)html+=field('Uninstall key',null,key).replace('<input ','<input readonly ')+'<div class="field winget-field"><span></span><small class="muted">Change the key in Uninstallation.</small></div>'
+      else html+=field('Display name')+field('Installed publisher',null,installedPublisher())
     }else html+=field(method===methods[2]?'File path':'File or folder path')
     if(method===methods[3]&&draft()?.method==='copy')html+='<div id="copyCheck" '+(isCopiedFileRule()?'':'hidden')+'>'+field('File check',['SHA-256','File exists'],values['File check']||'SHA-256')+'</div>'
     if(method!==methods[3])html+=versionFields()
@@ -1097,7 +1100,7 @@ function detectionSummaryText(){
   if(method===methods[5])parts.push(registryValuePath(),values['Value name'],values['Expected data']||'Any data',registryView())
   if(method===methods[6])parts.push(patched()?productCode():values['Product code'],detectionVersion(),patched()?'This version or newer':values['Version comparison'])
   if(method===methods[7])parts.push(meta().UpgradeCode,installedPublisher(),editionText(),detectionVersion(),values['Version comparison'])
-  if(registry)parts.push(scope,key?'Uninstall key '+key:(contains?'Name contains ':versioned?'Name with version: ':'')+values['Display name'],installedPublisher())
+  if(registry)parts.push(scope,key?'Uninstall key '+key:(contains?'Name contains ':versioned?'Name with version: ':'')+values['Display name'],key?'':installedPublisher())
   if(method===methods[2])parts.push(values['File path'])
   if(method===methods[3])parts.push(values['File or folder path'],verifyCopy()?'SHA-256':'Exists')
   if(registry||method===methods[2])parts.push(anyVersion?'':detectionVersion(),values['Version comparison'])
@@ -1492,6 +1495,7 @@ function targetPicker(){
 function changeTarget(el){
   if(el.id==='removeMethod'||el.id==='removeFile'){
     const r=removal()
+    r.source='user'
     if(el.id==='removeMethod'){
       delete r.previousExecutable
       r.choice=+el.value
@@ -1529,23 +1533,27 @@ function updateTarget(k,value){
   else if(k==='Patched version')d.patchedVersion=value.trim()
   else if(k==='Removal PowerShell')r.architecture=value
   else if(k==='Removal policy')r.policy=value
-  else if(k==='App name')r.name=value
-  else if(k==='App publisher')r.vendor=value
+  else if(k==='App name'){r.name=value;r.source='user'}
+  else if(k==='App publisher'){r.vendor=value;r.source='user'}
   else if(k==='Uninstall key'){
     r.key=value
+    r.source='user'
+    delete r.nsis
     if(page===3&&$('#nameMatch')){$('#nameMatch').hidden=!!removeKey();$('#keySource').hidden=!keyFromWinget()}
   }
   else if(k==='File to remove')r.path=value.trim()
   else if(k==='Uninstallation arguments'&&r.choice!==0){
     r.args[r.choice]=value
+    scanSync()
   }
   else if(k==='Installation arguments'){
     d.args[d.method]=value
     if(winget()?.applied){winget().applied=false;wingetPaint()}
+    scanSync()
   }
   else if(k==='PowerShell architecture')d.ps.architecture=value
   else if(k==='Execution policy')d.ps.policy=value
-  else if(k==='Uninstallation arguments')d.removeArgs=value
+  else if(k==='Uninstallation arguments'){d.removeArgs=value;scanSync()}
   else if(k==='Destination folder')d.destination=value
   else if(k==='Command template')d.custom=value
   else if(k==='Removal command')d.uninstall[d.method]=value
@@ -1711,7 +1719,7 @@ function msiSettings(install){
   const action=install?'installation':'uninstallation'
   const label=install?'Installation arguments':'Uninstallation arguments'
   return '<summary>'+I('Chevron Right')+'Advanced '+action+' settings<small class="muted">Silent by default</small></summary>'+
-    field(label).replace('<input ','<input placeholder="Optional MSI properties" ')
+    (method()==='msi'?scanField(label):field(label)).replace('<input ','<input placeholder="Optional MSI properties" ')
 }
 function advancedInstall(){
   if(method()==='copy')return ''
@@ -1803,7 +1811,7 @@ function undoInstallerRemoval(){
   show(3)
   $('[data-key="Removal command"]').focus()
 }
-const keyFromWinget=()=>!!removeKey()&&removeKey()===winget()?.result?.key
+const keyFromWinget=()=>!!removeKey()&&removeKey()===wingetFound()?.key
 function removalError({preview=false}={}){
   const r=removal()
   if(!r)return ''
@@ -1835,7 +1843,7 @@ function removeCommand(options){
     return ('msiexec /x '+target+msiDefaults+' '+draft().removeArgs).trim()
   }
   if(choice===1){
-    return Object.values(installedAppUninstall({scope:values['Install behaviour'],key:removeKey(),name:removeName(),vendor:removeVendor()})).join('\n')
+    return Object.values(installedAppUninstall({scope:values['Install behaviour'],key:removeKey(),name:removeName(),vendor:removeVendor(),nsis:nsisApp()})).join('\n')
   }
   if(choice===4)return expandFileTemplate(removalTemplate().trim())
   if(choice===5)return "Remove-ADTFile -LiteralPath '"+(r.path??copiedPath()).replaceAll("'","''")+"'"
@@ -1865,7 +1873,7 @@ function removalPreview(){
       '<p>PSADT finds the product code automatically. Removal runs only if one release matches the detection rule (version '+esc(version)+').</p>'
   }
   return showCommand(removeCommand(options),removalIsPowerShell(),'pre')+
-    (removal().choice===1?'<p>PSADT finds the app on the device and runs its registered silent uninstaller.</p>':'')
+    (removal().choice===1?'<p>PSADT finds the app on the device and runs its registered silent uninstaller.'+(nsisApp()?' EZADT adds /S if the app registers no silent uninstaller.':'')+'</p>':'')
 }
 function uninstallation(){
   if(!draft())return go('Choose target file',2,'link')
@@ -1875,9 +1883,9 @@ function uninstallation(){
   if(choice===0){
     toolkitFields['Uninstallation arguments']=msiRemoveHelp
     if(!familyRule()&&!patched())html+=field('MSI product code')
-    html+='<details class="fold msi-options" id="removeOptions" '+(draft().removeArgs.trim()?'open':'')+'>'+msiSettings(false)+'</details>'
+    html+='<details class="fold msi-options" id="removeOptions" '+(draft().removeArgs.trim()||scanned()?'open':'')+'>'+msiSettings(false)+'</details>'
   }else if(choice===1){
-    html+=field('Uninstall key')+'<div class="field winget-field" id="keySource"'+(keyFromWinget()?'':' hidden')+'><span></span><small class="muted">From '+esc(winget()?.result?.id||'')+' on winget</small></div>'+
+    html+=field('Uninstall key')+'<div class="field winget-field" id="keySource"'+(keyFromWinget()?'':' hidden')+'><span></span><small class="muted">From '+esc(wingetFound()?.id||'')+' on WinGet</small></div>'+
       '<div id="nameMatch"'+(removeKey()?' hidden':'')+'>'+field('App name')+field('App publisher')+'</div>'+wingetScopeNote()
   }else if(choice===4){
     html+=field('Removal command')+'<div class="field"><span></span><small class="muted">Use <code>{file}</code> for the quoted target path or enter a full removal command.</small></div>'

@@ -75,3 +75,53 @@ export function msiFixture({wide=false,version='2.1',publisher='Éditeur',regula
   entry(3,'\u4840\u3f3f\u4577\u446c\u3b6a\u45e4\u4824',regular?4:2,size)
   return bytes
 }
+
+// A compound document holding any MSI tables. Each column lists its values. Numbers use two bytes, or four as BigInt.
+export function msiTables(tables){
+  const alphabet='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._',end=0xfffffffe
+  const encode=name=>'\u4840'+(name.match(/..?/g).map(([a,b])=>
+    String.fromCharCode(0x3800+(b?alphabet.indexOf(b):64)*64+alphabet.indexOf(a))).join(''))
+  const strings=['']
+  const cell=value=>{
+    const b=Buffer.alloc(typeof value==='bigint'?4:2)
+    if(typeof value==='bigint')b.writeUInt32LE(Number(value)+0x80000000)
+    else if(typeof value==='number')b.writeUInt16LE(value+0x8000)
+    else if(value){
+      if(!strings.includes(value))strings.push(value)
+      b.writeUInt16LE(strings.indexOf(value))
+    }
+    return b
+  }
+  const streams=Object.entries(tables).map(([name,columns])=>[encode(name),Buffer.concat(columns.flat().map(cell))])
+  const pool=Buffer.alloc(strings.length*4)
+  pool.writeUInt32LE(65001)
+  strings.slice(1).forEach((s,i)=>{pool.writeUInt16LE(Buffer.byteLength(s),4+i*4);pool.writeUInt16LE(1,6+i*4)})
+  streams.push([encode('_StringPool'),pool],[encode('_StringData'),Buffer.from(strings.join(''))])
+  // Every stream sits in the mini stream. Sector 0 is the FAT, then the mini FAT, the directory and the mini stream.
+  const minis=[],links=[],entries=[]
+  for(const [name,data] of streams){
+    const count=Math.ceil(data.length/64),first=links.length
+    entries.push([name,2,first,data.length])
+    for(let i=0;i<count;i++)links.push(i===count-1?end:first+i+1)
+    minis.push(data,Buffer.alloc(count*64-data.length))
+  }
+  const mini=Buffer.concat(minis),sectors=n=>Math.ceil(n/512)
+  const sizes=[1,sectors(links.length*4),sectors((entries.length+1)*128),sectors(mini.length)]
+  const starts=sizes.map((_,i)=>sizes.slice(0,i).reduce((a,b)=>a+b,0)),total=starts[3]+sizes[3]
+  const bytes=Buffer.alloc(512*(total+1)),at=i=>512*(starts[i]+1)
+  bytes.write('d0cf11e0a1b11ae1',0,'hex')
+  for(const [p,n] of [[24,62],[26,3],[28,65534],[30,9],[32,6]])bytes.writeUInt16LE(n,p)
+  bytes.fill(255,76,1024)
+  for(const [p,n] of [[44,1],[48,starts[2]],[56,4096],[60,starts[1]],[64,sizes[1]],[68,end],[72,0],[76,0]])bytes.writeUInt32LE(n,p)
+  sizes.forEach((size,k)=>{for(let i=0;i<size;i++)bytes.writeUInt32LE(k?i===size-1?end:starts[k]+i+1:0xfffffffd,at(0)+4*(starts[k]+i))})
+  links.forEach((n,i)=>bytes.writeUInt32LE(n,at(1)+i*4))
+  ;[['Root Entry',5,starts[3],mini.length],...entries].forEach(([name,type,first,size],i)=>{
+    const p=at(2)+i*128
+    bytes.write(name,p,'utf16le')
+    bytes.writeUInt16LE(2*(name.length+1),p+64)
+    bytes[p+66]=type
+    for(const [o,n] of [[68,0xffffffff],[72,i&&i<entries.length?i+1:0xffffffff],[76,i?0xffffffff:1],[116,first],[120,size]])bytes.writeUInt32LE(n,p+o)
+  })
+  mini.copy(bytes,at(3))
+  return bytes
+}

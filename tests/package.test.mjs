@@ -387,7 +387,8 @@ test('settings export follows custom codes, postponements and deployment command
   assert(!report.includes('42\tSuccess'))
 })
 
-import {msiFixture} from './msi-fixture.mjs'
+import {msiFixture,msiTables} from './msi-fixture.mjs'
+import {exeFixture} from './exe-fixture.mjs'
 
 test('published MSI reader decodes mini streams, regular streams and wide references',()=>{
   const source=getBlock('msiWorker')
@@ -752,7 +753,8 @@ test('PowerShell parses generated scripts and exercises the deployment branches'
       draft().stages[3].items.push({kind:'unset',key:'HKLM\\Software\\Contoso',name:'Ready'},{kind:'delete',path:'C:\\Contoso\\App.lnk'})
     `)
     assert.equal(full.issues.length,0,JSON.stringify(full.issues))
-    const scripts=[family,patch,installed,dword,wizard(),x86,update,copy,full]
+    const nsis=wizard(base+"removal().choice=1;removal().nsis='yes';Object.assign(ux.close,{on:true,scope:'Both',block:true,apps:[{name:'Editor',description:'Editor'}]})")
+    const scripts=[family,patch,installed,nsis,dword,wizard(),x86,update,copy,full]
       .flatMap(s=>[s.detection,deployment(s)])
     const result=spawnSync(pwsh,['-NoProfile','-NonInteractive','-File','tests/lifecycle.ps1'],{
       input:JSON.stringify({
@@ -760,7 +762,8 @@ test('PowerShell parses generated scripts and exercises the deployment branches'
         version:runWizard("readVersion('$installed')+' -ge [version]'+psLiteral(padVersion('1.2.3.0'))"),
         scripts,copy:copy.detection,installed:installed.detection,related:related.detection,product,failure,patch:runtime.installationLines(patch.settings).join('\n'),update:runtime.installationLines(update.settings).join('\n'),
         family:family.settings.removal.family.join('\n'),
-        remove:runtime.removalLines(installed.settings.removal).join('\n')
+        remove:runtime.removalLines(installed.settings.removal).join('\n'),
+        nsis:runtime.removalLines(nsis.settings.removal).join('\n')
       }),encoding:'utf8'
     })
     assert.equal(result.status,0,result.stderr||result.stdout)
@@ -795,6 +798,25 @@ test('installed app detection matches the uninstall key from Installed app remov
   assert.equal(state.issues.length,0,JSON.stringify(state.issues))
   assert.match(state.detection,/\|\?\{\$_\.PSChildName -eq'7-Zip'\}\)/)
   assert.doesNotMatch(state.detection,/DisplayName/)
+})
+test('an uninstall key needs no name or publisher for detection',()=>{
+  const page=(publisher,key)=>runWizard(`addFiles([item('Setup.exe')])
+    Object.assign(values,{Publisher:'${publisher}',Version:'1.5','Display name':'Setup'})
+    Object.assign(removal(),{choice:1,key:'${key}'})
+    ;({error:detectionError(),html:detection(),script:scriptText(),summary:detectionSummaryText()})`)
+  for(const publisher of ['','GitHub']){
+    const r=page(publisher,'GitHub Copilot')
+    assert.equal(r.error,'')
+    assert.match(r.script,/PSChildName -eq'GitHub Copilot'/)
+    assert.match(r.html,/data-key="Uninstall key"[^>]*value="GitHub Copilot"/)
+    assert.doesNotMatch(r.html,/data-key="(?:Display name|Installed publisher)"/)
+    // The rule ignores the publisher. The summary must not claim otherwise.
+    assert.match(r.html,/the uninstall key <b>GitHub Copilot<\/b> in the/)
+    assert.doesNotMatch(r.summary,/GitHub(?! Copilot)/)
+  }
+  // Without a key both still identify the app.
+  assert.match(page('','').error,/Enter the/)
+  assert.match(page('GitHub','').html,/data-key="Display name"[\s\S]*data-key="Installed publisher"/)
 })
 
 test('detection explains version format and range separately',()=>{
@@ -856,7 +878,7 @@ test('winget lookup matches packages by name and reads silent arguments from man
   const pick=(name,file,system=true,arch='x64')=>wingetChoice(wingetManifest(wingetFixture(name+'.installer.yaml')),{file,arch,system})
   const sumatra='SumatraPDF.SumatraPDF'
   assert.deepEqual({...pick(sumatra,'SumatraPDF-3.6.1-64-install.exe')},
-    {version:'3.6.1',args:'-s -allusers -install -with-preview',match:'file',name:'',publisher:'',key:'',scope:'machine'})
+    {version:'3.6.1',args:'-s -allusers -install -with-preview',match:'file',name:'',publisher:'',key:'',scope:'machine',type:'exe'})
   assert.equal(pick(sumatra,'Tools\\sumatrapdf-3.6.1-64-INSTALL.exe',false).args,'-s -install -with-preview')
   const renamed=pick(sumatra,'Reader.exe',true,'ARM64')
   assert.equal(renamed.match,'name')
@@ -865,10 +887,10 @@ test('winget lookup matches packages by name and reads silent arguments from man
   assert.equal(pick('7zip.7zip','7z2606-x64.exe').version,'26.06')
   // Nullsoft entries list no switches. winget supplies /S.
   assert.deepEqual({...pick('Notepad++.Notepad++','npp.8.9.9.1.Installer.x64.exe')},
-    {version:'8.9.9.1',args:'/S',match:'file',name:'',publisher:'',key:'Notepad++',scope:'machine'})
+    {version:'8.9.9.1',args:'/S',match:'file',name:'',publisher:'',key:'Notepad++',scope:'machine',type:'nullsoft'})
   // Claude installs per user only. Its product code is the uninstall key name.
   assert.deepEqual({...pick('Anthropic.Claude','Claude-be6e82c95ab7bafdada597dc61e8c231289b62a4.exe')},
-    {version:'19.28495.1',args:'--silent',match:'file',name:'',publisher:'',key:'AnthropicClaude',scope:'user'})
+    {version:'19.28495.1',args:'--silent',match:'file',name:'',publisher:'',key:'AnthropicClaude',scope:'user',type:'exe'})
   // The wizard writes ARM64, winget writes arm64.
   const arm=wingetManifest('Installers:\n- Architecture: x64\n  InstallerType: exe\n  ProductCode: x64\n- Architecture: arm64\n  InstallerType: exe\n  ProductCode: arm64')
   assert.equal(wingetChoice(arm,{file:'Reader.exe',arch:'ARM64',system:true}).key,'arm64')
@@ -882,7 +904,7 @@ test('winget lookup matches packages by name and reads silent arguments from man
     ...silent,'  - Architecture: x64','    InstallerType: wix','    InstallerUrl: https://example.com/dl/Contoso.msi'
   ].join('\r\n')),{file:'Contoso Setup.exe',arch:'x64',system:true})
   assert.deepEqual({...contoso(['    InstallerSwitches:','      Silent: "/quiet"'])},
-    {version:'1.0',args:'/quiet',match:'file',name:'Contoso App (x64)',publisher:'Contoso Ltd',key:'',scope:''})
+    {version:'1.0',args:'/quiet',match:'file',name:'Contoso App (x64)',publisher:'Contoso Ltd',key:'',scope:'',type:'exe'})
   // winget has no default for plain EXE installers.
   assert.equal(contoso([]).args,'')
   assert.equal(wingetChoice(wingetManifest('PackageVersion: 2\nInstallers:\n- InstallerType: zip\n  InstallerUrl: https://example.com/a.zip'),
@@ -923,19 +945,19 @@ test('winget suggestion fills installation arguments and offers Installed app fo
     const removalField=wingetField('Uninstallation arguments')
     wingetAct()
     return {idle,filled,suggested,edited,undone,reset,requests,removalField,choice:removal().choice}`)
-  assert.match(result.idle,/data-key="Installation arguments"[\s\S]*aria-label="Suggest arguments"[^>]*>Suggest<[\s\S]*Reads winget-pkgs on GitHub\.</)
+  assert.match(result.idle,/data-key="Installation arguments"[\s\S]*aria-label="Ask WinGet for arguments"[^>]*>Ask WinGet<[\s\S]*id="winget"[^>]*><\/div>/)
   // One press fills the field. Undo returns the text that was there before the lookup.
   assert.equal(result.filled,'-s -allusers -install -with-preview')
-  assert.match(result.suggested,/aria-label="Undo suggested arguments"[^>]*>Undo<[\s\S]*SumatraPDF\.SumatraPDF 3\.6\.1 on winget · file name matches/)
-  assert.equal(result.edited,'Suggest')
+  assert.match(result.suggested,/aria-label="Undo suggested arguments"[^>]*>Undo<[\s\S]*SumatraPDF\.SumatraPDF 3\.6\.1 on WinGet · file name matches/)
+  assert.equal(result.edited,'Ask WinGet')
   assert.equal(result.undone,'/edited')
-  assert.equal(result.reset,'Reads winget-pkgs on GitHub.')
+  assert.equal(result.reset,'')
   // The file's own version is tried first, then the index version. Later lookups reuse the index.
   assert.deepEqual([...result.requests].map(url=>url.split('/').slice(-2).join('/')).slice(0,5),[
     'main/index.v2.csv','9.9/SumatraPDF.SumatraPDF.installer.yaml','3.6.1/SumatraPDF.SumatraPDF.installer.yaml',
     '9.9/SumatraPDF.SumatraPDF.installer.yaml','3.6.1/SumatraPDF.SumatraPDF.installer.yaml'])
   assert.equal(result.requests.length,7)
-  assert.match(result.removalField,/data-key="Uninstallation arguments"[\s\S]*>Use Installed app<[\s\S]*winget removes this app with the uninstaller it registers in Windows\. Installed app does the same\./)
+  assert.match(result.removalField,/data-key="Uninstallation arguments"[\s\S]*>Use Installed app<[\s\S]*WinGet removes this app with the uninstaller it registers in Windows\. Installed app does the same\./)
   assert.equal(result.choice,1)
 
   const claude=await runWizard(`
@@ -958,7 +980,7 @@ test('winget suggestion fills installation arguments and offers Installed app fo
       return {system,changed,user,args:draft().args.exe,choice:removal().choice,key:removal().key,command:removeCommand()}
     })()`)
   assert.equal(claude.args,'--silent')
-  assert.match(claude.system,/WinGet lists this as a user install\. You have it set to System in Package Information<\/span><button [^>]*onclick="wingetUseUser\(\)">Change</)
+  assert.match(claude.system,/WinGet lists Anthropic\.Claude as a user install\. You have it set to System in Package Information<\/span><button [^>]*onclick="wingetUseUser\(\)">Change</)
   assert.match(claude.changed,/ux-success"[\s\S]*Package type changed to user install/)
   assert.equal(claude.user,'UserUser only')
   assert.equal(claude.choice,1)
@@ -975,7 +997,306 @@ test('winget suggestion fills installation arguments and offers Installed app fo
     values.Name='SumatraPDF'
     await wingetLookup()
     return {none,failed:wingetPanel(),requests:requests.length}`,'Setup.exe')
-  assert.match(missing.none,/^No winget package matches Contoso Line of Business\. Check the vendor’s documentation for silent arguments\.$/)
-  assert.match(missing.failed,/The winget lookup failed\. Check your connection and try again\./)
+  assert.match(missing.none,/^No WinGet package matches Contoso Line of Business\. Check the vendor’s documentation for silent arguments\.$/)
+  assert.match(missing.failed,/The WinGet lookup failed\. Check your connection and try again\./)
   assert.equal(missing.requests,2)
+})
+const installerFixture=(type,extra)=>exeFixture(template['Invoke-AppDeployToolkit.exe'],type,extra)
+const scanWorker=()=>new Function('self',getBlock('msiWorker')+'\nreturn {exeScan,exeMetadata,msiMetadata}')({})
+const reader=b=>(offset,n)=>new DataView(b.buffer,b.byteOffset+offset,Math.max(0,Math.min(n,b.length-offset)))
+const wide=s=>[...s].map(c=>c+'\0').join('')
+test('file scan names the installer type from its structure',()=>{
+  const {exeScan}=scanWorker()
+  for(const type of ['','inno','nullsoft','burn']){
+    const b=installerFixture(type)
+    assert.equal(exeScan(b.length,reader(b)).type,type)
+  }
+  // A bundled installer's marker inside the payload says nothing about the outer file.
+  const bundled=installerFixture('','\0'.repeat(600)+'\xef\xbe\xad\xdeNullsoftInst\0rDlPtS\0.wixburn')
+  assert.equal(exeScan(bundled.length,reader(bundled)).type,'')
+  assert.throws(()=>exeScan(4,reader(Buffer.from('text'))))
+})
+test('file scan lists readable switches and skips random bytes',()=>{
+  const {exeScan}=scanWorker()
+  const known=new Set(exeScan(installerFixture('').length,reader(installerFixture(''))).found)
+  const scan=extra=>{const b=installerFixture('',extra);return [...exeScan(b.length,reader(b)).found].filter(x=>!known.has(x))}
+  assert.deepEqual(scan('\0--channel\0--silent\0\x01'+wide('/InstallPath=')+'\x01\0Usage: app [-quiet] [--log-file=<path>]\r\n  /norestart  Skip the restart\r\n\0'),
+    ['--silent','/InstallPath=','-quiet','/norestart','--channel','--log-file='])
+  assert.deepEqual(scan('\0--Silent\0--silent\0'),['--Silent'])
+  // Compressed data taken from real installers, beside short and mixed-case switches that are real.
+  assert.deepEqual(scan('\0-JQ3j\0-kA=\0/z3JM\0-ZTRXfk\0/HSyW\0/T_H\0/log\0--exe\0/AllUsers\0/WantShortcut=\0-print-to\0/NOICONS\0'),
+    ['/log','/AllUsers','/WantShortcut=','--exe','-print-to','/NOICONS'])
+  assert.deepEqual(scan('\xff/quiet\xfe\0/a\0a/silent\0https://x/install\0'),[])
+  // A switch across two blocks appears once and whole.
+  const size=installerFixture('').length,block=8*1024*1024
+  for(const shift of [1,3,8,9])assert.deepEqual(scan('\0'.repeat(block-size-shift)+wide('--silent')+'\0\0'),['--silent'])
+})
+const msiTablesFixture=()=>msiTables({
+  Property:[['ProductName','INSTALLLEVEL','ALLUSERS','WELCOME','WIX_IS_NET_INSTALLED','SecureCustomProperties','OLDFOUND','AI_THEME','ARPNOMODIFY','REBOOT','FOLDERNAME'],
+    ['Editor','3','1','Hello "you"','1','LICENSEKEY;OLDFOUND;SERVER','x','dark','1','Force','[AppDataFolder]x']],
+  Feature:[['Main','Extra','Off'],['','Main',''],['Editor','Viewer tools',''],['','',''],[1,2,3],[1,4,0],['','',''],[0,0,0]],
+  Upgrade:[['{A}'],[''],[''],[''],[1n],[''],['OLDFOUND']],
+  Directory:[['TARGETDIR','INSTALLDIR','dirAbc'],['','TARGETDIR','INSTALLDIR'],['SourceDir','Editor','bin']]
+})
+test('file scan reads MSI features and public properties',()=>{
+  const {msiMetadata}=scanWorker(),b=msiTablesFixture()
+  assert.deepEqual(msiMetadata(b.length,reader(b)),{Name:'Editor'})
+  assert.deepEqual(msiMetadata(b.length,reader(b),true),{
+    features:[{name:'Main',title:'Editor',on:true},{name:'Extra',title:'Viewer tools',on:false},{name:'Off',title:'',on:false}],
+    properties:[{name:'INSTALLLEVEL',value:'3'},{name:'ALLUSERS',value:'1'},{name:'WELCOME',value:'Hello "you"'},{name:'FOLDERNAME',value:''},
+      {name:'LICENSEKEY',value:''},{name:'SERVER',value:''},{name:'INSTALLDIR',value:''}]
+  })
+  // Tables are optional in an MSI.
+  const plain=msiFixture()
+  assert.deepEqual(msiMetadata(plain.length,reader(plain),true),{features:[],properties:[]})
+})
+const scanPage=(name,result,body,pages=null)=>runWizard(`
+  const pages=${JSON.stringify(pages)},requests=[]
+  globalThis.fetch=async url=>{
+    requests.push(url)
+    if(!pages)throw Error('offline')
+    return {ok:true,status:200,text:async()=>url.endsWith('.csv')?pages.index:pages.manifest}
+  }
+  let result=${JSON.stringify(result)}
+  const posted=[]
+  globalThis.URL={createObjectURL:()=>'',revokeObjectURL(){}}
+  globalThis.Worker=class{
+    postMessage(data){posted.push((data.scan?data.file.name:data.type)+(data.scan?' scan':''));if(data.scan)this.reply=Promise.resolve().then(()=>this.onmessage({data:result}))}
+    terminate(){}
+  }
+  clearSources()
+  addFiles([item('${name}')])
+  selectTarget(0)
+  metadataWorker=null
+  page=2
+  $('#removeMethod').focus=()=>{}
+  const args=()=>draft().args[method()]||''
+  const tick=label=>{const i=scanList().findIndex(x=>x.label===label);scanToggle(i,!scanChecked(scanList()[i]));return args()}
+  const settle=()=>new Promise(done=>setTimeout(done))
+  ;(async()=>{${body}})()`)
+test('scanning an EXE fills an empty field for a known type and keeps typed arguments',async()=>{
+  const found={type:'inno',found:['/DIR=','/ALLUSERS','/verysilent']}
+  const r=await scanPage('Setup.exe',found,`
+    const idle=installation()
+    scanFile()
+    const busy=scanStatus()
+    await settle()
+    const filled=args(),html=scanPanel()
+    const off=tick('/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART')
+    updateTarget('Installation arguments','/LOG="C:\\\\My  Logs\\\\a.txt"')
+    const added=[tick('/ALLUSERS'),tick('/DIR=')]
+    updateTarget('Installation arguments',args()+'"C:\\\\My App" /x')
+    const checked=scanChecked(scanList().find(x=>x.label==='/DIR='))
+    const removed=tick('/DIR=')
+    scanFile()
+    await settle()
+    return {idle,busy,filled,html,off,added,checked,removed,kept:args(),posted}`)
+  assert.match(r.idle,/id="scanFile"[^>]*>Scan Local File<\/button><button [^>]*id="wingetAct"[^>]*>Ask WinGet<[\s\S]*id="scanStatus"[^>]*><\/div><div id="winget"[^>]*><\/div>/)
+  assert.equal(r.busy,'Scanning Setup.exe')
+  assert.equal(r.filled,'/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART')
+  assert.match(r.html,/<legend>Inno Setup silent arguments<[\s\S]*checked[\s\S]*<legend>Arguments found in the file</)
+  // The standard arguments already cover this one.
+  assert.doesNotMatch(r.html,/\/verysilent/)
+  assert.equal(r.off,'')
+  assert.deepEqual([...r.added],['/LOG="C:\\My  Logs\\a.txt" /ALLUSERS','/LOG="C:\\My  Logs\\a.txt" /ALLUSERS /DIR='])
+  assert.equal(r.checked,true)
+  assert.equal(r.removed,'/LOG="C:\\My  Logs\\a.txt" /ALLUSERS /x')
+  assert.equal(r.kept,r.removed)
+  assert.deepEqual([...r.posted],['exe','Setup.exe scan','Setup.exe scan'])
+})
+test('found switches are never filled in, and empty or failed scans say what to do',async()=>{
+  const r=await scanPage('Setup.exe',{type:'',found:['--silent']},`
+    scanFile()
+    await settle()
+    const found=[args(),scanStatus()]
+    result={type:'',found:[]}
+    scanFile()
+    await settle()
+    const none=scanStatus()
+    result={}
+    scanFile()
+    await settle()
+    return {found,none,failed:scanStatus()}`)
+  assert.equal(r.found[0],'')
+  assert.match(r.found[1],/bundled components\. Test/)
+  assert.match(r.none,/^No arguments found in Setup\.exe\. Select Ask WinGet or check the vendor’s documentation\.$/)
+  assert.match(r.failed,/role="alert"[\s\S]*The scan failed\. Replace the file in Source files, then scan again\./)
+})
+test('MSI features keep ADDLOCAL complete and properties pass validation',async()=>{
+  const {msiMetadata}=scanWorker(),b=msiTablesFixture()
+  const r=await scanPage('Editor.msi',msiMetadata(b.length,reader(b),true),`
+    const html=installation()
+    scanFile()
+    await settle()
+    const steps=[args(),tick('Extra'),tick('Main'),tick('Main'),tick('Extra')]
+    updateTarget('Installation arguments','ADDLOCAL=ALL')
+    steps.push(tick('Off'))
+    updateTarget('Installation arguments','ADDLOCAL="Main,Custom"')
+    steps.push(tick('Extra'))
+    updateTarget('Installation arguments','ADDLOCAL=Main')
+    const last=scanLocked(scanList()[0])
+    updateTarget('Installation arguments','')
+    steps.push(tick('WELCOME'),msiSwitchError(args()))
+    return {html,steps,last,panel:scanPanel()}`)
+  assert.match(r.html,/<details[^>]*id="installOptions"[\s\S]*id="scanFile"/)
+  assert.deepEqual([...r.steps],['','ADDLOCAL=Main,Extra','ADDLOCAL=Extra','ADDLOCAL=Main,Extra','','ADDLOCAL=Main,Extra','ADDLOCAL=Main,Extra,Custom',
+    'WELCOME="Hello ""you"""',''])
+  // An empty ADDLOCAL would install the defaults again.
+  assert.equal(r.last,true)
+  assert.match(r.panel,/<legend>Features<[\s\S]*Viewer tools[\s\S]*<legend>Properties<[\s\S]*LICENSEKEY[\s\S]*Value required/)
+})
+test('Uninstallation scans the chosen uninstaller and never fills in install arguments',async()=>{
+  const body=setup=>`
+    draft().args.exe='/keep'
+    ${setup}
+    show(3)
+    scanFile()
+    await settle()
+    const filled=removal().args[2]||'',status=scanStatus(),html=scanPanel()
+    return {filled,status,html,ticked:scanList().some(x=>x.label==='--uninstall')?(tick('--uninstall'),removal().args[2]):'',install:draft().args.exe,posted:posted.at(-1)}`
+  const inno=await scanPage('Setup.exe',{type:'inno',found:['--silent','--uninstall']},body(''))
+  assert.equal(inno.filled,'')
+  assert.equal(inno.status,'Inno Setup installs a separate uninstaller. Set Uninstall method to Installed app to run it.')
+  // Removal terms lead the list here.
+  assert.match(inno.html,/^<fieldset><legend>Arguments found in the file<[\s\S]*--uninstall[\s\S]*--silent/)
+  assert.equal(inno.ticked,'--uninstall')
+  assert.equal(inno.install,'/keep')
+  const nsis=await scanPage('Setup.exe',{type:'nullsoft',found:[]},body(''))
+  assert.equal(nsis.filled,'')
+  const burn=await scanPage('Setup.exe',{type:'burn',found:[]},body(''))
+  assert.equal(burn.filled,'/uninstall /quiet /norestart')
+  const own=await scanPage('Setup.exe',{type:'nullsoft',found:[]},body("addFiles([item('uninst.exe')]);removal().files[2]=1"))
+  assert.equal(own.filled,'/S')
+  assert.equal(own.posted,'uninst.exe scan')
+  const none=await scanPage('Setup.exe',{type:'',found:[]},"removal().files[2]=null;show(3);const html=$('main').innerHTML;scanFile();return {html,posted}")
+  assert.match(none.html,/id="scanFile"[^>]* disabled/)
+  assert.deepEqual([...none.posted],['exe'])
+})
+test('Uninstallation lists MSI properties without the install features',async()=>{
+  const {msiMetadata}=scanWorker(),b=msiTablesFixture()
+  const r=await scanPage('Editor.msi',msiMetadata(b.length,reader(b),true),`
+    show(3)
+    scanFile()
+    await settle()
+    show(3)
+    const html=$('main').innerHTML
+    tick('LICENSEKEY')
+    return {html,remove:draft().removeArgs,install:draft().args.msi||''}`)
+  assert.match(r.html,/id="removeOptions" open[\s\S]*id="scanFile"[\s\S]*<legend>Properties</)
+  assert.doesNotMatch(r.html,/<legend>Features</)
+  assert.equal(r.remove,'LICENSEKEY=')
+  assert.equal(r.install,'')
+})
+test('a scan checks WinGet for a user install and stays silent otherwise',async()=>{
+  const index=wingetFixture('index.v2.csv'),manifest=wingetFixture('Anthropic.Claude.installer.yaml')
+  const body=(where,setup='')=>`
+    values.Name='Claude'
+    values.Publisher='Anthropic, PBC'
+    ${setup}
+    show(${where})
+    scanFile()
+    const during=wingetPanel()
+    await settle()
+    await settle()
+    return {during,panel:wingetPanel(),button:wingetButton()[0],args:args(),requests:requests.length}`
+  const found={type:'',found:[]},note=/WinGet lists Anthropic\.Claude as a user install\.[\s\S]*>Change</
+  for(const where of [2,3]){
+    const r=await scanPage('Claude Setup.exe',found,body(where),{index,manifest})
+    assert.equal(r.during,'')
+    assert.match(r.panel,note)
+    // The lookup leaves the field and the WinGet button alone.
+    assert.equal(r.button,'Ask WinGet')
+    assert.equal(r.args,'')
+    assert.equal(r.requests,2)
+  }
+  assert.equal((await scanPage('Claude Setup.exe',found,body(2,"values['Install behaviour']='User'"),{index,manifest})).panel,'')
+  assert.equal((await scanPage('Claude Setup.exe',found,body(2),{index,manifest:manifest.replaceAll('Scope: user','Scope: machine')})).panel,'')
+  assert.equal((await scanPage('Claude Setup.exe',found,body(2))).panel,'')
+  // WinGet can answer first. The notice waits for the scan, even if the page is drawn again.
+  const slow=await scanPage('Claude Setup.exe',found,`
+    let complete
+    Worker.prototype.postMessage=function(){complete=()=>this.onmessage({data:result})}
+    values.Name='Claude'
+    show(2)
+    scanFile()
+    await settle()
+    await settle()
+    show(2)
+    const during=[scanStatus(),wingetPanel(),requests.length]
+    complete()
+    return {during,after:$('#winget').innerHTML}`,{index,manifest})
+  assert.deepEqual([...slow.during],['Scanning Claude Setup.exe','',2])
+  assert.match(slow.after,note)
+  const msi='PackageVersion: 1.0\nInstallers:\n- Architecture: x64\n  InstallerType: wix\n  Scope: user\n  InstallerUrl: https://example.com/Claude.msi\n'
+  assert.match((await scanPage('Claude.msi',{features:[],properties:[]},body(2),{index,manifest:msi})).panel,note)
+})
+test('an uninstall key from WinGet makes Installed app the default removal method',async()=>{
+  const index=wingetFixture('index.v2.csv'),manifest=wingetFixture('Anthropic.Claude.installer.yaml')
+  const run=(setup,then='',pages={index,manifest})=>scanPage('Claude Setup.exe',{type:'',found:[]},`
+    values.Name='Claude'
+    values.Publisher='Anthropic, PBC'
+    ${setup}
+    scanFile()
+    await settle()
+    await settle()
+    ${then}
+    const r=removal()
+    return {choice:r.choice,key:r.key||'',error:removalError(),command:removeCommand(),args:r.args[2]||''}`,pages)
+  const byScan=await run('show(2)')
+  assert.equal(byScan.choice,1)
+  assert.equal(byScan.key,'AnthropicClaude')
+  assert.equal(byScan.error,'')
+  assert.match(byScan.command,/PSChildName -eq 'AnthropicClaude'/)
+  assert.equal((await run('show(3)')).choice,1)
+  // Ask WinGet makes the same choice.
+  assert.equal((await run('show(2);scanStates.set(sourceFiles[0],{step:"busy"});await wingetLookup();scanStates.delete(sourceFiles[0])')).choice,1)
+  // The user's own choice always wins.
+  assert.equal((await run("show(3);changeTarget({id:'removeMethod',value:'4'})")).choice,4)
+  assert.equal((await run("show(3);changeTarget({id:'removeMethod',value:'2'})")).choice,2)
+  const typed=await run("show(3);updateTarget('Uninstallation arguments','--uninstall')")
+  assert.deepEqual([typed.choice,typed.args],[2,'--uninstall'])
+  assert.equal((await run('show(2)',"show(3);changeTarget({id:'removeMethod',value:'2'});scanFile();await settle();await settle()")).choice,2)
+  assert.equal((await run('show(2)',"updateTarget('Uninstall key','Mine');scanFile();await settle();await settle()")).key,'Mine')
+  // No key, a doubtful match and an unreachable WinGet keep the previous default.
+  assert.equal((await run('show(2)','',{index,manifest:manifest.replace(/ProductCode: .*/g,'')})).choice,2)
+  assert.equal((await run("show(2);values.Name='Store Installer'",'',{index:index.replaceAll('Anthropic.Claude','Acme.Claude'),manifest})).choice,2)
+  assert.equal((await run("show(2);values.Publisher=''",'',{index:index+'\n"Other.Claude","1.0","Claude"\n',manifest})).choice,2)
+  assert.equal((await run('show(2)','',null)).choice,2)
+  // Choosing a package confirms it. A package without a key takes the default back.
+  const picked=await run('show(2);await wingetLookup()',`
+    pages.manifest=pages.manifest.replace(/ProductCode: .*/g,'')
+    await wingetLookup(0)`)
+  assert.deepEqual([picked.choice,picked.key],[2,''])
+  const msi=await scanPage('Claude.msi',{features:[],properties:[]},"values.Name='Claude';show(2);scanFile();await settle();await settle();return removal().choice",{index,
+    manifest:'PackageVersion: 1.0\nInstallers:\n- Architecture: x64\n  InstallerType: wix\n  ProductCode: abc\n  InstallerUrl: https://example.com/Claude.msi\n'})
+  assert.equal(msi,0)
+})
+test('NSIS apps without a silent uninstaller get /S and other installers do not',async()=>{
+  const exe=metadata=>wizard(`addFiles([item('Editor.exe')])
+    Object.assign(values,{Name:'Editor',Publisher:'Contoso',Version:'2.1','Display name':'Editor'})
+    draft().metadata=${JSON.stringify(metadata)}
+    removal().choice=1`)
+  const nsis=deployment(exe({Installer:'nullsoft'}))
+  assert.match(nsis,/\$removed = if \(\$app\.WindowsInstaller -or \$app\.QuietUninstallStringFilePath\) \{ [^{}]+ \} else \{ [^{}]+ -AdditionalArgumentList '\/S' \}/)
+  for(const metadata of [{},{Installer:'inno'},{Installer:'burn'}]){
+    const script=deployment(exe(metadata))
+    assert.doesNotMatch(script,/AdditionalArgumentList '\/S'/)
+    assert.match(script,/No silent uninstaller found/)
+  }
+  // WinGet names the type when the file is wrapped in another archive. A key the user enters belongs to another app.
+  const index=wingetFixture('index.v2.csv'),manifest=wingetFixture('Notepad++.Notepad++.installer.yaml')
+  const r=await scanPage('npp.exe',{type:'',found:[]},`
+    values.Name='Notepad++'
+    show(2)
+    scanFile()
+    await settle()
+    await settle()
+    page=3
+    const found=[removal().key,removeCommand(),removalPreview()]
+    updateTarget('Uninstall key','Other')
+    return {found,edited:removeCommand()}`,{index,manifest})
+  assert.equal(r.found[0],'Notepad++')
+  assert.match(r.found[1],/AdditionalArgumentList '\/S'/)
+  assert.match(r.found[2],/EZADT adds \/S if the app registers no silent uninstaller\./)
+  assert.doesNotMatch(r.edited,/AdditionalArgumentList/)
 })

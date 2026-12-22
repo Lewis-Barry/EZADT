@@ -1196,7 +1196,8 @@ dialog.ux-pane:has(.apps-grid){width:min(1100px,100vw)}
 .fold p{margin:5px 0 10px}
 .fold h3{font-size:14px;margin:12px 0 6px}
 .field input,.field select{min-width:0}
-.winget-input{display:flex;gap:8px;min-width:0}.winget-input input{flex:1}.winget-field{min-height:0}.winget{margin:-2px 0 12px;font-size:13px;color:var(--muted)}.winget .hint{margin:6px 0 0;font-size:14px}.target-fields .winget select{width:auto;max-width:100%;margin-right:2px}
+.winget-input{display:flex;gap:8px;min-width:0}.winget-input input{flex:1}.winget-field{min-height:0}.winget{margin:-2px 0 12px;font-size:13px;color:var(--muted)}.winget:empty{margin:0}main .target-fields .winget-field:has(.winget:empty):not(:has(.winget:not(:empty))){min-height:0;margin:0}.winget .hint{margin:6px 0 0;font-size:14px}.target-fields .winget select{width:auto;max-width:100%;margin-right:2px}
+.winget-input button{white-space:nowrap}@media(max-width:620px){.winget-input{flex-wrap:wrap}.winget-input input{flex-basis:100%}}.scan fieldset{margin:0 0 12px}.scan .checks{display:grid;gap:0;max-height:200px;overflow:auto;padding:4px 10px;border:1px solid var(--line)}.scan .checks label{flex-wrap:nowrap}.scan .checks span{min-width:0}.scan .checks label[hidden]{display:none}.scan input[type=search]{margin-bottom:10px}
 .summary .hint{margin:5px 0}
 .stage-form .action-title{margin:0 0 12px;font-size:14px}
 .summary td:first-child{width:170px}
@@ -1472,7 +1473,7 @@ main .hint span{min-width:0;overflow-wrap:anywhere}
 </style>
 <script id="msiWorker" type="text/plain">// Read only the MSI database streams needed for Package information. The worker
 // reads aligned blocks on demand so an embedded installer cabinet stays on disk.
-function msiMetadata(size,read){
+function msiMetadata(size,read,scan){
   const check=ok=>{if(!ok)throw Error('Invalid or unsupported MSI metadata.')}
   const u16=(b,p)=>b.getUint16(p,true)
   const u32=(b,p)=>b.getUint32(p,true)
@@ -1579,13 +1580,15 @@ function msiMetadata(size,read){
     check(offset<=data.byteLength)
     offsets[++index]=offset
   }
-  function cell(n){
-    const p=n*width,id=u16(props,p)+(width===3?props.getUint8(p+2)*65536:0)
+  function text(view,p){
+    const id=u16(view,p)+(width===3?view.getUint8(p+2)*65536:0)
     check(id<index)
     const length=offsets[id+1]-offsets[id]
     if(length>2048)return ''
     return decoder.decode(new Uint8Array(data.buffer,offsets[id],length)).trim()
   }
+  const cell=n=>text(props,n*width)
+  if(scan)return msiChoices()
   const fields=new Map([['ProductName','Name'],['Manufacturer','Publisher'],['ProductVersion','Version'],
     ['ProductCode','ProductCode'],['UpgradeCode','UpgradeCode']])
   const result={}
@@ -1617,24 +1620,59 @@ function msiMetadata(size,read){
     }catch{ /* Unsupported platform metadata. The user can still set Architecture. */ }
   }
   return result
+
+  // Features and the properties a command line can set. Tables store one column after another.
+  function msiChoices(){
+    function choices(name,row,record){
+      if(!streams.get(table(name))?.size)return []
+      const view=stream(table(name),4*1024*1024),count=view.byteLength/row
+      check(Number.isInteger(count))
+      return Array.from({length:count},(_,i)=>record(view,(offset,step=width)=>offset*count+i*step))
+    }
+    const values=new Map(Array.from({length:rows},(_,i)=>[cell(i),cell(rows+i)]))
+    const level=+values.get('INSTALLLEVEL')||1
+    const features=choices('Feature',5*width+6,(view,at)=>{
+      const n=u16(view,at(4*width+2,2))-0x8000
+      return {name:text(view,at(0)),title:text(view,at(2*width)),on:n>0&&n<=level}
+    })
+    // Windows Installer sets these itself when it finds a related product.
+    const skip=new Set([...choices('Upgrade',6*width+4,(view,at)=>text(view,at(5*width+4))),...features.map(x=>x.name),
+      'ADDLOCAL','REMOVE','REBOOT','REBOOTPROMPT','PATCH','TRANSFORMS','TRANSFORMSSECURE','UILEVEL','TARGETDIR','SOURCEDIR'])
+    const names=new Set([...values.keys(),...(values.get('SecureCustomProperties')||'').split(';'),
+      ...choices('Directory',3*width,(view,at)=>text(view,at(0)))])
+    // A value with [brackets] is resolved during setup and cannot be passed on the command line.
+    const properties=[...names].filter(x=>/^[A-Z][A-Z0-9_.]*$/.test(x)&&!skip.has(x)&&!/^(?:AI_|ARP|MSI|WIX)/.test(x))
+      .map(name=>({name,value:/[[\x00-\x1f]/.test(values.get(name)||'')?'':values.get(name)||''}))
+    return {features,properties}
+  }
 }
 
 // Read declared product information only. An installer's machine type and
 // file version can describe its bootstrapper rather than the installed app.
 // https://learn.microsoft.com/windows/win32/debug/pe-format
 // https://learn.microsoft.com/windows/win32/menurc/vs-versioninfo
-function exeMetadata(read){
+function peFile(read){
   const dos=read(0,64)
-  if(dos.getUint16(0,true)!==0x5a4d)return {}
+  if(dos.getUint16(0,true)!==0x5a4d)return null
   const pe=dos.getUint32(60,true),header=read(pe,24)
-  if(header.getUint32(0,true)!==0x4550)return {}
+  if(header.getUint32(0,true)!==0x4550)return null
   const sections=header.getUint16(6,true),optional=header.getUint16(20,true)
-  if(!sections||sections>96)return {}
+  if(!sections||sections>96)return null
   const info=read(pe+24,optional+sections*40)
+  const names=[]
+  let end=0
+  for(let p=optional;p<optional+sections*40;p+=40){
+    names.push(new TextDecoder().decode(new Uint8Array(info.buffer,info.byteOffset+p,8)).replace(/\0+$/,''))
+    end=Math.max(end,info.getUint32(p+16,true)+info.getUint32(p+20,true))
+  }
+  return {names,end,resource:(type,id)=>peResource(read,info,sections,optional,type,id)}
+}
+// The first name and language when id is null. Null when the file has no resources.
+function peResource(read,info,sections,optional,type,id){
   const magic=info.getUint16(0,true),directory=magic===0x20b?112:96
-  if(![0x10b,0x20b].includes(magic)||optional<directory+24||info.getUint32(directory-4,true)<3)return {}
+  if(![0x10b,0x20b].includes(magic)||optional<directory+24||info.getUint32(directory-4,true)<3)return null
   const resource=info.getUint32(directory+16,true),size=info.getUint32(directory+20,true)
-  if(!resource||!size)return {}
+  if(!resource||!size)return null
   function at(rva,length){
     for(let i=0;i<sections;i++){
       const section=optional+i*40,delta=rva-info.getUint32(section+12,true)
@@ -1655,12 +1693,16 @@ function exeMetadata(read){
     }
     throw Error()
   }
-  // RT_VERSION, first name, first language.
-  const leaf=child(child(child(0,16,true),null,true),null,false)
-  if(leaf+16>size)return {}
+  const leaf=child(child(child(0,type,true),id,true),null,false)
+  if(leaf+16>size)return null
   const entry=at(resource+leaf,16),length=entry.getUint32(4,true)
-  if(!length||length>65536)return {}
-  const data=at(entry.getUint32(0,true),length)
+  return !length||length>65536?null:at(entry.getUint32(0,true),length)
+}
+function exeMetadata(read){
+  // RT_VERSION
+  const data=peFile(read)?.resource(16,null)
+  if(!data)return {}
+  const length=data.byteLength
   const align=n=>(n+3)&~3
   const decode=new TextDecoder('utf-16le')
   const text=(a,b)=>decode.decode(new Uint8Array(data.buffer,data.byteOffset+a,b-a)).replace(/\0+$/,'').trim()
@@ -1698,6 +1740,50 @@ function exeMetadata(read){
   return result
 }
 
+// Structure identifies the installer type. Marker text alone can belong to an installer bundled inside this one.
+function installerType(pe,size,read){
+  if(pe.names.includes('.wixburn'))return 'burn'
+  if(size>=pe.end+28){
+    // NSIS appends its header to the program: flags, 0xDEADBEEF, then NullsoftInst.
+    const header=read(pe.end,20)
+    if([0xdeadbeef,0x6c6c754e,0x74666f73,0x74736e49].every((n,i)=>header.getUint32(4+i*4,true)===n))return 'nullsoft'
+  }
+  try{
+    // Inno Setup keeps its offset table in RT_RCDATA 11111.
+    const table=pe.resource(10,11111)
+    if(table?.getUint32(0,true)===0x506c4472&&table.getUint16(4,true)===0x5374)return 'inno'
+  }catch{ /* The resource is absent. */ }
+  return ''
+}
+const switchText=/(?<=^|[\s"'[|,(])(?:--?|\/)[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*[=:]?(?=$|[\s"'\]|,)<%{])/gi
+const setupWords=/silent|quiet|passive|unattend|(?:no|suppress|force|prompt)-?(?:restart|reboot)|all-?users|current-?user|per-?(?:user|machine)|install|[-_/](?:dir|log|lang|language|mode|eula|help)(?:[=:]|$)|accept|license|desktop|shortcut|auto-?(?:start|update)|no-?(?:launch|run|start)/i
+// Switches stored as readable text, setup terms first. Compressed or computed switches stay hidden.
+// shortcut: skips most switches under five letters, random bytes match them. Read usage text if /S or /q must show.
+const switchCase=/^(?:--?|\/)(?:(?:[a-z\d]+|[A-Z\d]+|[a-z\d]*(?:[A-Z][a-z\d]+)+)(?:[-_]|[=:]?$))+$/
+const likelySwitch=name=>setupWords.test(name)||switchCase.test(name)&&(name.length>5||name.startsWith('--'))
+function exeScan(size,read){
+  const pe=peFile(read)
+  if(!pe)throw Error('Not a Windows program.')
+  // UTF-16 text, or single-byte text between terminators. Two passes run faster than one combined pattern.
+  const texts=[/(?:[\x20-\x7e]\0){4,}/g,/(?<=[\0\t\r\n])[\x20-\x7e]{4,}(?=[\0\t\r\n])/g]
+  const block=8*1024*1024,overlap=1024,decoder=new TextDecoder('windows-1252'),found=new Map()
+  for(let start=0;start<size;start+=block){
+    const text=decoder.decode(read(start,block+overlap)),last=start+block+overlap>=size
+    for(const m of texts.flatMap(re=>[...text.matchAll(re)].filter(m=>/[-/]/.test(m[0]))).sort((a,b)=>a.index-b.index)){
+      let run=m[0].replaceAll('\0','')
+      // The neighbouring block holds the whole of a switch cut here.
+      if(start&&m.index<2)run=run.replace(/^\S+/,'')
+      if(!last&&m.index+m[0].length>text.length-2)run=run.replace(/\S+$/,'')
+      for(const [name] of run.matchAll(switchText)){
+        const key=name.toLowerCase()
+        if(name.length>3&&name.length<41&&likelySwitch(name)&&!found.has(key))found.set(key,name)
+      }
+    }
+  }
+  const names=[...found.values()]
+  return {type:installerType(pe,size,read),found:[...names.filter(x=>setupWords.test(x)),...names.filter(x=>!setupWords.test(x))].slice(0,500)}
+}
+
 function scriptMetadata(data){
   const text=new TextDecoder(data.getUint16(0,true)===0xfeff?'utf-16le':'utf-8').decode(data)
   const header=text.match(/<#PSScriptInfo\b([\s\S]*?)#>/i)?.[1]||''
@@ -1706,11 +1792,17 @@ function scriptMetadata(data){
   return {...(Version&&{Version}),...(Publisher&&{Publisher})}
 }
 
-self.onmessage=({data:{file,type}})=>{
+self.onmessage=({data:{file,type,scan}})=>{
   try{
     const reader=new FileReaderSync()
     const slice=(start,length)=>new DataView(reader.readAsArrayBuffer(file.slice(start,start+length)))
-    if(type==='exe')return self.postMessage(exeMetadata(slice))
+    if(type==='exe'){
+      if(scan)return self.postMessage(exeScan(file.size,slice))
+      const Installer=installerType(peFile(slice),file.size,slice)
+      let info={}
+      try{info=exeMetadata(slice)}catch{ /* The version resource is missing or packed. */ }
+      return self.postMessage({...info,...(Installer&&{Installer})})
+    }
     if(type==='ps1')return self.postMessage(scriptMetadata(slice(0,65536)))
     const pages=new Map(),pageSize=65536
     const result=msiMetadata(file.size,(offset,length)=>{
@@ -1720,7 +1812,7 @@ self.onmessage=({data:{file,type}})=>{
         pages.set(base,slice(base,pageSize).buffer)
       }
       return new DataView(pages.get(base),offset-base,length)
-    })
+    },scan)
     self.postMessage(result)
   }catch{
     self.postMessage({})
@@ -1809,13 +1901,15 @@ function msiProperties(args) {
 // Shared by the wizard preview and the generated script, so the preview shows what runs.
 function installedAppUninstall(r) {
   const hive=r.scope==='User'?'HKEY_CURRENT_USER':'HKEY_LOCAL_MACHINE';
+  const uninstall="Uninstall-ADTApplication -InstalledApplication $app -PassThru -IgnoreExitCodes '*' -ErrorAction Stop";
   return {
     // An uninstall key name is exact. Display names and publishers vary between releases.
     find:'$matchesFound = @(Get-ADTApplication '+(r.key?'':'-Name '+psLiteral(r.name)+' -NameMatch Exact ')+'-IncludeUpdatesAndHotfixes'+
       ' | Where-Object { '+(r.key?'$_.PSChildName -eq '+psLiteral(r.key)+' -and ':r.vendor?'$_.Publisher -eq '+psLiteral(r.vendor)+' -and ':'')+
       '$_.PSPath -like '+psLiteral('*Registry::'+hive+'\\*')+' })',
     select:'$app = $matchesFound[0]',
-    run:"$removed = Uninstall-ADTApplication -InstalledApplication $app -PassThru -IgnoreExitCodes '*' -ErrorAction Stop"
+    // Many NSIS apps register no silent uninstaller. Theirs still accept /S.
+    run:'$removed = '+(r.nsis?'if ($app.WindowsInstaller -or $app.QuietUninstallStringFilePath) { '+uninstall+' } else { '+uninstall+" -AdditionalArgumentList '/S' }":uninstall)
   };
 }
 function matchingMsiUninstall(args) {
@@ -1943,15 +2037,17 @@ function removalLines(r) {
     }
     case 1:{
       const {find,select,run}=installedAppUninstall(r);
+      const quiet='$app.QuietUninstallStringFilePath';
+      const uninstaller=r.nsis?'$(if ('+quiet+') { '+quiet+' } else { $app.UninstallStringFilePath })':quiet;
       return [
         find,
         'if ($matchesFound.Count) {',
         "    if ($matchesFound.Count -ne 1) { throw 'Multiple installed apps match. Check the "+(r.key?'uninstall key':'name and publisher')+".' }",
         '    '+select,
-        "    if (!$app.WindowsInstaller -and !$app.QuietUninstallStringFilePath) { throw 'No silent uninstaller found.' }",
+        '    if (!$app.WindowsInstaller -and !'+uninstaller+") { throw 'No "+(r.nsis?'':'silent ')+"uninstaller found.' }",
         "    if ($app.WindowsInstaller -and !$app.ProductCode) { throw 'Missing MSI product code.' }",
         ...(r.blocked?.length?[
-          '    if (!$app.WindowsInstaller -and [IO.Path]::GetFileName($app.QuietUninstallStringFilePath) -in @('+r.blocked.map(psLiteral).join(', ')+')) {',
+          '    if (!$app.WindowsInstaller -and [IO.Path]::GetFileName('+uninstaller+') -in @('+r.blocked.map(psLiteral).join(', ')+')) {',
           "        throw 'The list of blocked apps includes the silent uninstaller. Change Close applications.'",
           '    }'
         ]:[]),
@@ -2359,13 +2455,15 @@ function msiProperties(args) {
 // Shared by the wizard preview and the generated script, so the preview shows what runs.
 function installedAppUninstall(r) {
   const hive=r.scope==='User'?'HKEY_CURRENT_USER':'HKEY_LOCAL_MACHINE';
+  const uninstall="Uninstall-ADTApplication -InstalledApplication $app -PassThru -IgnoreExitCodes '*' -ErrorAction Stop";
   return {
     // An uninstall key name is exact. Display names and publishers vary between releases.
     find:'$matchesFound = @(Get-ADTApplication '+(r.key?'':'-Name '+psLiteral(r.name)+' -NameMatch Exact ')+'-IncludeUpdatesAndHotfixes'+
       ' | Where-Object { '+(r.key?'$_.PSChildName -eq '+psLiteral(r.key)+' -and ':r.vendor?'$_.Publisher -eq '+psLiteral(r.vendor)+' -and ':'')+
       '$_.PSPath -like '+psLiteral('*Registry::'+hive+'\\*')+' })',
     select:'$app = $matchesFound[0]',
-    run:"$removed = Uninstall-ADTApplication -InstalledApplication $app -PassThru -IgnoreExitCodes '*' -ErrorAction Stop"
+    // Many NSIS apps register no silent uninstaller. Theirs still accept /S.
+    run:'$removed = '+(r.nsis?'if ($app.WindowsInstaller -or $app.QuietUninstallStringFilePath) { '+uninstall+' } else { '+uninstall+" -AdditionalArgumentList '/S' }":uninstall)
   };
 }
 function matchingMsiUninstall(args) {
@@ -2482,6 +2580,8 @@ const removeName=()=>(removal().name??(installedName()||values.Name)).trim()
 const removeVendor=()=>(removal().vendor??installedPublisher()).trim()
 // The key name under Uninstall. It identifies an app more reliably than its name and publisher.
 const removeKey=()=>(removal().key||'').trim()
+// The file shows its installer type. WinGet names it when the installer is wrapped in another archive.
+const nsisApp=()=>meta().Installer==='nullsoft'||!!removal().nsis
 const productCode=()=>(draft()?.product||meta().ProductCode||'').trim()
 const comparisonVersion=()=>padVersion(detectionVersion())
 const numericVersion=value=>/^\d+(?:\.\d+){1,3}$/.test(value)&&value.split('.').every(n=>Number(n)<=2147483647)
@@ -2775,7 +2875,7 @@ function deploymentOptions(){
       scope:values['Install behaviour'],
       blocked:r.choice===1&&plans[1].close&&close.block?close.apps.map(a=>a.name.trim()+'.exe'):[],
       args:r.choice===0?d.removeArgs:r.args[r.choice]||'',command:removeCommand(),
-      name:removeName(),vendor:removeVendor(),key:removeKey(),path:r.path??copiedPath()},
+      name:removeName(),vendor:removeVendor(),key:removeKey(),nsis:nsisApp(),path:r.path??copiedPath()},
     plans,brand:{...brand,appIcon:deploymentLogo(brand),darkIcon:darkCompanyLogo(brand)},
     close:{...close,message:close.messageEdited?message(close.message):close.message},
     restart:{...restart,message:message(restart.message)},
@@ -3081,7 +3181,7 @@ function validateProject(p,items){
   if(d.ps||extension(p.target)==='ps1')check(['64-bit','32-bit'].includes(d.ps.architecture)&&['Inherit','Bypass'].includes(d.ps.policy))
   for(const [key,r] of Object.entries(d.removals)){
     check(Object.hasOwn(installers,key)&&Number.isInteger(r.choice)&&!!removalMethods[r.choice]&&record(r.files)&&strings(r.args))
-    for(const k of ['name','vendor','key','path','architecture','policy'])check(r[k]===undefined||string(r[k]))
+    for(const k of ['source','nsis','name','vendor','key','path','architecture','policy'])check(r[k]===undefined||string(r[k]))
   }
   check(Array.isArray(d.stages)&&d.stages.length===stageNames.length)
   for(const stage of d.stages){
@@ -3434,7 +3534,10 @@ function wingetCandidates(rows,{name,publisher,file}){
       if(vendor.length>2&&owner.length>2&&(vendor.includes(owner)||owner.includes(vendor)))score++
       found.push({row,score,gap:Math.abs(title.length-key.length)})
     }
-    if(found.length)return found.sort((a,b)=>b.score-a.score||a.gap-b.gap).slice(0,5).map(x=>x.row)
+    if(!found.length)continue
+    found.sort((a,b)=>b.score-a.score||a.gap-b.gap)
+    // Sure when the app name matches in full and no other package scores as high. A file name is only a hint.
+    return found.slice(0,5).map(({row,score},n)=>({...row,sure:!i&&!n&&score>3&&score>(found[1]?.score??0)}))
   }
   return []
 }
@@ -3470,7 +3573,7 @@ function wingetChoice({root,installers},{file,arch,system}){
   const name=file.split('\\').pop().toLowerCase(),scope=system?'machine':'user'
   const served=x=>{try{return decodeURIComponent((x.InstallerUrl||'').split(/[?#]/)[0].split('/').pop()).toLowerCase()}catch{return ''}}
   const entries=installers.map(x=>({...root,...x,InstallerSwitches:{...root.InstallerSwitches,...x.InstallerSwitches},
-    AppsAndFeaturesEntries:{...root.AppsAndFeaturesEntries,...x.AppsAndFeaturesEntries}})).filter(x=>['exe','inno','nullsoft','burn'].includes(x.InstallerType))
+    AppsAndFeaturesEntries:{...root.AppsAndFeaturesEntries,...x.AppsAndFeaturesEntries}})).filter(x=>(/\.msi$/.test(name)?['msi','wix']:['exe','inno','nullsoft','burn']).includes(x.InstallerType))
   const named=entries.filter(x=>served(x)===name)
   const rank=x=>(x.Architecture===arch.toLowerCase()?3:0)+(x.Scope===scope?2:x.Scope?0:1)
   const best=(named.length?named:entries).sort((a,b)=>rank(b)-rank(a))[0]
@@ -3478,7 +3581,7 @@ function wingetChoice({root,installers},{file,arch,system}){
   return {version:root.PackageVersion||'',args:silent?[silent,switches.Custom].filter(Boolean).join(' '):'',match:named.length?'file':'name',
     name:best?.AppsAndFeaturesEntries.DisplayName||'',publisher:best?.AppsAndFeaturesEntries.Publisher||'',
     // For these installer types winget's ProductCode is the key name under Uninstall.
-    key:best?.AppsAndFeaturesEntries.ProductCode||best?.ProductCode||'',scope:best?.Scope||''}
+    key:best?.AppsAndFeaturesEntries.ProductCode||best?.ProductCode||'',scope:best?.Scope||'',type:best?.InstallerType||''}
 }
 
 let wingetIndex
@@ -3490,6 +3593,45 @@ async function wingetRead(url,optional){
   if(optional&&response.status===404)return null
   throw Error()
 }
+function wingetMatches(file){
+  wingetIndex??=wingetRead(wingetIndexUrl).then(wingetRows)
+  wingetIndex.catch(()=>wingetIndex=null)
+  return wingetIndex.then(rows=>wingetCandidates(rows,{name:values.Name,publisher:values.Publisher,file}))
+}
+async function wingetResult(row,file,picked){
+  let text
+  for(const version of new Set([values.Version.trim()||row.version,row.version]))if(text=await wingetRead(wingetManifestUrl(row.id,version),true))break
+  const result={id:row.id,...(text?wingetChoice(wingetManifest(text),{file,arch:values.Architecture,system:systemInstall()}):{version:row.version,args:'',match:'name',name:'',publisher:''})}
+  return {...result,sure:picked||row.sure||result.match==='file'}
+}
+// A file scan also checks for a user install and an uninstall key. It reports nothing else, including a failed lookup.
+const wingetScopes=new WeakMap()
+const wingetFound=()=>winget()?.result||wingetScopes.get(sourceFiles[primary])
+// The installer rarely removes its own app. An uninstall key finds the uninstaller Windows runs, so it becomes the default
+// until the user chooses a method. Names alone are unreliable: Signal registers as Signal 8.39.3.
+function wingetApply(){
+  const found=wingetFound(),r=removal()
+  if(!found||!r||method()!=='exe'||r.source==='user'||scanned()?.step==='busy')return false
+  const use=!!(found.sure&&found.key),before=r.source==='winget'
+  if(before?use&&r.key===found.key:!use||r.choice!==2||r.files[2]!==primary||r.args[2]?.trim())return false
+  for(const k of ['source','nsis','name','vendor','key'])delete r[k]
+  r.choice=2
+  if(use)setInstalledApp(found,'winget')
+  if(page!==3)return false
+  show(3)
+  $('#removeMethod')?.focus?.()
+  return true
+}
+async function wingetScopeCheck(){
+  const file=sourceFiles[primary],path=files[primary]
+  if(winget()?.result)return
+  try{
+    const [row]=await wingetMatches(path)
+    if(!row)return
+    wingetScopes.set(file,await wingetResult(row,path))
+  }catch{return}
+  if(sourceFiles[primary]===file&&!wingetApply())wingetPaint()
+}
 // One lookup serves Installation and Uninstallation. On Installation it fills the field, so the usual case takes one press.
 async function wingetLookup(pick){
   const file=sourceFiles[primary],path=files[primary],old=winget(),from=page
@@ -3499,21 +3641,15 @@ async function wingetLookup(pick){
   wingetPaint()
   try{
     if(pick==null){
-      wingetIndex??=wingetRead(wingetIndexUrl).then(wingetRows)
-      wingetIndex.catch(()=>wingetIndex=null)
-      state.rows=wingetCandidates(await wingetIndex,{name:values.Name,publisher:values.Publisher,file:path})
+      state.rows=await wingetMatches(path)
     }
     const row=state.rows[state.pick]
-    if(row){
-      let text
-      for(const version of new Set([values.Version.trim()||row.version,row.version]))if(text=await wingetRead(wingetManifestUrl(row.id,version),true))break
-      state.result={id:row.id,...(text?wingetChoice(wingetManifest(text),{file:path,arch:values.Architecture,system:systemInstall()}):{version:row.version,args:'',match:'name',name:'',publisher:''})}
-    }
+    if(row)state.result=await wingetResult(row,path,pick!=null)
     state.step=row?'done':'none'
   }catch{
     state.step='error'
   }
-  if(sourceFiles[primary]!==file||winget()!==state)return
+  if(sourceFiles[primary]!==file||winget()!==state||wingetApply())return
   const args=state.result?.args
   if(from===2&&page===2&&(args||old?.applied))wingetFill(args||state.previous,!!args)
   else wingetPaint()
@@ -3536,42 +3672,48 @@ function wingetAct(){
 }
 function wingetButton(){
   const state=winget()
-  if(page===3)return state?.step==='done'?['Use Installed app','Use Installed app']:['Suggest','Suggest uninstall method']
-  return state?.applied?['Undo','Undo suggested arguments']:['Suggest','Suggest arguments']
+  if(page===3)return state?.step==='done'?['Use Installed app','Use Installed app']:['Ask WinGet','Ask WinGet for an uninstall method']
+  return state?.applied?['Undo','Undo suggested arguments']:['Ask WinGet','Ask WinGet for arguments']
 }
 function wingetPanel(){
   const state=winget()
-  if(!state)return 'Reads winget-pkgs on GitHub.'
-  if(state.step==='busy')return 'Searching winget for '+esc(state.name)
-  if(state.step==='error')return guidance('The winget lookup failed. Check your connection and try again.','error')
-  if(state.step==='none')return esc('No winget package matches '+state.name+'. Check the vendor’s documentation for silent arguments.')
-  if(page===3)return 'winget removes this app with the uninstaller it registers in Windows. Installed app does the same.'
+  if(!state)return wingetScopeNote()
+  if(state.step==='busy')return 'Searching WinGet for '+esc(state.name)
+  if(state.step==='error')return guidance('The WinGet lookup failed. Check your connection and try again.','error')
+  if(state.step==='none')return esc('No WinGet package matches '+state.name+'. Check the vendor’s documentation for silent arguments.')
+  if(page===3)return 'WinGet removes this app with the uninstaller it registers in Windows. Installed app does the same.'+wingetScopeNote()
   const result=state.result
-  const id=state.rows.length>1?'<select id="wingetPick" aria-label="winget package" onchange="wingetLookup(+this.value)">'+
+  const id=state.rows.length>1?'<select id="wingetPick" aria-label="WinGet package" onchange="wingetLookup(+this.value)">'+
     state.rows.map((x,i)=>'<option value="'+i+'"'+(i===state.pick?' selected':'')+'>'+esc(x.id)+'</option>').join('')+'</select>':esc(result.id)
-  return id+' '+esc(result.version)+(result.args?' on winget · '+(result.match==='file'?'file name matches':'matched by name. Check this is your app.'):
-    ' on winget lists no silent arguments for this installer.')+wingetScopeNote()
+  return id+' '+esc(result.version)+(result.args?' on WinGet · '+(result.match==='file'?'file name matches':'matched by name. Check this is your app.'):
+    ' on WinGet lists no silent arguments for this installer.')+wingetScopeNote()
 }
 function wingetPaint(){
   const box=$('#winget'),button=$('#wingetAct')
-  if(!box||!button)return
+  if(!box)return
   box.innerHTML=wingetPanel()
-  ;[button.textContent,button.ariaLabel]=wingetButton()
+  if(button)[button.textContent,button.ariaLabel]=wingetButton()
 }
 // The arguments field with the button attached and its helper line underneath.
 function wingetField(key){
   const [text,label]=wingetButton()
   return '<div class="field"><label for="wingetArgs">'+fieldLabel(key)+'</label><span class="winget-input"><input id="wingetArgs" data-key="'+key+'" oninput="update(this)" value="'+esc(values[key]??'')+'">'+
-    '<button class="outline" id="wingetAct" aria-label="'+label+'" onclick="wingetAct()">'+text+'</button></span></div>'+
-    '<div class="field winget-field"><span></span><div id="winget" class="winget" role="status">'+wingetPanel()+'</div></div>'
+    scanButton()+'<button class="outline" id="wingetAct" aria-label="'+label+'" onclick="wingetAct()">'+text+'</button></span></div>'+
+    scanResults()
 }
-function useInstalledApp(){
-  const result=winget().result,r=removal()
+function setInstalledApp(result,source){
+  const r=removal()
   delete r.previousExecutable
+  r.source=source
   r.choice=1
   if(result.name)r.name=result.name
   if(result.publisher)r.vendor=result.publisher
   if(result.key)r.key=result.key
+  delete r.nsis
+  if(result.type==='nullsoft')r.nsis='yes'
+}
+function useInstalledApp(){
+  setInstalledApp(winget().result,'user')
   show(3)
   $('#removeMethod')?.focus?.()
 }
@@ -3579,7 +3721,9 @@ function useInstalledApp(){
 let scopeChanged=false
 function wingetScopeNote(){
   if(scopeChanged)return guidance('Package type changed to user install','success')
-  return winget()?.result?.scope==='user'&&systemInstall()?guidance('WinGet lists this as a user install. You have it set to System in Package Information','warning',
+  // The check that runs with a file scan reports after the scan.
+  const result=winget()?.result||scanned()?.step!=='busy'&&wingetFound()
+  return result?.scope==='user'&&systemInstall()?guidance('WinGet lists '+result.id+' as a user install. You have it set to System in Package Information','warning',
     '<button class="outline right" aria-label="Change install behaviour to User" onclick="wingetUseUser()">Change</button>'):''
 }
 function wingetUseUser(){
@@ -3590,7 +3734,163 @@ function wingetUseUser(){
   show(page)
   scopeChanged=false
   $('main').scrollTop=top
-  $(page===3?'#removeMethod':'#wingetAct')?.focus?.({preventScroll:true})
+  $(page===3?'#removeMethod':method()==='msi'?'#scanFile':'#wingetAct')?.focus?.({preventScroll:true})
+}
+
+// Scan Local File: list the arguments an installer reveals, without running or uploading it.
+const scanStates=new WeakMap()
+const scanTypes={inno:'Inno Setup',nullsoft:'NSIS',burn:'WiX Burn'}
+// Uninstallation scans the file chosen as the uninstaller.
+const scanTarget=()=>page===3&&removal().choice===2?removal().files[2]??null:primary
+const scanSource=()=>sourceFiles[scanTarget()]
+const scanned=()=>scanSource()&&scanStates.get(scanSource())
+const scanKey=()=>page===3?'Uninstallation arguments':'Installation arguments'
+function scanArgs(){
+  if(page!==3)return draft().args[method()]||''
+  const r=removal()
+  return (r.choice===0?draft().removeArgs:r.args[r.choice])||''
+}
+const scanButton=()=>'<button class="outline" id="scanFile" onclick="scanFile()"'+(scanSource()?'':' disabled')+'>Scan Local File</button>'
+
+function scanFile(){
+  const file=scanSource(),state={step:'busy'},from=page
+  if(!file||scanned()?.step==='busy')return
+  const type=extension(files[scanTarget()])
+  scanStates.set(file,state)
+  scanPaint()
+  wingetScopeCheck()
+  let worker
+  function finish(result){
+    worker?.terminate()
+    state.step=result.found||result.features?'done':'error'
+    state.result=result
+    if(wingetApply())return
+    if(![2,3].includes(page)||scanSource()!==file||!$('#scanFile'))return
+    // Only a known installer type fills the field, and only an empty one.
+    if(page===from&&scanList()[0]?.standard&&!scanArgs().trim())scanToggle(0,true)
+    scanPaint()
+    wingetPaint()
+  }
+  try{
+    const url=URL.createObjectURL(new Blob([$('#msiWorker').textContent],{type:'text/javascript'}))
+    try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    worker.onmessage=event=>finish(event.data)
+    worker.onerror=()=>finish({})
+    worker.postMessage({file,type,scan:true})
+  }catch{
+    finish({})
+  }
+}
+// An item adds its text to the field. A key ending in = or : matches any value the user gives it.
+function scanList(){
+  const state=scanned()
+  if(state?.step!=='done')return []
+  const {type,found=[],features=[],properties=[]}=state.result,remove=page===3
+  const standard=scanSeparate()?'':(remove&&type==='burn'?'/uninstall ':'')+(wingetDefaults[type]||''),covered=new Set(standard.toLowerCase().split(' '))
+  const choices=features.length>1&&!remove?features:[]
+  const removes=x=>/uninstall|remove|delete/i.test(x)
+  const listed=remove?[...found.filter(removes),...found.filter(x=>!removes(x))]:found
+  return [
+    ...(standard?[{standard:true,group:scanTypes[type]+' silent arguments',label:standard,add:standard,keys:standard.split(' ')}]:[]),
+    ...listed.filter(x=>!covered.has(x.toLowerCase())).map(x=>({group:'Arguments found in the file',label:x,add:x,keys:[x],detail:/[=:]$/.test(x)?'Value required':''})),
+    ...choices.map(x=>({group:'Features',label:x.name,feature:x,features:choices,detail:x.title===x.name?'':x.title})),
+    ...properties.map(({name,value})=>({group:'Properties',label:name,keys:[name+'='],
+      add:name+'='+(/[\s"]/.test(value)?'"'+value.replaceAll('"','""')+'"':value),detail:value?'Default '+value:'Value required'}))
+  ]
+}
+// These installers write their uninstaller to the app folder. Their silent arguments would install the app again.
+// NSIS also builds the uninstaller itself, so a separate NSIS file can take the standard arguments.
+function scanSeparate(){
+  const type=scanned()?.result?.type
+  return page===3&&(type==='inno'||type==='nullsoft'&&scanTarget()===primary)
+}
+// Quoted values keep their spaces.
+const scanToken=/\s*(?:[^\s"]|"[^"]*"?)+/g
+const scanMatches=(token,key)=>/[=:]$/.test(key)?token.startsWith(key):token===key
+// Without ADDLOCAL, Windows Installer installs the default features. With it, only the features it names.
+function scanFeatures(features){
+  const value=scanArgs().match(/(?:^|\s)ADDLOCAL=("[^"]*"|\S+)/)?.[1].replaceAll('"','')
+  if(value==null)return features.filter(x=>x.on).map(x=>x.name)
+  return value.toUpperCase()==='ALL'?features.map(x=>x.name):value.split(',').map(x=>x.trim()).filter(Boolean)
+}
+function scanChecked(item){
+  if(item.feature)return scanFeatures(item.features).includes(item.feature.name)
+  const tokens=(scanArgs().match(scanToken)||[]).map(x=>x.trim())
+  return item.keys.every(key=>tokens.some(token=>scanMatches(token,key)))
+}
+// An empty ADDLOCAL would install the defaults, so the last feature stays selected.
+const scanLocked=item=>!!item.feature&&scanChecked(item)&&scanFeatures(item.features).length===1
+function scanToggle(i,on){
+  const item=scanList()[i]
+  let {add,keys}=item
+  if(item.feature){
+    const chosen=new Set(scanFeatures(item.features))
+    chosen[on?'add':'delete'](item.feature.name)
+    const order=item.features.map(x=>x.name),defaults=item.features.filter(x=>x.on).map(x=>x.name)
+    const list=[...order.filter(x=>chosen.has(x)),...[...chosen].filter(x=>!order.includes(x))].join(',')
+    keys=['ADDLOCAL=']
+    add='ADDLOCAL='+list
+    on=list!==defaults.join(',')
+  }
+  const rest=scanArgs().replace(scanToken,token=>keys.some(key=>scanMatches(token.trim(),key))?'':token).trim()
+  const value=on?(rest+' '+add).trim():rest
+  const key=scanKey()
+  $('[data-key="'+key+'"]').value=values[key]=value
+  updateTarget(key,value)
+}
+function scanSync(){
+  const items=scanList()
+  for(const box of document.querySelectorAll('#scan [data-scan]')){
+    const item=items[box.dataset.scan]
+    box.checked=scanChecked(item)
+    box.disabled=scanLocked(item)
+  }
+}
+function scanStatus(){
+  const state=scanned()
+  if(!state)return ''
+  const name=esc(files[scanTarget()].split('\\').pop()),msi=method()==='msi',items=scanList()
+  if(state.step==='busy')return 'Scanning '+name
+  if(state.step==='error')return guidance('The scan failed. Replace the file in Source files, then scan again.','error')
+  if(scanSeparate())return scanTypes[state.result.type]+' installs a separate uninstaller. Set Uninstall method to Installed app to run it.'
+  if(!items.length)return msi?(page===3?'No public':'No optional features or public')+' properties found in '+name+'.':
+    'No arguments found in '+name+'. Select Ask WinGet or check the vendor’s documentation.'
+  if(msi)return items.some(x=>!x.feature)?'Check the vendor’s documentation before you set a property.':'Windows Installer installs the selected features.'
+  return items.some(x=>x.group==='Arguments found in the file')?'Some arguments in the file can belong to bundled components. Test them before you deploy.':
+    'Test these arguments before you deploy.'
+}
+function scanPanel(){
+  const items=scanList(),groups=[...new Set(items.map(x=>x.group))]
+  return (items.length>12?'<input type="search" aria-label="Filter scan results" placeholder="Filter scan results" oninput="scanFilter(this.value)">':'')+
+    groups.map(group=>'<fieldset><legend>'+group+'</legend><div class="checks">'+items.map((item,i)=>item.group!==group?'':
+      '<label><input type="checkbox" data-scan="'+i+'" '+(scanChecked(item)?'checked ':'')+(scanLocked(item)?'disabled ':'')+'onchange="scanToggle('+i+',this.checked)">'+
+      '<span>'+esc(item.label)+(item.detail?' <small class="muted">'+esc(item.detail)+'</small>':'')+'</span></label>').join('')+'</div></fieldset>').join('')+
+    '<p id="scanEmpty" role="status"></p>'
+}
+function scanFilter(text){
+  let shown=0
+  for(const set of document.querySelectorAll('#scan fieldset')){
+    const labels=[...set.querySelectorAll('label')]
+    for(const label of labels)label.hidden=!label.textContent.toLowerCase().includes(text.trim().toLowerCase())
+    const count=labels.filter(x=>!x.hidden).length
+    set.hidden=!count
+    shown+=count
+  }
+  $('#scanEmpty').textContent=shown?'':'No results match. Clear the filter to see every result.'
+}
+function scanPaint(){
+  if(!$('#scan'))return
+  $('#scanStatus').innerHTML=scanStatus()
+  $('#scan').innerHTML=scanPanel()
+}
+// Both status lines follow the button order and stay above the results.
+function scanResults(){
+  const lookup='<div id="winget" class="winget" role="status">'+wingetPanel()+'</div>'
+  return '<div class="field winget-field"><span></span><div><div id="scanStatus" class="winget" role="status">'+scanStatus()+'</div>'+lookup+'<div id="scan" class="scan">'+scanPanel()+'</div></div></div>'
+}
+function scanField(key){
+  return '<div class="field"><label for="scanArgs">'+fieldLabel(key)+'</label><span class="winget-input"><input id="scanArgs" data-key="'+key+'" oninput="update(this)" value="'+esc(values[key]??'')+'">'+
+    scanButton()+'</span></div>'+scanResults()
 }
 
 const $=s=>document.querySelector(s), I=n=>icons[n]||'', B=(label,action,c='',icon='')=>'<button class="'+c+'" onclick="'+action+'">'+I(icon)+label+'</button>', go=(label,n,c='',i)=>B(label,'show('+n+')',c,i)
@@ -3832,7 +4132,7 @@ function detectionOptions(){
 }
 const userRoot=/%(?:localappdata|appdata|userprofile|homepath|onedrive(?:consumer|commercial)?)%/i
 function detectionError(){
-  const {method,registry,user,bases,flexible,anyVersion}=detectionOptions()
+  const {method,registry,user,bases,flexible,key,anyVersion}=detectionOptions()
   if(patched())return patchError()
   if(markerError())return markerError()
   if(method===methods[4]){
@@ -3847,7 +4147,8 @@ function detectionError(){
   if(method===methods[7]&&(!meta().UpgradeCode||!meta().ProductCode||!installedPublisher()))return 'Select an MSI with an upgrade code and publisher or choose another detection method.'
   if(draft()?.method==='copy'&&registry)return 'A file copy creates no Installed apps entry. Use the copied file or choose another detection rule.'
   if(method===methods[7]&&removal()?.choice===1)return 'Installed app removal matches an exact name. Choose MSI removal or Registry detection.'
-  if(registry&&draft()?.method==='exe'&&/^(setup|installer|install)$/i.test(installedName()))
+  // An uninstall key replaces the name and publisher.
+  if(registry&&!key&&draft()?.method==='exe'&&/^(setup|installer|install)$/i.test(installedName()))
     return 'Enter the installed app name from Windows Settings or choose a file rule.'
   if(registry&&removal()?.choice===1){
     if(!removeKey()&&(removeName().toLowerCase()!==installedName().toLowerCase()||removeVendor().toLowerCase()!==installedPublisher().toLowerCase()))
@@ -3862,8 +4163,8 @@ function detectionError(){
   }
   if(method===methods[6]&&productCode()&&values['Product code'].trim().toLowerCase()!==productCode().toLowerCase())return 'The product code differs from the selected MSI. Use its product code or change the removal settings.'
   if(method===methods[6]&&!validProductCode(values['Product code'].trim()))return 'Enter the MSI product code in braces.'
-  if(registry&&!flexible&&!installedPublisher())return 'Enter the publisher shown in Installed apps.'
-  if(registry&&!values['Display name'].trim())return 'Enter the app name shown in Windows Settings.'
+  if(registry&&!key&&!flexible&&!installedPublisher())return 'Enter the publisher shown in Installed apps.'
+  if(registry&&!key&&!values['Display name'].trim())return 'Enter the app name shown in Windows Settings.'
   if(!anyVersion&&method!==methods[3]&&!numericVersion(comparisonVersion())){
     const parts=detectionVersion().split('.')
     if(parts.some(part=>/^\d+$/.test(part)&&Number(part)>2147483647))return 'Use 2147483647 or less for each part of the version.'
@@ -4016,7 +4317,7 @@ function detectionReport(){
   }else if(registry){
     const who=system?(user?'the device and the current user':'the device'):'the current user'
     lines.push('The script looks for '+(key?'the uninstall key <b>'+esc(key)+'</b>':(contains?'a name containing ':versioned?'':'the exact name ')+'<b>'+v('Display name')+'</b>'+(versioned?', with or without a version or architecture after it,':''))+
-      (installedPublisher()?' by '+esc(installedPublisher()):'')+' in the 32-bit and 64-bit registry entries for '+who+'.',
+      (!key&&installedPublisher()?' by '+esc(installedPublisher()):'')+' in the 32-bit and 64-bit registry entries for '+who+'.',
       anyVersion?'Any version qualifies.':'It accepts '+version+'.')
     if(bases.length){
       const file=[values['Folder name'],values.Executable].filter(Boolean).map(esc).join('\\')
@@ -4038,7 +4339,7 @@ function cleanupNote(){
   return action?note('After uninstallation, PSADT removes '+esc(action.kind==='delete'?action.path:action.key+'\\'+action.name)+'.'):''
 }
 function detection(){
-  const {method,registry,auto,flexible,anyVersion}=detectionOptions()
+  const {method,registry,auto,flexible,key,anyVersion}=detectionOptions()
   if(patched())return (patchError()?'':note('The patch requires product '+esc(productCode())+' at version '+esc(detectionVersion())+' or newer. Change these values in Installation.'))+preview()
   let html=field('Detection method',meta().UpgradeCode&&draft().method==='msi'&&meta().ProductCode?methods:methods.slice(0,7))+'<div id="suggestion">'+suggestedRule()+'</div>'
   const versionFields=()=>{
@@ -4058,7 +4359,8 @@ function detection(){
   }else{
     if(registry){
       if(flexible)html+=field('Name match',['Name with version','Exact name','Contains'])
-      html+=field('Display name')+field('Installed publisher',null,installedPublisher())
+      if(key)html+=field('Uninstall key',null,key).replace('<input ','<input readonly ')+'<div class="field winget-field"><span></span><small class="muted">Change the key in Uninstallation.</small></div>'
+      else html+=field('Display name')+field('Installed publisher',null,installedPublisher())
     }else html+=field(method===methods[2]?'File path':'File or folder path')
     if(method===methods[3]&&draft()?.method==='copy')html+='<div id="copyCheck" '+(isCopiedFileRule()?'':'hidden')+'>'+field('File check',['SHA-256','File exists'],values['File check']||'SHA-256')+'</div>'
     if(method!==methods[3])html+=versionFields()
@@ -4080,7 +4382,7 @@ function detectionSummaryText(){
   if(method===methods[5])parts.push(registryValuePath(),values['Value name'],values['Expected data']||'Any data',registryView())
   if(method===methods[6])parts.push(patched()?productCode():values['Product code'],detectionVersion(),patched()?'This version or newer':values['Version comparison'])
   if(method===methods[7])parts.push(meta().UpgradeCode,installedPublisher(),editionText(),detectionVersion(),values['Version comparison'])
-  if(registry)parts.push(scope,key?'Uninstall key '+key:(contains?'Name contains ':versioned?'Name with version: ':'')+values['Display name'],installedPublisher())
+  if(registry)parts.push(scope,key?'Uninstall key '+key:(contains?'Name contains ':versioned?'Name with version: ':'')+values['Display name'],key?'':installedPublisher())
   if(method===methods[2])parts.push(values['File path'])
   if(method===methods[3])parts.push(values['File or folder path'],verifyCopy()?'SHA-256':'Exists')
   if(registry||method===methods[2])parts.push(anyVersion?'':detectionVersion(),values['Version comparison'])
@@ -4475,6 +4777,7 @@ function targetPicker(){
 function changeTarget(el){
   if(el.id==='removeMethod'||el.id==='removeFile'){
     const r=removal()
+    r.source='user'
     if(el.id==='removeMethod'){
       delete r.previousExecutable
       r.choice=+el.value
@@ -4512,23 +4815,27 @@ function updateTarget(k,value){
   else if(k==='Patched version')d.patchedVersion=value.trim()
   else if(k==='Removal PowerShell')r.architecture=value
   else if(k==='Removal policy')r.policy=value
-  else if(k==='App name')r.name=value
-  else if(k==='App publisher')r.vendor=value
+  else if(k==='App name'){r.name=value;r.source='user'}
+  else if(k==='App publisher'){r.vendor=value;r.source='user'}
   else if(k==='Uninstall key'){
     r.key=value
+    r.source='user'
+    delete r.nsis
     if(page===3&&$('#nameMatch')){$('#nameMatch').hidden=!!removeKey();$('#keySource').hidden=!keyFromWinget()}
   }
   else if(k==='File to remove')r.path=value.trim()
   else if(k==='Uninstallation arguments'&&r.choice!==0){
     r.args[r.choice]=value
+    scanSync()
   }
   else if(k==='Installation arguments'){
     d.args[d.method]=value
     if(winget()?.applied){winget().applied=false;wingetPaint()}
+    scanSync()
   }
   else if(k==='PowerShell architecture')d.ps.architecture=value
   else if(k==='Execution policy')d.ps.policy=value
-  else if(k==='Uninstallation arguments')d.removeArgs=value
+  else if(k==='Uninstallation arguments'){d.removeArgs=value;scanSync()}
   else if(k==='Destination folder')d.destination=value
   else if(k==='Command template')d.custom=value
   else if(k==='Removal command')d.uninstall[d.method]=value
@@ -4694,7 +5001,7 @@ function msiSettings(install){
   const action=install?'installation':'uninstallation'
   const label=install?'Installation arguments':'Uninstallation arguments'
   return '<summary>'+I('Chevron Right')+'Advanced '+action+' settings<small class="muted">Silent by default</small></summary>'+
-    field(label).replace('<input ','<input placeholder="Optional MSI properties" ')
+    (method()==='msi'?scanField(label):field(label)).replace('<input ','<input placeholder="Optional MSI properties" ')
 }
 function advancedInstall(){
   if(method()==='copy')return ''
@@ -4786,7 +5093,7 @@ function undoInstallerRemoval(){
   show(3)
   $('[data-key="Removal command"]').focus()
 }
-const keyFromWinget=()=>!!removeKey()&&removeKey()===winget()?.result?.key
+const keyFromWinget=()=>!!removeKey()&&removeKey()===wingetFound()?.key
 function removalError({preview=false}={}){
   const r=removal()
   if(!r)return ''
@@ -4818,7 +5125,7 @@ function removeCommand(options){
     return ('msiexec /x '+target+msiDefaults+' '+draft().removeArgs).trim()
   }
   if(choice===1){
-    return Object.values(installedAppUninstall({scope:values['Install behaviour'],key:removeKey(),name:removeName(),vendor:removeVendor()})).join('\n')
+    return Object.values(installedAppUninstall({scope:values['Install behaviour'],key:removeKey(),name:removeName(),vendor:removeVendor(),nsis:nsisApp()})).join('\n')
   }
   if(choice===4)return expandFileTemplate(removalTemplate().trim())
   if(choice===5)return "Remove-ADTFile -LiteralPath '"+(r.path??copiedPath()).replaceAll("'","''")+"'"
@@ -4848,7 +5155,7 @@ function removalPreview(){
       '<p>PSADT finds the product code automatically. Removal runs only if one release matches the detection rule (version '+esc(version)+').</p>'
   }
   return showCommand(removeCommand(options),removalIsPowerShell(),'pre')+
-    (removal().choice===1?'<p>PSADT finds the app on the device and runs its registered silent uninstaller.</p>':'')
+    (removal().choice===1?'<p>PSADT finds the app on the device and runs its registered silent uninstaller.'+(nsisApp()?' EZADT adds /S if the app registers no silent uninstaller.':'')+'</p>':'')
 }
 function uninstallation(){
   if(!draft())return go('Choose target file',2,'link')
@@ -4858,9 +5165,9 @@ function uninstallation(){
   if(choice===0){
     toolkitFields['Uninstallation arguments']=msiRemoveHelp
     if(!familyRule()&&!patched())html+=field('MSI product code')
-    html+='<details class="fold msi-options" id="removeOptions" '+(draft().removeArgs.trim()?'open':'')+'>'+msiSettings(false)+'</details>'
+    html+='<details class="fold msi-options" id="removeOptions" '+(draft().removeArgs.trim()||scanned()?'open':'')+'>'+msiSettings(false)+'</details>'
   }else if(choice===1){
-    html+=field('Uninstall key')+'<div class="field winget-field" id="keySource"'+(keyFromWinget()?'':' hidden')+'><span></span><small class="muted">From '+esc(winget()?.result?.id||'')+' on winget</small></div>'+
+    html+=field('Uninstall key')+'<div class="field winget-field" id="keySource"'+(keyFromWinget()?'':' hidden')+'><span></span><small class="muted">From '+esc(wingetFound()?.id||'')+' on WinGet</small></div>'+
       '<div id="nameMatch"'+(removeKey()?' hidden':'')+'>'+field('App name')+field('App publisher')+'</div>'+wingetScopeNote()
   }else if(choice===4){
     html+=field('Removal command')+'<div class="field"><span></span><small class="muted">Use <code>{file}</code> for the quoted target path or enter a full removal command.</small></div>'

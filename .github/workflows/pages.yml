@@ -41,6 +41,7 @@ jobs:
           npx playwright install --with-deps chromium
           node tests/browser.mjs
           node tests/lifecycle-browser.mjs
+          node tests/scan-browser.mjs
       - name: Stage the standalone app
         run: |
           mkdir _site

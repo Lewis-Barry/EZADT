@@ -14,6 +14,8 @@ const removeName=()=>(removal().name??(installedName()||values.Name)).trim()
 const removeVendor=()=>(removal().vendor??installedPublisher()).trim()
 // The key name under Uninstall. It identifies an app more reliably than its name and publisher.
 const removeKey=()=>(removal().key||'').trim()
+// The file shows its installer type. WinGet names it when the installer is wrapped in another archive.
+const nsisApp=()=>meta().Installer==='nullsoft'||!!removal().nsis
 const productCode=()=>(draft()?.product||meta().ProductCode||'').trim()
 const comparisonVersion=()=>padVersion(detectionVersion())
 const numericVersion=value=>/^\d+(?:\.\d+){1,3}$/.test(value)&&value.split('.').every(n=>Number(n)<=2147483647)

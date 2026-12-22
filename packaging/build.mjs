@@ -30,7 +30,7 @@ const wizard=base
   .replace('<!-- DEPLOYMENT WORKER -->',()=>'<script id="deploymentWorker" type="text/plain">\n'+
     read('fflate-0.8.3.js')+'\n;\n'+core+'\n'+psadt+'\n'+read('project-zip.js')+'\n'+read('worker.js')+'\n</script>')
   .replace('/*DEPLOYMENT CORE*/',()=>core)
-  .replace('/*DEPLOYMENT UI*/',()=>[read('documentation.js'),read('lifecycle.js'),read('wizard.js'),read('project.js'),read('winget.js')].join('\n'))
+  .replace('/*DEPLOYMENT UI*/',()=>[read('documentation.js'),read('lifecycle.js'),read('wizard.js'),read('project.js'),read('winget.js'),read('scan.js')].join('\n'))
   .replace('<!-- TOOLKIT ARCHIVE -->',()=>'<script id="toolkit" type="text/plain">'+archive.toString('base64')+'</script>')
   .replace('<!-- LICENSES -->',()=>[
     '<!-- EZADT and PSAppDeployToolkit 4.1.8 (LGPL-3.0-or-later)',

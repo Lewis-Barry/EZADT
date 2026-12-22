@@ -119,15 +119,17 @@ function removalLines(r) {
     }
     case 1:{
       const {find,select,run}=installedAppUninstall(r);
+      const quiet='$app.QuietUninstallStringFilePath';
+      const uninstaller=r.nsis?'$(if ('+quiet+') { '+quiet+' } else { $app.UninstallStringFilePath })':quiet;
       return [
         find,
         'if ($matchesFound.Count) {',
         "    if ($matchesFound.Count -ne 1) { throw 'Multiple installed apps match. Check the "+(r.key?'uninstall key':'name and publisher')+".' }",
         '    '+select,
-        "    if (!$app.WindowsInstaller -and !$app.QuietUninstallStringFilePath) { throw 'No silent uninstaller found.' }",
+        '    if (!$app.WindowsInstaller -and !'+uninstaller+") { throw 'No "+(r.nsis?'':'silent ')+"uninstaller found.' }",
         "    if ($app.WindowsInstaller -and !$app.ProductCode) { throw 'Missing MSI product code.' }",
         ...(r.blocked?.length?[
-          '    if (!$app.WindowsInstaller -and [IO.Path]::GetFileName($app.QuietUninstallStringFilePath) -in @('+r.blocked.map(psLiteral).join(', ')+')) {',
+          '    if (!$app.WindowsInstaller -and [IO.Path]::GetFileName('+uninstaller+') -in @('+r.blocked.map(psLiteral).join(', ')+')) {',
           "        throw 'The list of blocked apps includes the silent uninstaller. Change Close applications.'",
           '    }'
         ]:[]),

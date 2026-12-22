@@ -111,10 +111,14 @@ function Get-ADTApplication {
         PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\Software\Editor'
         WindowsInstaller = $false
         QuietUninstallStringFilePath = $script:uninstaller
+        UninstallStringFilePath = $script:loudUninstaller
       }
     }
 }
-function Uninstall-ADTApplication { [pscustomobject]@{ ExitCode = $script:childCode } }
+function Uninstall-ADTApplication($InstalledApplication, $AdditionalArgumentList) {
+    $script:added = $AdditionalArgumentList
+    [pscustomobject]@{ ExitCode = $script:childCode }
+}
 $adtSession | Add-Member ScriptMethod SetExitCode { param($code) $script:sessionCode = $code }
 $adtSession | Add-Member ScriptMethod GetExitCode { $script:sessionCode }
 $adtSession.AppSuccessExitCodes = @(0,42)
@@ -140,6 +144,25 @@ try {
     throw 'Accepted a blocked uninstaller'
 } catch {
     if ($_.Exception.Message -notlike '*blocked apps*') { throw }
+}
+# An NSIS app may register only an uninstaller that shows a window.
+$nsis = [scriptblock]::Create($cases.nsis)
+$script:childCode = 0
+foreach ($case in @(@('fixture.exe','loud.exe',$null,''), @('','loud.exe','/S',''), @('','Editor.exe',$null,'*blocked apps*'), @('','',$null,'*No uninstaller found*'))) {
+    $script:uninstaller, $script:loudUninstaller, $expected, $message = $case
+    $script:added = $null
+    $problem = ''
+    try { & $nsis } catch { $problem = $_.Exception.Message }
+    if ($script:added -ne $expected -or $(if ($message) { $problem -notlike $message } else { $problem })) { throw "Wrong NSIS removal for '$($case[0])' and '$($case[1])': $problem" }
+}
+# Other installers never run an uninstaller that shows a window.
+$script:uninstaller = ''
+$script:loudUninstaller = 'loud.exe'
+try {
+    & $remove
+    throw 'Ran an uninstaller that is not silent'
+} catch {
+    if ($_.Exception.Message -notlike '*No silent uninstaller*') { throw }
 }
 $script:uninstaller = 'fixture.exe'
 foreach ($script:childCode in @(0,42,3010,1641,1618,1603)) {

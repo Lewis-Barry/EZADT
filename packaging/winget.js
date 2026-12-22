@@ -25,7 +25,10 @@ function wingetCandidates(rows,{name,publisher,file}){
       if(vendor.length>2&&owner.length>2&&(vendor.includes(owner)||owner.includes(vendor)))score++
       found.push({row,score,gap:Math.abs(title.length-key.length)})
     }
-    if(found.length)return found.sort((a,b)=>b.score-a.score||a.gap-b.gap).slice(0,5).map(x=>x.row)
+    if(!found.length)continue
+    found.sort((a,b)=>b.score-a.score||a.gap-b.gap)
+    // Sure when the app name matches in full and no other package scores as high. A file name is only a hint.
+    return found.slice(0,5).map(({row,score},n)=>({...row,sure:!i&&!n&&score>3&&score>(found[1]?.score??0)}))
   }
   return []
 }
@@ -61,7 +64,7 @@ function wingetChoice({root,installers},{file,arch,system}){
   const name=file.split('\\').pop().toLowerCase(),scope=system?'machine':'user'
   const served=x=>{try{return decodeURIComponent((x.InstallerUrl||'').split(/[?#]/)[0].split('/').pop()).toLowerCase()}catch{return ''}}
   const entries=installers.map(x=>({...root,...x,InstallerSwitches:{...root.InstallerSwitches,...x.InstallerSwitches},
-    AppsAndFeaturesEntries:{...root.AppsAndFeaturesEntries,...x.AppsAndFeaturesEntries}})).filter(x=>['exe','inno','nullsoft','burn'].includes(x.InstallerType))
+    AppsAndFeaturesEntries:{...root.AppsAndFeaturesEntries,...x.AppsAndFeaturesEntries}})).filter(x=>(/\.msi$/.test(name)?['msi','wix']:['exe','inno','nullsoft','burn']).includes(x.InstallerType))
   const named=entries.filter(x=>served(x)===name)
   const rank=x=>(x.Architecture===arch.toLowerCase()?3:0)+(x.Scope===scope?2:x.Scope?0:1)
   const best=(named.length?named:entries).sort((a,b)=>rank(b)-rank(a))[0]
@@ -69,7 +72,7 @@ function wingetChoice({root,installers},{file,arch,system}){
   return {version:root.PackageVersion||'',args:silent?[silent,switches.Custom].filter(Boolean).join(' '):'',match:named.length?'file':'name',
     name:best?.AppsAndFeaturesEntries.DisplayName||'',publisher:best?.AppsAndFeaturesEntries.Publisher||'',
     // For these installer types winget's ProductCode is the key name under Uninstall.
-    key:best?.AppsAndFeaturesEntries.ProductCode||best?.ProductCode||'',scope:best?.Scope||''}
+    key:best?.AppsAndFeaturesEntries.ProductCode||best?.ProductCode||'',scope:best?.Scope||'',type:best?.InstallerType||''}
 }
 
 let wingetIndex
@@ -81,6 +84,45 @@ async function wingetRead(url,optional){
   if(optional&&response.status===404)return null
   throw Error()
 }
+function wingetMatches(file){
+  wingetIndex??=wingetRead(wingetIndexUrl).then(wingetRows)
+  wingetIndex.catch(()=>wingetIndex=null)
+  return wingetIndex.then(rows=>wingetCandidates(rows,{name:values.Name,publisher:values.Publisher,file}))
+}
+async function wingetResult(row,file,picked){
+  let text
+  for(const version of new Set([values.Version.trim()||row.version,row.version]))if(text=await wingetRead(wingetManifestUrl(row.id,version),true))break
+  const result={id:row.id,...(text?wingetChoice(wingetManifest(text),{file,arch:values.Architecture,system:systemInstall()}):{version:row.version,args:'',match:'name',name:'',publisher:''})}
+  return {...result,sure:picked||row.sure||result.match==='file'}
+}
+// A file scan also checks for a user install and an uninstall key. It reports nothing else, including a failed lookup.
+const wingetScopes=new WeakMap()
+const wingetFound=()=>winget()?.result||wingetScopes.get(sourceFiles[primary])
+// The installer rarely removes its own app. An uninstall key finds the uninstaller Windows runs, so it becomes the default
+// until the user chooses a method. Names alone are unreliable: Signal registers as Signal 8.39.3.
+function wingetApply(){
+  const found=wingetFound(),r=removal()
+  if(!found||!r||method()!=='exe'||r.source==='user'||scanned()?.step==='busy')return false
+  const use=!!(found.sure&&found.key),before=r.source==='winget'
+  if(before?use&&r.key===found.key:!use||r.choice!==2||r.files[2]!==primary||r.args[2]?.trim())return false
+  for(const k of ['source','nsis','name','vendor','key'])delete r[k]
+  r.choice=2
+  if(use)setInstalledApp(found,'winget')
+  if(page!==3)return false
+  show(3)
+  $('#removeMethod')?.focus?.()
+  return true
+}
+async function wingetScopeCheck(){
+  const file=sourceFiles[primary],path=files[primary]
+  if(winget()?.result)return
+  try{
+    const [row]=await wingetMatches(path)
+    if(!row)return
+    wingetScopes.set(file,await wingetResult(row,path))
+  }catch{return}
+  if(sourceFiles[primary]===file&&!wingetApply())wingetPaint()
+}
 // One lookup serves Installation and Uninstallation. On Installation it fills the field, so the usual case takes one press.
 async function wingetLookup(pick){
   const file=sourceFiles[primary],path=files[primary],old=winget(),from=page
@@ -90,21 +132,15 @@ async function wingetLookup(pick){
   wingetPaint()
   try{
     if(pick==null){
-      wingetIndex??=wingetRead(wingetIndexUrl).then(wingetRows)
-      wingetIndex.catch(()=>wingetIndex=null)
-      state.rows=wingetCandidates(await wingetIndex,{name:values.Name,publisher:values.Publisher,file:path})
+      state.rows=await wingetMatches(path)
     }
     const row=state.rows[state.pick]
-    if(row){
-      let text
-      for(const version of new Set([values.Version.trim()||row.version,row.version]))if(text=await wingetRead(wingetManifestUrl(row.id,version),true))break
-      state.result={id:row.id,...(text?wingetChoice(wingetManifest(text),{file:path,arch:values.Architecture,system:systemInstall()}):{version:row.version,args:'',match:'name',name:'',publisher:''})}
-    }
+    if(row)state.result=await wingetResult(row,path,pick!=null)
     state.step=row?'done':'none'
   }catch{
     state.step='error'
   }
-  if(sourceFiles[primary]!==file||winget()!==state)return
+  if(sourceFiles[primary]!==file||winget()!==state||wingetApply())return
   const args=state.result?.args
   if(from===2&&page===2&&(args||old?.applied))wingetFill(args||state.previous,!!args)
   else wingetPaint()
@@ -127,42 +163,48 @@ function wingetAct(){
 }
 function wingetButton(){
   const state=winget()
-  if(page===3)return state?.step==='done'?['Use Installed app','Use Installed app']:['Suggest','Suggest uninstall method']
-  return state?.applied?['Undo','Undo suggested arguments']:['Suggest','Suggest arguments']
+  if(page===3)return state?.step==='done'?['Use Installed app','Use Installed app']:['Ask WinGet','Ask WinGet for an uninstall method']
+  return state?.applied?['Undo','Undo suggested arguments']:['Ask WinGet','Ask WinGet for arguments']
 }
 function wingetPanel(){
   const state=winget()
-  if(!state)return 'Reads winget-pkgs on GitHub.'
-  if(state.step==='busy')return 'Searching winget for '+esc(state.name)
-  if(state.step==='error')return guidance('The winget lookup failed. Check your connection and try again.','error')
-  if(state.step==='none')return esc('No winget package matches '+state.name+'. Check the vendor’s documentation for silent arguments.')
-  if(page===3)return 'winget removes this app with the uninstaller it registers in Windows. Installed app does the same.'
+  if(!state)return wingetScopeNote()
+  if(state.step==='busy')return 'Searching WinGet for '+esc(state.name)
+  if(state.step==='error')return guidance('The WinGet lookup failed. Check your connection and try again.','error')
+  if(state.step==='none')return esc('No WinGet package matches '+state.name+'. Check the vendor’s documentation for silent arguments.')
+  if(page===3)return 'WinGet removes this app with the uninstaller it registers in Windows. Installed app does the same.'+wingetScopeNote()
   const result=state.result
-  const id=state.rows.length>1?'<select id="wingetPick" aria-label="winget package" onchange="wingetLookup(+this.value)">'+
+  const id=state.rows.length>1?'<select id="wingetPick" aria-label="WinGet package" onchange="wingetLookup(+this.value)">'+
     state.rows.map((x,i)=>'<option value="'+i+'"'+(i===state.pick?' selected':'')+'>'+esc(x.id)+'</option>').join('')+'</select>':esc(result.id)
-  return id+' '+esc(result.version)+(result.args?' on winget · '+(result.match==='file'?'file name matches':'matched by name. Check this is your app.'):
-    ' on winget lists no silent arguments for this installer.')+wingetScopeNote()
+  return id+' '+esc(result.version)+(result.args?' on WinGet · '+(result.match==='file'?'file name matches':'matched by name. Check this is your app.'):
+    ' on WinGet lists no silent arguments for this installer.')+wingetScopeNote()
 }
 function wingetPaint(){
   const box=$('#winget'),button=$('#wingetAct')
-  if(!box||!button)return
+  if(!box)return
   box.innerHTML=wingetPanel()
-  ;[button.textContent,button.ariaLabel]=wingetButton()
+  if(button)[button.textContent,button.ariaLabel]=wingetButton()
 }
 // The arguments field with the button attached and its helper line underneath.
 function wingetField(key){
   const [text,label]=wingetButton()
   return '<div class="field"><label for="wingetArgs">'+fieldLabel(key)+'</label><span class="winget-input"><input id="wingetArgs" data-key="'+key+'" oninput="update(this)" value="'+esc(values[key]??'')+'">'+
-    '<button class="outline" id="wingetAct" aria-label="'+label+'" onclick="wingetAct()">'+text+'</button></span></div>'+
-    '<div class="field winget-field"><span></span><div id="winget" class="winget" role="status">'+wingetPanel()+'</div></div>'
+    scanButton()+'<button class="outline" id="wingetAct" aria-label="'+label+'" onclick="wingetAct()">'+text+'</button></span></div>'+
+    scanResults()
 }
-function useInstalledApp(){
-  const result=winget().result,r=removal()
+function setInstalledApp(result,source){
+  const r=removal()
   delete r.previousExecutable
+  r.source=source
   r.choice=1
   if(result.name)r.name=result.name
   if(result.publisher)r.vendor=result.publisher
   if(result.key)r.key=result.key
+  delete r.nsis
+  if(result.type==='nullsoft')r.nsis='yes'
+}
+function useInstalledApp(){
+  setInstalledApp(winget().result,'user')
   show(3)
   $('#removeMethod')?.focus?.()
 }
@@ -170,7 +212,9 @@ function useInstalledApp(){
 let scopeChanged=false
 function wingetScopeNote(){
   if(scopeChanged)return guidance('Package type changed to user install','success')
-  return winget()?.result?.scope==='user'&&systemInstall()?guidance('WinGet lists this as a user install. You have it set to System in Package Information','warning',
+  // The check that runs with a file scan reports after the scan.
+  const result=winget()?.result||scanned()?.step!=='busy'&&wingetFound()
+  return result?.scope==='user'&&systemInstall()?guidance('WinGet lists '+result.id+' as a user install. You have it set to System in Package Information','warning',
     '<button class="outline right" aria-label="Change install behaviour to User" onclick="wingetUseUser()">Change</button>'):''
 }
 function wingetUseUser(){
@@ -181,5 +225,5 @@ function wingetUseUser(){
   show(page)
   scopeChanged=false
   $('main').scrollTop=top
-  $(page===3?'#removeMethod':'#wingetAct')?.focus?.({preventScroll:true})
+  $(page===3?'#removeMethod':method()==='msi'?'#scanFile':'#wingetAct')?.focus?.({preventScroll:true})
 }

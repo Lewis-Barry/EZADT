@@ -1,6 +1,6 @@
 // Read only the MSI database streams needed for Package information. The worker
 // reads aligned blocks on demand so an embedded installer cabinet stays on disk.
-function msiMetadata(size,read){
+function msiMetadata(size,read,scan){
   const check=ok=>{if(!ok)throw Error('Invalid or unsupported MSI metadata.')}
   const u16=(b,p)=>b.getUint16(p,true)
   const u32=(b,p)=>b.getUint32(p,true)
@@ -107,13 +107,15 @@ function msiMetadata(size,read){
     check(offset<=data.byteLength)
     offsets[++index]=offset
   }
-  function cell(n){
-    const p=n*width,id=u16(props,p)+(width===3?props.getUint8(p+2)*65536:0)
+  function text(view,p){
+    const id=u16(view,p)+(width===3?view.getUint8(p+2)*65536:0)
     check(id<index)
     const length=offsets[id+1]-offsets[id]
     if(length>2048)return ''
     return decoder.decode(new Uint8Array(data.buffer,offsets[id],length)).trim()
   }
+  const cell=n=>text(props,n*width)
+  if(scan)return msiChoices()
   const fields=new Map([['ProductName','Name'],['Manufacturer','Publisher'],['ProductVersion','Version'],
     ['ProductCode','ProductCode'],['UpgradeCode','UpgradeCode']])
   const result={}
@@ -145,4 +147,29 @@ function msiMetadata(size,read){
     }catch{ /* Unsupported platform metadata. The user can still set Architecture. */ }
   }
   return result
+
+  // Features and the properties a command line can set. Tables store one column after another.
+  function msiChoices(){
+    function choices(name,row,record){
+      if(!streams.get(table(name))?.size)return []
+      const view=stream(table(name),4*1024*1024),count=view.byteLength/row
+      check(Number.isInteger(count))
+      return Array.from({length:count},(_,i)=>record(view,(offset,step=width)=>offset*count+i*step))
+    }
+    const values=new Map(Array.from({length:rows},(_,i)=>[cell(i),cell(rows+i)]))
+    const level=+values.get('INSTALLLEVEL')||1
+    const features=choices('Feature',5*width+6,(view,at)=>{
+      const n=u16(view,at(4*width+2,2))-0x8000
+      return {name:text(view,at(0)),title:text(view,at(2*width)),on:n>0&&n<=level}
+    })
+    // Windows Installer sets these itself when it finds a related product.
+    const skip=new Set([...choices('Upgrade',6*width+4,(view,at)=>text(view,at(5*width+4))),...features.map(x=>x.name),
+      'ADDLOCAL','REMOVE','REBOOT','REBOOTPROMPT','PATCH','TRANSFORMS','TRANSFORMSSECURE','UILEVEL','TARGETDIR','SOURCEDIR'])
+    const names=new Set([...values.keys(),...(values.get('SecureCustomProperties')||'').split(';'),
+      ...choices('Directory',3*width,(view,at)=>text(view,at(0)))])
+    // A value with [brackets] is resolved during setup and cannot be passed on the command line.
+    const properties=[...names].filter(x=>/^[A-Z][A-Z0-9_.]*$/.test(x)&&!skip.has(x)&&!/^(?:AI_|ARP|MSI|WIX)/.test(x))
+      .map(name=>({name,value:/[[\x00-\x1f]/.test(values.get(name)||'')?'':values.get(name)||''}))
+    return {features,properties}
+  }
 }

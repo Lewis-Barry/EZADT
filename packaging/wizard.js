@@ -30,7 +30,7 @@ function deploymentOptions(){
       scope:values['Install behaviour'],
       blocked:r.choice===1&&plans[1].close&&close.block?close.apps.map(a=>a.name.trim()+'.exe'):[],
       args:r.choice===0?d.removeArgs:r.args[r.choice]||'',command:removeCommand(),
-      name:removeName(),vendor:removeVendor(),key:removeKey(),path:r.path??copiedPath()},
+      name:removeName(),vendor:removeVendor(),key:removeKey(),nsis:nsisApp(),path:r.path??copiedPath()},
     plans,brand:{...brand,appIcon:deploymentLogo(brand),darkIcon:darkCompanyLogo(brand)},
     close:{...close,message:close.messageEdited?message(close.message):close.message},
     restart:{...restart,message:message(restart.message)},

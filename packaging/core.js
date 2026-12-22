@@ -77,13 +77,15 @@ function msiProperties(args) {
 // Shared by the wizard preview and the generated script, so the preview shows what runs.
 function installedAppUninstall(r) {
   const hive=r.scope==='User'?'HKEY_CURRENT_USER':'HKEY_LOCAL_MACHINE';
+  const uninstall="Uninstall-ADTApplication -InstalledApplication $app -PassThru -IgnoreExitCodes '*' -ErrorAction Stop";
   return {
     // An uninstall key name is exact. Display names and publishers vary between releases.
     find:'$matchesFound = @(Get-ADTApplication '+(r.key?'':'-Name '+psLiteral(r.name)+' -NameMatch Exact ')+'-IncludeUpdatesAndHotfixes'+
       ' | Where-Object { '+(r.key?'$_.PSChildName -eq '+psLiteral(r.key)+' -and ':r.vendor?'$_.Publisher -eq '+psLiteral(r.vendor)+' -and ':'')+
       '$_.PSPath -like '+psLiteral('*Registry::'+hive+'\\*')+' })',
     select:'$app = $matchesFound[0]',
-    run:"$removed = Uninstall-ADTApplication -InstalledApplication $app -PassThru -IgnoreExitCodes '*' -ErrorAction Stop"
+    // Many NSIS apps register no silent uninstaller. Theirs still accept /S.
+    run:'$removed = '+(r.nsis?'if ($app.WindowsInstaller -or $app.QuietUninstallStringFilePath) { '+uninstall+' } else { '+uninstall+" -AdditionalArgumentList '/S' }":uninstall)
   };
 }
 function matchingMsiUninstall(args) {
