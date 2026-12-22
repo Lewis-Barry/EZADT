@@ -60,6 +60,14 @@ foreach ($case in @(@('', 'Install'), @('2.1','Patch'), @('2.2',''), @('3.0','')
     & $install
     if ($script:operation -ne $case[1]) { throw "Wrong patch operation for $($case[0])" }
 }
+$install = [scriptblock]::Create($cases.update)
+foreach ($case in @(@('', 'Install'), @('2.0','Repair'), @('2.1','Install'), @('3.0','Install'))) {
+    $script:version = $case[0]
+    $script:operation = ''
+    & $install
+    if ($script:operation -ne $case[1]) { throw "Wrong MSI update operation for $($case[0])" }
+}
+$install = [scriptblock]::Create($cases.patch)
 $script:failedPatch = $true
 $script:version = '2.1'
 try {

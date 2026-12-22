@@ -2,7 +2,7 @@
 
 Easy App Deployment Toolkit
 
-[Open EZADT](https://lewis-barry.github.io/EZADT/) to create a Win32 app package with PSAppDeployToolkit 4.1.8. Your browser builds and encrypts the package without uploading your files or connecting to Intune. Closing or reloading the tab clears the current files and settings.
+[Open EZADT](https://lewis-barry.github.io/EZADT/) to create a Win32 app package with PSAppDeployToolkit 4.1.8. Your browser builds and encrypts the package without uploading your files or connecting to Intune. Closing or reloading the tab clears the current files and settings. The browser asks first until you download the package or its source ZIP.
 
 ## Field help
 
@@ -48,7 +48,7 @@ The project file is exclusive to the source ZIP. It can contain scripts, argumen
 
 ## Detection and removal
 
-- **MSI releases.** The wizard defaults to **MSI product code** when the MSI provides one. Detection checks that code and the version rule. Removal targets that product code. Select **MSI upgrade code** to include related releases when the MSI provides both codes. Detection and removal then look for one related product matching the publisher, version, account and registry view. Multiple matches stop removal. Use **Edition text** to require a fixed part of the installed name when editions share an upgrade code. A friendly app name can differ from the installed name. Switching targets resets the detection rule.
+- **MSI releases.** The wizard defaults to **MSI product code** when the MSI provides one. Detection checks that code and the version rule. Removal targets that product code. If an older version with the same product code is installed, the package reinstalls it from the new MSI. Windows keeps the original transform during that update. To apply a different one, remove the app first. Select **MSI upgrade code** to include related releases when the MSI provides both codes. Detection and removal then look for one related product matching the publisher, version, account and registry view. Multiple matches stop removal. Use **Edition text** to require a fixed part of the installed name when editions share an upgrade code. A friendly app name can differ from the installed name. Switching targets resets the detection rule.
 - **Patches.** Select an MSP alongside an MSI and enter the version that Windows will report after patching. A fresh installation applies both files. An existing product below the target version receives the patch. The wrapper checks the resulting version. Default removal uninstalls the product. A standalone MSP needs an installed base product, its product code, the patched version and a vendor-supported removal command. For patches that leave the version unchanged, use a custom command and a patch-specific detection script. Check any identity changes from transforms manually. Reselect any replaced MST or MSP.
 - **Installed apps.** Match the app's key name under Uninstall in the registry, or the exact name and publisher, in the install account. A key name stays the same when the publisher or display name changes. Devices without the app are skipped. Removal stops on multiple matches and requires a quiet uninstaller for an EXE. Use **User** for HKCU or profile locations. A 32-bit PowerShell installation defaults to a 32-bit removal host and registry value check. You can override these separately.
 - **Files and markers.** Copying a file links detection and removal to its destination. SHA-256 checks its contents. Choose **File exists** if the app changes the file. Accept a suggested registry value or shortcut only if the package owns it. That choice adds cleanup after removal. When the MSI product or installed app is known, the marker check also requires its registration.
@@ -71,7 +71,7 @@ Repeat with a previous version and a newer release. Test any MST and MSP on both
 
 ## Packaging limits
 
-- Add up to 4,000 source files. The toolkit files do not count towards this limit. Available browser memory limits the package size. Peak memory can be several times the input size. Empty folders, links and file permissions are omitted.
+- Add up to 4,000 source files. The toolkit files do not count towards this limit. The compressed files must fit within 2 GB. Available browser memory may impose a smaller limit. Peak memory can be several times the input size. Empty folders, links and file permissions are omitted.
 - Check the app metadata, detection paths, installer arguments and process names yourself. The MSI reader skips transforms and patches. Enter missing details manually if the database or its text encoding is unsupported. The browser does not sign your generated script or run Windows installers. Test custom code, user-context installs, exit codes, prompts and restart behaviour on Windows before assigning the app.
 - Treat both downloads as sensitive. The Intune package includes its content keys. Keep credentials, private keys, logs and unrelated files out of the source folder.
 - The site uses the ProfileVersion1 format with the 1.8.7.0 metadata layout. It runs independently of Microsoft's Content Prep Tool.
@@ -82,10 +82,10 @@ Repeat with a previous version and a newer release. Test any MST and MSP on both
 
 Run `node preview.cjs` and open the URL it prints. The server uses port 4173 when available. The wizard includes its assets and workers. The project path matches GitHub Pages.
 
-The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git and runs the packaging, Chromium and Windows PowerShell tests on pull requests and pushes to `main` that affect the app, tests or workflow. The workflow publishes only on a manual run from `main`. It stages only `index.html`, which includes the app assets and licence notices. Keep installers and generated packages out of the repository.
+The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git and runs the packaging, Chromium and Windows PowerShell tests on pull requests and pushes to `main` that affect the app, tests or workflow. A push to `main` that changes those files publishes the site as soon as the checks pass. The workflow stages only `index.html`, which includes the app assets and licence notices. Keep installers and generated packages out of the repository.
 
 1. Once the workflow is on `main`, open **Settings > Pages** and choose **GitHub Actions** as the source. A branch source has its own automatic publishing rules.
-2. In **Actions > GitHub Pages**, select **Run workflow** on `main`.
+2. Push to `main`. To publish without a new commit, open **Actions > GitHub Pages** and select **Run workflow** on `main`.
 3. Open the deployment URL. Build a test package and compare the package SHA-256 with the settings download.
 
 ## Development

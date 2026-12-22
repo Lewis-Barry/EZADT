@@ -198,6 +198,7 @@ try{
   await drop.dispose()
   await page.getByText(/no saved settings/).waitFor()
   assert.equal(await loc('.sources tbody tr').count(),1)
+  page.once('dialog',d=>d.accept())
   await click('Clear list')
   await pick('Open project',input('invalid.zip',Buffer.from(zip.zipSync({...legacy,'Files/../test':Buffer.from('x')}))))
   await page.getByText(/Cannot read this ZIP/).waitFor()

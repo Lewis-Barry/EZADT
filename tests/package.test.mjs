@@ -78,6 +78,12 @@ test('prefers a PSADT launcher to other setup files, keeps all subfolders',async
   assert.equal(chooseSetup(items),'Invoke-AppDeployToolkit.exe');
   await verify(items,chooseSetup(items));
 });
+test('a compressed archive over 2 GB stops with the limit',async()=>{
+  // A stand-in reports the size, so the test needs no real 2 GB file.
+  const huge={...zip,Zip:class{constructor(ondata){this.ondata=ondata}add(){this.ondata(null,{length:2e9+1},false)}end(){}},ZipDeflate:class{push(){}}};
+  const pack=new Function('fflate','self',read('core.js')+'\n'+read('worker.js')+'\nreturn createPackage')(huge,{});
+  await assert.rejects(pack([item('setup.exe')],'setup.exe'),/exceed 2 GB/);
+});
 test('invalid input and missing setup stop packaging',async()=>{
   for (const path of ['../bad','Apps/../file','x/./file','CON.txt','a//b','d:/file','f/COM1','NUL','bad\\file','f/.','a.','/bad'])assert.throws(()=>checkFiles([item(path)]));
   for(const pair of [['A','a'],['A','a/file'],['a/file','A'],['a/é','a/e\u0301']])assert.throws(()=>checkFiles(pair.map(x=>item(x))));
@@ -214,6 +220,23 @@ test('worker rejects corrupt templates and missing targets',async()=>{
   sample.entries=sample.entries.slice(1);
   assert.match((await runWorker(sample)).error,/setup file/);
 });
+test('an ordinary ZIP with a comment or many entries stays a source file',async()=>{
+  const open=async bytes=>{
+    let result;
+    const self={...shared,postMessage(v){result=v;}};
+    self.self=self;
+    runInNewContext(workerSource,self);
+    await self.onmessage({data:{openProject:new Blob([bytes])}});
+    return result;
+  };
+  const plain=Buffer.from(zip.zipSync({'tool/app.exe':Buffer.from('x')}));
+  // GitHub source downloads end with the commit ID as a comment.
+  const comment=Buffer.concat([plain,Buffer.alloc(40,'a')]);
+  comment.writeUInt16LE(40,plain.length-2);
+  const many=zip.zipSync(Object.fromEntries(Array.from({length:4300},(_,i)=>['d/'+i,new Uint8Array(1)])));
+  for(const bytes of [plain,comment,many])assert.deepEqual({...await open(bytes)},{ordinary:true});
+  assert.match((await open(Buffer.from('not a ZIP'))).error,/Cannot read this ZIP/);
+});
 test('MSI wizard maps nested files, user scope, escaped data, stages and selected dialogs',async()=>{
   const {entries,settings,issues}=wizard(`
     addFiles([item("Tools/O'Brien.msi"),item("Custom.mst"),item("Updates/1.msp"),item("settings.ini")])
@@ -318,6 +341,28 @@ test('clearing the list resets settings and incomplete choices block creation',(
   assert(state.issues.some(x=>x.step===3));
 });
 
+test('clearing the list or leaving the page asks before discarding work',()=>{
+  const state=runWizard(`
+    const asked=[]
+    let answer=false,reload
+    const leaving=()=>{let stopped=false;onbeforeunload({preventDefault(){stopped=true}});return stopped}
+    globalThis.window={confirm(text){asked.push(text);return answer}}
+    globalThis.location={reload(){reload=leaving()}}
+    const empty=leaving()
+    loadFixture()
+    const unsaved=leaving()
+    clearList()
+    const kept=active.length
+    answer=true
+    clearList()
+    const left=active.length
+    loadFixture()
+    resetPreview()
+    ;({empty,unsaved,kept,left,reload,asked:asked.length})
+  `)
+  // Start over has its own question, so the browser must not ask again.
+  assert.deepEqual({...state},{empty:false,unsaved:true,kept:3,left:0,reload:false,asked:3})
+})
 test('removing the target file selects the only installer left',()=>{
   const pick=left=>runWizard(`addFiles([item('Old.exe')]);addFiles([${left}]);selected=()=>[0];remove();files[primary]`)
   assert.equal(pick("item('New.exe')"),'New.exe')
@@ -624,6 +669,13 @@ test('installed app lookup shares scope and identity and preserves uninstaller r
   assert.equal(state.settings.removal.command,'Uninstalls '+state.settings.removal.name+' by Contoso from the device. Runs the silent uninstaller the app registered in Windows.')
   problem(wizard(base+"removal().choice=1;removal().key='Software\\\\Editor'"),3,/key name/)
 })
+test('an MSI update that keeps its product code reinstalls over the older version',()=>{
+  const setup=base+"addFiles([item('Corp.mst')]);draft().transform=1;draft().metadata="+JSON.stringify({Version:'2.1',ProductCode:product})+';'
+  const body=deployment(wizard(setup))
+  assert.match(body,/if \(\$olderProduct\) \{\s+Start-ADTMsiProcess -Action Repair -RepairMode Reinstall -RepairFromSource [^\n]+Editor\.msi'\) -ErrorAction Stop\s+\} else \{\s+Start-ADTMsiProcess -Action Install [^\n]+-Transforms/)
+  // Without a readable version there is nothing to compare.
+  assert.doesNotMatch(deployment(wizard(base)),/-Action Repair/)
+})
 test('PowerShell removal inherits host and policy and supports an independent override',()=>{
   const setup=base+String.raw`
     addFiles([item('Install.ps1'),item('Remove.ps1')]);selectTarget(1)
@@ -660,6 +712,7 @@ test('PowerShell parses generated scripts and exercises the deployment branches'
     const related=wizard(base+'draft().metadata='+JSON.stringify({
       ProductCode:product,UpgradeCode:upgrade,Publisher:'Contoso'
     })+";resetIdentity();values['Detection method']='MSI upgrade code'")
+    const update=wizard(base+'draft().metadata='+JSON.stringify({Version:'2.1',ProductCode:product}))
     const copy=wizard(base+String.raw`
       draft().method='copy';draft().destination='%PACKAGER_TEST_ROOT%\\files'
       draft().digest='${sha('sample')}'
@@ -675,13 +728,13 @@ test('PowerShell parses generated scripts and exercises the deployment branches'
       draft().stages[3].items.push({kind:'unset',key:'HKLM\\Software\\Contoso',name:'Ready'},{kind:'delete',path:'C:\\Contoso\\App.lnk'})
     `)
     assert.equal(full.issues.length,0,JSON.stringify(full.issues))
-    const scripts=[family,patch,installed,dword,wizard(),x86,copy,full]
+    const scripts=[family,patch,installed,dword,wizard(),x86,update,copy,full]
       .flatMap(s=>[s.detection,deployment(s)])
     const result=spawnSync(pwsh,['-NoProfile','-NonInteractive','-File','tests/lifecycle.ps1'],{
       input:JSON.stringify({
         module:text(template['PSAppDeployToolkit/PSAppDeployToolkit.psm1']),
         version:runWizard("readVersion('$installed')+' -ge [version]'+psLiteral(padVersion('1.2.3.0'))"),
-        scripts,copy:copy.detection,installed:installed.detection,related:related.detection,product,failure,patch:runtime.installationLines(patch.settings).join('\n'),
+        scripts,copy:copy.detection,installed:installed.detection,related:related.detection,product,failure,patch:runtime.installationLines(patch.settings).join('\n'),update:runtime.installationLines(update.settings).join('\n'),
         family:family.settings.removal.family.join('\n'),
         remove:runtime.removalLines(installed.settings.removal).join('\n')
       }),encoding:'utf8'
@@ -781,7 +834,7 @@ test('winget lookup matches packages by name and reads silent arguments from man
   assert.deepEqual({...pick(sumatra,'SumatraPDF-3.6.1-64-install.exe')},
     {version:'3.6.1',args:'-s -allusers -install -with-preview',match:'file',name:'',publisher:'',key:'',scope:'machine'})
   assert.equal(pick(sumatra,'Tools\\sumatrapdf-3.6.1-64-INSTALL.exe',false).args,'-s -install -with-preview')
-  const renamed=pick(sumatra,'Reader.exe',true,'arm64')
+  const renamed=pick(sumatra,'Reader.exe',true,'ARM64')
   assert.equal(renamed.match,'name')
   assert.equal(renamed.args,'-s -allusers -install -with-preview')
   assert.equal(pick('7zip.7zip','7z2606-x64.exe').args,'/S')
@@ -792,6 +845,9 @@ test('winget lookup matches packages by name and reads silent arguments from man
   // Claude installs per user only. Its product code is the uninstall key name.
   assert.deepEqual({...pick('Anthropic.Claude','Claude-be6e82c95ab7bafdada597dc61e8c231289b62a4.exe')},
     {version:'19.28495.1',args:'--silent',match:'file',name:'',publisher:'',key:'AnthropicClaude',scope:'user'})
+  // The wizard writes ARM64, winget writes arm64.
+  const arm=wingetManifest('Installers:\n- Architecture: x64\n  InstallerType: exe\n  ProductCode: x64\n- Architecture: arm64\n  InstallerType: exe\n  ProductCode: arm64')
+  assert.equal(wingetChoice(arm,{file:'Reader.exe',arch:'ARM64',system:true}).key,'arm64')
   // Root switches apply to every installer.
   assert.equal(pick('Git.Git','Git-2.56.1.2-64-bit.exe').args,'/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART')
 

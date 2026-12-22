@@ -23,9 +23,11 @@ function packageXml(setup, size, fields, appName) {
 async function compress(entries, total, progress) {
   // Add one file at a time. Nested paths are relative to the selected source root.
   const chunks = [];
-  let complete = false, read = 0, percent = -1;
+  let complete = false, read = 0, percent = -1, size = 0;
   const zip = new fflate.Zip((err, data, final) => {
     if (err) throw err;
+    if ((size += data.length) > MAX_ARCHIVE)
+      throw Error('The compressed files exceed 2 GB. Remove unused files or use the Microsoft Win32 Content Prep Tool.');
     chunks.push(data);
     if (final) complete = true;
   });

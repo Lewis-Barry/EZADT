@@ -63,7 +63,7 @@ function wingetChoice({root,installers},{file,arch,system}){
   const entries=installers.map(x=>({...root,...x,InstallerSwitches:{...root.InstallerSwitches,...x.InstallerSwitches},
     AppsAndFeaturesEntries:{...root.AppsAndFeaturesEntries,...x.AppsAndFeaturesEntries}})).filter(x=>['exe','inno','nullsoft','burn'].includes(x.InstallerType))
   const named=entries.filter(x=>served(x)===name)
-  const rank=x=>(x.Architecture===arch?3:0)+(x.Scope===scope?2:x.Scope?0:1)
+  const rank=x=>(x.Architecture===arch.toLowerCase()?3:0)+(x.Scope===scope?2:x.Scope?0:1)
   const best=(named.length?named:entries).sort((a,b)=>rank(b)-rank(a))[0]
   const switches=best?.InstallerSwitches||{},silent=switches.Silent??wingetDefaults[best?.InstallerType]
   return {version:root.PackageVersion||'',args:silent?[silent,switches.Custom].filter(Boolean).join(' '):'',match:named.length?'file':'name',

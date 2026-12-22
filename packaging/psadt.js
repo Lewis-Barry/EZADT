@@ -52,15 +52,27 @@ function deploymentAction(a) {
     default: throw Error('An action is missing. Check the installation and removal steps.');
   }
 }
+function registeredProduct(d,code) {
+  const paths=['','WOW6432Node\\'].map(view=>psLiteral((d.system?'HKLM':'HKCU')+':\\Software\\'+view+'Microsoft\\Windows\\CurrentVersion\\Uninstall\\'+code));
+  return '@(Get-ItemProperty -LiteralPath '+paths.join(', ')+' -ErrorAction SilentlyContinue)';
+}
 function msiInstallation(d,target) {
   const install='Start-ADTMsiProcess -Action Install -FilePath '+target+
     (d.transform?' -Transforms '+windowsPath(d.transform):'')+
     (d.patch?' -Patches '+windowsPath(d.patch):'')+msiProperties(d.args)+' -ErrorAction Stop';
-  if(!d.patch)return [install];
+  if(!d.patch&&!d.update)return [install];
+  // PSADT skips an installed product code. A newer MSI with the same code needs a reinstall from its own source.
+  // Windows Installer reapplies the original transforms and accepts no new ones.
+  if(!d.patch)return [
+    '$olderProduct = '+registeredProduct(d,d.update.product)+' | Where-Object { '+readVersion('$_.DisplayVersion')+' -lt [version]'+psLiteral(padVersion(d.update.version))+' }',
+    'if ($olderProduct) {',
+    '    Start-ADTMsiProcess -Action Repair -RepairMode Reinstall -RepairFromSource -FilePath '+target+msiProperties(d.args)+' -ErrorAction Stop',
+    '} else {',
+    '    '+install,
+    '}'
+  ];
   if(!d.patchProduct||!d.patchedVersion)throw Error('Enter the MSI product code and patched version.');
-  const hive=d.system?'HKLM':'HKCU';
-  const paths=['','WOW6432Node\\'].map(view=>psLiteral(hive+':\\Software\\'+view+'Microsoft\\Windows\\CurrentVersion\\Uninstall\\'+d.patchProduct));
-  const query='@(Get-ItemProperty -LiteralPath '+paths.join(', ')+' -ErrorAction SilentlyContinue)';
+  const query=registeredProduct(d,d.patchProduct);
   const patch='Start-ADTMsiProcess -Action Patch -FilePath '+windowsPath(d.patch)+
     (d.method==='msp'?msiProperties(d.args):'')+' -ErrorAction Stop';
   return [
@@ -229,7 +241,7 @@ async function wrapDeployment(entries,d,archive) {
     for(const path of [d.transform,d.patch])if(path)checkSetup(entries,path.replaceAll('\\','/'));
   }
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',archive)),n=>n.toString(16).padStart(2,'0')).join('');
-  if(hash!==PSADT_SHA256)throw Error('The toolkit checksum does not match. Restore the PSADT 4.1.8 ZIP and try again.');
+  if(hash!==PSADT_SHA256)throw Error('The toolkit checksum does not match. Reload the page and try again.');
   const kit=fflate.unzipSync(new Uint8Array(archive));
   const decode=path=>new TextDecoder().decode(kit[path]);
   const encode=text=>new TextEncoder().encode('\ufeff'+text.replace(/\r?\n/g,'\r\n'));

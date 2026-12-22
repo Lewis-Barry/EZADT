@@ -38,16 +38,18 @@ async function readArchive(file){
   const tooLarge={error:'The project exceeds 2 GiB. Extract the Files folder and add it to a new package.'}
   if(file.size>limit)return tooLarge
   const bytes=new Uint8Array(await file.arrayBuffer())
+  // Read only the names first. An ordinary ZIP can have a comment or any number of entries.
+  const names=new Set()
+  fflate.unzipSync(bytes,{filter:({name})=>{names.add(name)}})
+  if(!names.has(FRONTEND)&&!names.has(projectFile))return {ordinary:true}
   const directory=new DataView(bytes.buffer)
   let cursor=directory.getUint32(bytes.length-6,true),total=0,count=0
   const wanted=new Map()
-  let template=false
   const contents=fflate.unzipSync(bytes,{filter:entry=>{
     const {name,originalSize:size}=entry
     if(++count>MAX_FILES+257||directory.getUint32(cursor,true)!==0x02014b50)throw Error()
     const crc=directory.getUint32(cursor+16,true)
     cursor+=46+directory.getUint16(cursor+28,true)+directory.getUint16(cursor+30,true)+directory.getUint16(cursor+32,true)
-    if(name===FRONTEND)template=true
     if(name!==projectFile&&(!name.startsWith('Files/')||name.endsWith('/')))return false
     total+=size
     if(total>limit)return false
@@ -56,7 +58,6 @@ async function readArchive(file){
     return true
   }})
   if(total>limit)return tooLarge
-  if(!template&&!wanted.has(projectFile))return {ordinary:true}
   const items=[]
   let project
   for(const [name,{size,crc}] of wanted){

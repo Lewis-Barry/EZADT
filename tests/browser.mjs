@@ -5,6 +5,7 @@ import {once} from 'node:events'
 import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {createRequire} from 'node:module'
+import {createServer} from 'node:http'
 import {msiFixture} from './msi-fixture.mjs'
 import preview from '../preview.cjs'
 
@@ -18,7 +19,7 @@ try{
   const errors=[]
   page.on('pageerror',error=>errors.push(error.message))
   page.on('request',req=>{
-    if(/^https?:/.test(req.url())&&(!req.url().startsWith(base)||req.method()!=='GET'))errors.push(req.url())
+    if(/^https?:/.test(req.url())&&(!req.url().startsWith('http://127.0.0.1:')||req.method()!=='GET'))errors.push(req.url())
   })
   const click=name=>page.getByRole('button',{name,exact:true}).click()
   async function download(label){
@@ -235,6 +236,47 @@ try{
     '-DeploymentType Install','-DeploymentType Uninstall'])assert(report.includes(value),value)
   assert.equal(source.bytes.subarray(0,2).toString(),'PK')
   assert.match(script.bytes.toString(),/Editor/)
+  // Leaving asks only while the work exists nowhere else.
+  const dialogs=[]
+  page.on('dialog',d=>{dialogs.push(d.type());return d.accept()})
+  await page.reload()
+  assert.deepEqual(dialogs,[])
+  await addInstaller(installer('Editor.msi','Example'))
+  await page.reload()
+  assert.deepEqual(dialogs,['beforeunload'])
+  // The toolkit arrives last. The wizard works before it does, and a build waits for it.
+  const html=await readFile(new URL('../docs/index.html',import.meta.url),'utf8')
+  const tag='<script id="toolkit" type="text/plain">'
+  const split=html.indexOf(tag)+tag.length+1000
+  let finish,drop
+  const slow=createServer((req,res)=>{
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
+    res.write(html.slice(0,split))
+    finish=()=>res.end(html.slice(split))
+    drop=()=>res.destroy()
+  }).listen(0,'127.0.0.1')
+  try{
+    await once(slow,'listening')
+    await page.goto('http://127.0.0.1:'+slow.address().port+'/',{waitUntil:'commit'})
+    await page.locator('main h1').waitFor()
+    await addInstaller(installer('Editor.msi','Example'))
+    await click('Review package')
+    await click('Create package')
+    await page.locator('#buildStatus').getByText(/Loading PSAppDeployToolkit/).waitFor()
+    finish()
+    await page.getByText('Download settings (.txt)',{exact:true}).waitFor({timeout:30000})
+    await page.goto('http://127.0.0.1:'+slow.address().port+'/',{waitUntil:'commit'})
+    await page.locator('main h1').waitFor()
+    await addInstaller(installer('Editor.msi','Example'))
+    await click('Review package')
+    await click('Create package')
+    drop()
+    await page.locator('#buildStatus.error').waitFor()
+    assert.equal(await page.locator('#buildStatus').textContent(),'The toolkit stopped loading. Check your connection and try again, or reload the page.')
+  }finally{
+    slow.closeAllConnections()
+    slow.close()
+  }
   await page.setViewportSize({width:390,height:844})
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.equal((await page.request.get(base+'packager.html')).status(),404)

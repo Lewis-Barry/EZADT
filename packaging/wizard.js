@@ -19,6 +19,7 @@ function deploymentOptions(){
     system:values['Install behaviour']==='System',arch:values.Architecture==='Architecture independent'?'':values.Architecture,
     target:files[primary],method:kind,args:d.args[kind],ps:kind==='ps1'?powerShellLaunch():null,
     transform:files[transformIndex()],patch:patched()?(kind==='msp'?files[primary]:files[d.patch]):null,
+    update:kind==='msi'&&meta().ProductCode&&numericVersion(padVersion(meta().Version||''))?{product:meta().ProductCode,version:meta().Version}:null,
     patchProduct:patched()?productCode():null,patchedVersion:patched()?d.patchedVersion:null,
     command:kind==='cmd'?('"'+files[primary]+'" '+(d.args.cmd||'')).trim():installCommand(),
     destination:d.destination.trim(),wait:processTarget()&&o['Wait for child processes']==='Yes',
@@ -55,6 +56,7 @@ function saveBuild(kind){
   link.href=downloads[kind]
   link.download=packageName()+(kind==='package'?'.intunewin':'.zip')
   link.click()
+  downloads.saved=true
 }
 function saveText(filename,text){
   const link=document.createElement('a')
@@ -119,7 +121,6 @@ function buildDeployment(){
   }
   try{
     if(!crypto.subtle)throw Error('Open the site over HTTPS or localhost to create a package.')
-    const archive=$('#toolkit').textContent
     current.worker=packagingWorker()
     current.worker.onerror=()=>fail('The packaging worker stopped. Reload the page and try a smaller folder.')
     current.worker.onmessage=({data})=>{
@@ -141,7 +142,20 @@ function buildDeployment(){
       show(7)
       $('.file-action .primary').focus({preventScroll:true})
     }
-    current.worker.postMessage({entries:sourceEntries(),deployment:deploymentOptions(),project:projectSettings(),archive})
+    const input={entries:sourceEntries(),deployment:deploymentOptions(),project:projectSettings()}
+    const send=()=>{if(job===current)current.worker.postMessage({...input,archive:$('#toolkit')?.textContent||''})}
+    if(document.readyState!=='loading')return send()
+    // The toolkit is the last part of the page. A slow connection may still be loading it.
+    document.addEventListener('DOMContentLoaded',send,{once:true})
+    // Edge fires no event when the connection drops, so stop once no more data arrives.
+    let size
+    const watch=setInterval(()=>{
+      const loading=job===current&&document.readyState==='loading',before=size
+      size=$('#toolkit')?.textContent.length
+      if(loading&&size!==before)return
+      clearInterval(watch)
+      if(loading)fail('The toolkit stopped loading. Check your connection and try again, or reload the page.')
+    },5000)
   }catch(e){
     fail(e.message)
   }

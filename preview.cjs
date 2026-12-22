@@ -1,7 +1,7 @@
 const http=require('node:http')
 const fs=require('node:fs')
 const project='/EZADT/'
-const routes=new Map([['','index.html'],['index.html','index.html'],['Intune-Mockup.html','index.html']])
+const routes=new Map([['','index.html'],['index.html','index.html']])
 
 function preview(){
   return http.createServer((req,res)=>{
