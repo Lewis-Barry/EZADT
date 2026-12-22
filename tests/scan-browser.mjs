@@ -74,12 +74,43 @@ try{
   await filter.fill('nothing')
   assert.equal(await page.locator('#scanEmpty').innerText(),'No results match. Clear the filter to see every result.')
   await filter.fill('')
+  // The field is as wide as the lists around it. The buttons sit beside it, or below when space is short.
+  async function aligned(other){
+    for(const [width,beside] of [[1920,true],[1366,true],[1280,true],[1100,false],[800,false],[390,false]]){
+      await page.setViewportSize({width,height:844})
+      const [field,list,scan,ask]=await page.evaluate(s=>['.winget-input input',s,'#scanFile','#wingetAct'].map(q=>document.querySelector(q)?.getBoundingClientRect().toJSON()),other)
+      assert.deepEqual([field.left,field.right].map(Math.round),[list.left,list.right].map(Math.round),other+' at '+width)
+      assert.equal(scan.top<field.bottom,beside,'buttons at '+width)
+      assert((ask||scan).right<=width,'button edge at '+width)
+      // The message under the field needs room above and below it.
+      const gaps=await page.evaluate(()=>{
+        const box=q=>document.querySelector(q).getBoundingClientRect(),text=box('#scanStatus')
+        const next=[...document.querySelectorAll('#winget,#scan')].map(e=>e.getBoundingClientRect()).find(r=>r.height)
+        return text.height?[text.top-box('.winget-input').bottom,next?next.top-text.bottom:99]:[99,99]
+      })
+      assert(gaps.every(gap=>gap>=8),'message spacing at '+width+': '+gaps)
+      // Buttons below the field must not push it into the row above or away from its label.
+      assert(field.top-list.bottom>=15,'row spacing at '+width+': '+(field.top-list.bottom))
+      if(width>850){
+        const label=await page.evaluate(()=>document.querySelector('.field:has(>.winget-input)>label').getBoundingClientRect().toJSON())
+        assert(Math.abs(label.top+label.bottom-field.top-field.bottom)<=4,'label level at '+width)
+      }
+      await fits()
+    }
+    await page.setViewportSize({width:1366,height:768})
+  }
+  await aligned('#installMethod')
+  await args.fill(standard)
+  assert(await args.evaluate(x=>x.scrollWidth<=x.clientWidth))
+  await shot('scan-wide')
+  await args.fill('--log-file=C:\\a.txt')
   // Results survive leaving the page.
   assert.equal(await page.locator('#winget').innerText(),'')
   await click('Uninstallation')
   await page.getByText('Inno Setup installs a separate uninstaller. Set Uninstall method to Installed app to run it.').waitFor()
   const removeArgs=page.locator('[data-key="Uninstallation arguments"]')
   assert.equal(await removeArgs.inputValue(),'')
+  await aligned('#removeMethod')
   await box('--silent').check()
   assert.equal(await removeArgs.inputValue(),'--silent')
   assert.match(await page.locator('#removePreview').innerText(),/"\.\\Setup\.exe" --silent/)
@@ -117,6 +148,7 @@ try{
   assert.equal(await box('INSTALLDIR').isChecked(),true)
   assert.match(await page.locator('#installPreview').innerText(),/ADDLOCAL=Main,Viewer INSTALLDIR="C:\\Apps\\Editor"/)
   await shot('scan-msi')
+  await aligned('#installMethod')
   await page.setViewportSize({width:390,height:844})
   await shot('scan-msi-mobile')
   await fits()

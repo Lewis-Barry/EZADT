@@ -330,8 +330,8 @@ dialog.ux-pane:has(.apps-grid){width:min(1100px,100vw)}
 .fold p{margin:5px 0 10px}
 .fold h3{font-size:14px;margin:12px 0 6px}
 .field input,.field select{min-width:0}
-.winget-input{display:flex;gap:8px;min-width:0}.winget-input input{flex:1}.winget-field{min-height:0}.winget{margin:-2px 0 12px;font-size:13px;color:var(--muted)}.winget:empty{margin:0}main .target-fields .winget-field:has(.winget:empty):not(:has(.winget:not(:empty))){min-height:0;margin:0}.winget .hint{margin:6px 0 0;font-size:14px}.target-fields .winget select{width:auto;max-width:100%;margin-right:2px}
-.winget-input button{white-space:nowrap}@media(max-width:620px){.winget-input{flex-wrap:wrap}.winget-input input{flex-basis:100%}}.scan fieldset{margin:0 0 12px}.scan .checks{display:grid;gap:0;max-height:200px;overflow:auto;padding:4px 10px;border:1px solid var(--line)}.scan .checks label{flex-wrap:nowrap}.scan .checks span{min-width:0}.scan .checks label[hidden]{display:none}.scan input[type=search]{margin-bottom:10px}
+.winget-input{display:flex;flex-wrap:wrap;gap:8px;min-width:0}.winget-input input{flex:0 0 100%}.winget-field{min-height:0}.winget{margin:4px 0 16px;font-size:13px;color:var(--muted)}.winget:empty{margin:0}main .target-fields .winget-field:has(.winget:empty):not(:has(.winget:not(:empty))){min-height:0;margin:0}.winget .hint{margin:6px 0 0;font-size:14px}.target-fields .winget select{width:auto;max-width:100%;margin-right:2px}
+.winget-input button{white-space:nowrap}@media(min-width:1280px){.winget-input{flex-wrap:nowrap}}.scan fieldset{margin:0 0 12px}.scan .checks{display:grid;gap:0;max-height:200px;overflow:auto;padding:4px 10px;border:1px solid var(--line)}.scan .checks label{flex-wrap:nowrap}.scan .checks span{min-width:0}.scan .checks label[hidden]{display:none}.scan input[type=search]{margin-bottom:10px}
 .summary .hint{margin:5px 0}
 .stage-form .action-title{margin:0 0 12px;font-size:14px}
 .summary td:first-child{width:170px}
@@ -371,6 +371,10 @@ main .field input,main .field select,.ux-page .ux-line select{min-height:35px}
 }
 main .field:has(>span:empty){min-height:34px}
 main .field-name{gap:8px}
+@media(min-width:851px){
+  main .field:has(>.winget-input){align-items:start;padding:8px 0}
+  main .field:has(>.winget-input)>label{display:flex;align-items:center;min-height:35px}
+}
 main .rule-suggestion{margin-left:248px}
 main .fold,main #advanced{margin-top:20px}
 main .ps-options+.fold{margin-top:0}
