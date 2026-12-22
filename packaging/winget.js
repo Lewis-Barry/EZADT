@@ -167,6 +167,19 @@ function useInstalledApp(){
   $('#removeMethod')?.focus?.()
 }
 // A per-user installer registers in the user's hive. A System package cannot find or remove it there.
+let scopeChanged=false
 function wingetScopeNote(){
-  return winget()?.result?.scope==='user'&&systemInstall()?guidance('winget lists this installer as per-user. Choose User in Package information.','warning'):''
+  if(scopeChanged)return guidance('Package type changed to user install','success')
+  return winget()?.result?.scope==='user'&&systemInstall()?guidance('WinGet lists this as a user install. You have it set to System in Package Information','warning',
+    '<button class="outline right" aria-label="Change install behaviour to User" onclick="wingetUseUser()">Change</button>'):''
+}
+function wingetUseUser(){
+  const top=$('main').scrollTop
+  update({dataset:{key:'Install behaviour'},value:'User'})
+  // The confirmation shows in this render only.
+  scopeChanged=true
+  show(page)
+  scopeChanged=false
+  $('main').scrollTop=top
+  $(page===3?'#removeMethod':'#wingetAct')?.focus?.({preventScroll:true})
 }

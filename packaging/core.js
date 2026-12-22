@@ -74,6 +74,18 @@ function terminationNames(input) {
 function msiProperties(args) {
   return args?.trim()?' -AdditionalArgumentList '+psLiteral(args.trim()):'';
 }
+// Shared by the wizard preview and the generated script, so the preview shows what runs.
+function installedAppUninstall(r) {
+  const hive=r.scope==='User'?'HKEY_CURRENT_USER':'HKEY_LOCAL_MACHINE';
+  return {
+    // An uninstall key name is exact. Display names and publishers vary between releases.
+    find:'$matchesFound = @(Get-ADTApplication '+(r.key?'':'-Name '+psLiteral(r.name)+' -NameMatch Exact ')+'-IncludeUpdatesAndHotfixes'+
+      ' | Where-Object { '+(r.key?'$_.PSChildName -eq '+psLiteral(r.key)+' -and ':r.vendor?'$_.Publisher -eq '+psLiteral(r.vendor)+' -and ':'')+
+      '$_.PSPath -like '+psLiteral('*Registry::'+hive+'\\*')+' })',
+    select:'$app = $matchesFound[0]',
+    run:"$removed = Uninstall-ADTApplication -InstalledApplication $app -PassThru -IgnoreExitCodes '*' -ErrorAction Stop"
+  };
+}
 function matchingMsiUninstall(args) {
   return 'Start-ADTMsiProcess -Action Uninstall -ProductCode $matchedProducts[0]'+msiProperties(args)+' -ErrorAction Stop';
 }

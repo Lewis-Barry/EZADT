@@ -26,6 +26,7 @@ const fieldDocs={
   Name:sessionDoc('appname'),Publisher:sessionDoc('appvendor'),Version:sessionDoc('appversion'),
   Architecture:sessionDoc('apparch'),'Show version':sessionDoc('appversion'),
   'Source file':copyGuide+'-literalpath','Destination folder':copyGuide+'-destination',
+  Installation:reference+'deployment-template#v4-native-template',Uninstallation:reference+'deployment-template#v4-native-template',
   'PowerShell command':reference+'deployment-template#v4-native-template',
   'File to delete':commandDoc('Remove-ADTFile','-literalpath'),
   'New folder':commandDoc('New-ADTFolder','-literalpath'),

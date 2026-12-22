@@ -118,15 +118,12 @@ function removalLines(r) {
       return [uninstall+(r.product?'-ProductCode '+psLiteral(r.product):'-FilePath '+windowsPath(r.target))+suffix];
     }
     case 1:{
-      const hive=r.scope==='User'?'HKEY_CURRENT_USER':'HKEY_LOCAL_MACHINE';
+      const {find,select,run}=installedAppUninstall(r);
       return [
-        // An uninstall key name is exact. Display names and publishers vary between releases.
-        '$matchesFound = @(Get-ADTApplication '+(r.key?'':'-Name '+psLiteral(r.name)+' -NameMatch Exact ')+'-IncludeUpdatesAndHotfixes'+
-          ' | Where-Object { '+(r.key?'$_.PSChildName -eq '+psLiteral(r.key)+' -and ':r.vendor?'$_.Publisher -eq '+psLiteral(r.vendor)+' -and ':'')+
-          '$_.PSPath -like '+psLiteral('*Registry::'+hive+'\\*')+' })',
+        find,
         'if ($matchesFound.Count) {',
         "    if ($matchesFound.Count -ne 1) { throw 'Multiple installed apps match. Check the "+(r.key?'uninstall key':'name and publisher')+".' }",
-        '    $app = $matchesFound[0]',
+        '    '+select,
         "    if (!$app.WindowsInstaller -and !$app.QuietUninstallStringFilePath) { throw 'No silent uninstaller found.' }",
         "    if ($app.WindowsInstaller -and !$app.ProductCode) { throw 'Missing MSI product code.' }",
         ...(r.blocked?.length?[
@@ -136,7 +133,7 @@ function removalLines(r) {
         ]:[]),
         // Internal EXE calls do not update the session. Collect the child result
         // and classify it explicitly, including retry and reboot requests.
-        "    $removed = Uninstall-ADTApplication -InstalledApplication $app -PassThru -IgnoreExitCodes '*' -ErrorAction Stop",
+        '    '+run,
         "    if ($null -eq $removed.ExitCode) { throw 'The uninstaller returned no result. Check the deployment log.' }",
         '    $adtSession.SetExitCode($removed.ExitCode)',
         '    if ($removed.ExitCode -notin $adtSession.AppSuccessExitCodes -and $removed.ExitCode -notin $adtSession.AppRebootExitCodes) {',

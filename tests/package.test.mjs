@@ -665,9 +665,33 @@ test('installed app lookup shares scope and identity and preserves uninstaller r
   const keyed=wizard(base+"removal().choice=1;removal().vendor='Different';removal().key='ContosoEditor'")
   assert.equal(keyed.issues.length,0)
   assert.match(deployment(keyed),/PSChildName -eq 'ContosoEditor' -and \$_\.PSPath -like '\*Registry::HKEY_LOCAL_MACHINE/)
-  assert.match(keyed.settings.removal.command,/^Uninstalls \S.* from the device\. Runs the silent uninstaller the app registered in Windows as ContosoEditor\.$/)
-  assert.equal(state.settings.removal.command,'Uninstalls '+state.settings.removal.name+' by Contoso from the device. Runs the silent uninstaller the app registered in Windows.')
+  // Every line in the preview is a line the package runs.
+  for(const shown of [state,keyed]){
+    const lines=deployment(shown).split(/\r?\n/).map(line=>line.trim())
+    const preview=shown.settings.removal.command.split('\n')
+    assert.equal(preview.length,3)
+    for(const line of preview)assert(lines.includes(line),line)
+  }
   problem(wizard(base+"removal().choice=1;removal().key='Software\\\\Editor'"),3,/key name/)
+})
+test('PowerShell is highlighted wherever it is shown and other commands stay plain',()=>{
+  const view=(setup,shown)=>runWizard(base+setup+';'+shown)
+  const cmdlet=/class="powershell">[\s\S]*<span class="command">/
+  for(const choice of [1,5]){
+    assert.match(view('removal().choice='+choice+";removal().path='C:\\\\App\\\\a.exe'",'removalPreview()'),cmdlet)
+    assert.match(view('removal().choice='+choice+";removal().path='C:\\\\App\\\\a.exe'",'installationSummary(2)'),cmdlet)
+  }
+  assert.match(view('',"actionText({kind:'command',command:'Get-Item <x>'})"),/<span class="command">Get-Item<\/span> &lt;x/)
+  assert.match(view('',"actionFields(0,{kind:'command',command:'Get-Item </textarea>'})"),/&lt;\/textarea><\/textarea><span class="powershell" aria-hidden="true"><span class="command">Get-Item<\/span> &lt;/)
+  assert.match(view("page=4;values['Detection method']=methods[4];values['Custom script']='Write-Output 1'",'detection()'),/data-key="Custom script"[\s\S]*aria-hidden="true"><span class="command">Write-Output/)
+  assert.match(view('page=3',"fieldLabel('Uninstallation arguments')"),/<code class="powershell"><span class="command">Start-ADTMsiProcess/)
+  const script=runWizard("addFiles([item('Install.ps1')]);installPreview()+installationSummary()")
+  assert.equal(script.match(/class="powershell"/g).length,2)
+  const plain=runWizard("addFiles([item('Setup.exe')]);removal().args[2]='/remove';installPreview()+installationSummary()+removalPreview()+installationSummary(2)")
+  assert.doesNotMatch(plain,/class="powershell"/)
+  // Tooltip labels that are prose must not pick up keyword colours.
+  const prose=runWizard("[...Object.values(toolkitFields),...Object.values(intuneFields)].map(([x])=>showCommand(x,!x.startsWith('Intune'),'code')).filter(x=>/class=\"keyword\">[^-]/.test(x))")
+  assert.equal(prose.length,0,prose.join('\n'))
 })
 test('an MSI update that keeps its product code reinstalls over the older version',()=>{
   const setup=base+"addFiles([item('Corp.mst')]);draft().transform=1;draft().metadata="+JSON.stringify({Version:'2.1',ProductCode:product})+';'
@@ -926,18 +950,21 @@ test('winget suggestion fills installation arguments and offers Installed app fo
       page=2
       await wingetLookup()
       const system=wingetScopeNote()
-      values['Install behaviour']='User'
-      const user=wingetScopeNote()
+      wingetUseUser()
+      const changed=$('main').innerHTML
+      const user=wingetScopeNote()+values['Install behaviour']+values['Installation scope']
       page=3
       wingetAct()
-      return {system,user,args:draft().args.exe,choice:removal().choice,key:removal().key,command:removeCommand()}
+      return {system,changed,user,args:draft().args.exe,choice:removal().choice,key:removal().key,command:removeCommand()}
     })()`)
   assert.equal(claude.args,'--silent')
-  assert.match(claude.system,/winget lists this installer as per-user\. Choose User in Package information\./)
-  assert.equal(claude.user,'')
+  assert.match(claude.system,/WinGet lists this as a user install\. You have it set to System in Package Information<\/span><button [^>]*onclick="wingetUseUser\(\)">Change</)
+  assert.match(claude.changed,/ux-success"[\s\S]*Package type changed to user install/)
+  assert.equal(claude.user,'UserUser only')
   assert.equal(claude.choice,1)
   assert.equal(claude.key,'AnthropicClaude')
-  assert.equal(claude.command,'Uninstalls Claude for the signed-in user. Runs the silent uninstaller the app registered in Windows as AnthropicClaude.')
+  assert.match(claude.command,/PSChildName -eq 'AnthropicClaude' -and \$_\.PSPath -like '\*Registry::HKEY_CURRENT_USER/)
+  assert.match(claude.command,/\n\$removed = Uninstall-ADTApplication /)
 
   const missing=await run(`
     values.Name='Contoso Line of Business'

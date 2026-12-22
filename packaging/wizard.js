@@ -71,7 +71,7 @@ function settingsText(sha256){
     ...intuneSettings(),['Detection script',scriptName()],['App architecture',values.Architecture],
     ['PSAppDeployToolkit',toolkitVersion],['Package',packageName()+'.intunewin'],
     ['Package SHA-256',sha256],['Detection',detectionSummaryText()],
-    ['Installation',installCommand().replaceAll('\n',' | ')],['Removal',removeCommand()],
+    ['Installation',installCommand().replaceAll('\n',' | ')],['Removal',removeCommand().replaceAll('\n',' | ')],
     ['Installer success codes',method()==='copy'?'0':draft().options['Success codes']],
     ['MSI product code',meta().ProductCode],['MSI upgrade code',meta().UpgradeCode]
   ]
