@@ -169,7 +169,7 @@ function applyAppDefaults(properties){
   for(const key of Object.keys(appFields)){
     if(!editedAppFields.has(key))values[key]=properties[key]||''
   }
-  if(!draft()?.manualDetection)values['Display name']=properties.Name||values.Name
+  if(!draft()?.manualDetection)values['Display name']=meta().Name||values.Name
   if(properties.Architecture&&!draft()?.archEdited)values.Architecture=properties.Architecture
   syncCloseDefaults()
 }

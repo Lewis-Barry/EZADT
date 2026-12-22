@@ -515,6 +515,7 @@ test('summary platform and MSI identity drive family detection and removal',()=>
 })
 test('target changes reset manual detection, label edits preserve installed identity',()=>{
   const state=wizard(base+`
+    draft().metadata={Name:'Editor'}
     update({dataset:{key:'Name'},value:'Portal name'})
     update({dataset:{key:'Detection version'},value:'2.0'})
   `)
@@ -585,6 +586,47 @@ test('linked markers require the owning app and never transfer deletion to a dif
   assert.equal(changed.settings.stages[3].length,0)
 })
 
+test('detection and removal follow the typed name when the file reports none',()=>{
+  const setup="addFiles([item('npp.8.6.Installer.x64.exe')]);update({dataset:{key:'Name'},value:'Notepad++'});"
+  const names=change=>[...runWizard(setup+change+';[installedName(),removeName()]')]
+  assert.deepEqual(names(''),['Notepad++','Notepad++'])
+  assert.deepEqual(names("page=4;update({dataset:{key:'Display name'},value:'Mine'});page=0;update({dataset:{key:'Name'},value:'Other'})"),['Mine','Mine'])
+  assert.deepEqual(names("page=6;replaceSource(0,item('npp.8.7.Installer.x64.exe').file)"),['Notepad++','Notepad++'])
+})
+test('PowerShell actions need matching brackets and quotes',()=>{
+  const issue=command=>runWizard('scriptIssue('+JSON.stringify(command)+')')
+  for(const command of ['if (Test-Path C:\\Temp) {',"if ($true) { 'unclosed",'Get-Item "a','}','foo)','"$(Get-Date"','<# note','@"\ntext','Get-Item |','Get-Item `'])
+    assert.match(issue(command),/bracket/,command)
+  for(const command of ['if ($a) { "b" }',"'it''s {'",'"a `" {"','"$("(")"','"${env:ProgramFiles(x86)}\\{"','# it\'s {','Get-Item a # (','<# { \' #>','@"\n{ " \'\n"@',"@'\n{ ' \"\n'@",'msiexec --% /i "a','Write-Output `{','Write-Output a#b','@{a=@(1,2)}','Write-Output \u2018a{\u2019'])
+    assert.equal(issue(command),'',command)
+  const action=JSON.stringify({kind:'command',command:'if ($true) {'})
+  assert.equal(runWizard('actionIssue('+action+')')[0],'command')
+  problem(wizard(base+'draft().stages[0].items.push('+action+')'),2,/Before installation/)
+  problem(wizard(base+'draft().stages[3].items.push('+action+')'),3,/After uninstallation/)
+})
+test('an EXE without installation arguments gets a warning before packaging',()=>{
+  const setup="addFiles([item('Setup.exe')]);Object.assign(values,{Name:'Editor',Publisher:'Contoso',Version:'2.1'});values['Display name']='Editor';removal().args[2]='/remove';"
+  for(const screen of ["packageReview('')",'downloadPage()']){
+    assert.match(runWizard(setup+screen),/no installation arguments/,screen)
+    assert.doesNotMatch(runWizard(setup+"draft().args.exe='/S';"+screen),/no installation arguments/,screen)
+    assert.doesNotMatch(runWizard(base+screen),/no installation arguments/,screen)
+  }
+  assert.equal(wizard(setup).issues.length,0)
+})
+test('number fields save digits that a project can reopen',()=>{
+  for(const typed of ['1e3','1000.0']){
+    const saved=runWizard(base+`
+      Object.assign(ux.close,{on:true,apps:[{name:'Editor',description:'Editor'}]})
+      const data=structuredClone(ux.close);data.seconds='${typed}';data.times='2.0'
+      closePanel=refreshUX=()=>{}
+      editor={key:'close',data,pending:0}
+      saveUX({preventDefault(){}})
+      const p=JSON.parse(JSON.stringify(projectSettings()))
+      validateProject(p,sourceEntries())
+      ;[p.ux.close.seconds,p.ux.close.times]`)
+    assert.deepEqual([...saved],[1000,2])
+  }
+})
 test('process selections, postponements and Intune timeouts are checked at build time',()=>{
   const setup=base+`
     ux.close.on=true

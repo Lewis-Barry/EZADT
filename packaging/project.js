@@ -232,7 +232,7 @@ function replaceSource(i,file){
         if(!editedAppFields.has(key)&&(properties[key]||method()==='msi'))values[key]=properties[key]||''
       }
       if(!d.archEdited&&properties.Architecture)values.Architecture=properties.Architecture
-      if(!d.displayEdited)values['Display name']=name
+      if(!d.displayEdited)values['Display name']=meta().Name||values.Name
       if(!d.productEdited)values['Product code']=productCode()
       if(!d.manualDetection&&method()==='msi')values['Detection method']=identityDefault()
       syncCloseDefaults()

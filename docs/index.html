@@ -2711,6 +2711,44 @@ function architectureNote(){
   const arch=meta().Architecture
   return arch&&values.Architecture!==arch?guidance('The MSI targets '+arch+'. Check the app architecture before packaging.','warning'):''
 }
+function silentNote(){
+  return method()==='exe'&&!draft().args.exe?.trim()?guidance(files[primary]+' has no installation arguments. Check that it installs silently or add arguments in Installation.','warning'):''
+}
+// An unclosed bracket or quote in an action stops the whole deployment script from loading.
+// shortcut: checks brackets, quotes and continued lines only, use a PowerShell parser if other syntax errors matter.
+function scriptIssue(source){
+  const text=source.trim(),open=[]
+  const comment=/<#[\s\S]*?#>|(?<![^\s;(){}|&,])#[^\r\n]*/y
+  const literal=/@['\u2018-\u201b][ \t]*\r?\n(?:[\s\S]*?\n)?['\u2018-\u201b]@|@["\u201c-\u201e][ \t]*\r?\n(?:[\s\S]*?\n)?["\u201c-\u201e]@|['\u2018-\u201b](?:[^'\u2018-\u201b]|['\u2018-\u201b]{2})*['\u2018-\u201b]|\$\{[^}]*\}|`[\s\S]|(?<=\s)--%[^\r\n]*/y
+  const quoted=/(?:[^"\u201c-\u201e`$]|`[\s\S]|["\u201c-\u201e]{2}|\$(?!\())*/y
+  let i=0,last=''
+  const skip=pattern=>{
+    pattern.lastIndex=i
+    const found=pattern.test(text)
+    if(found)i=pattern.lastIndex
+    return found
+  }
+  while(i<text.length){
+    if(open.at(-1)==='"'){
+      skip(quoted)
+      if(text.startsWith('$(',i)){open.push(')');i+=2}
+      else if(i<text.length&&text[i]!=='`'){open.pop();i++}
+      else break
+      continue
+    }
+    if(skip(comment))continue
+    if(skip(literal)){last='';continue}
+    const c=text[i]
+    if(/['\u2018-\u201b]/.test(c)||text.startsWith('<#',i)||/[)}]/.test(c)&&open.pop()!==c)return scriptError
+    if(/["\u201c-\u201e]/.test(c))open.push('"')
+    else if(c==='(')open.push(')')
+    else if(c==='{')open.push('}')
+    if(c.trim())last=c
+    i++
+  }
+  return open.length||/[`|,]/.test(last)?scriptError:''
+}
+const scriptError='Finish the command. A bracket, quotation mark or line is incomplete.'
 function automaticScope(){
   const scope=values['Installation scope']
   return systemInstall()&&scope===scopes[2]?scopes[0]:scope
@@ -3018,7 +3056,7 @@ function applyAppDefaults(properties){
   for(const key of Object.keys(appFields)){
     if(!editedAppFields.has(key))values[key]=properties[key]||''
   }
-  if(!draft()?.manualDetection)values['Display name']=properties.Name||values.Name
+  if(!draft()?.manualDetection)values['Display name']=meta().Name||values.Name
   if(properties.Architecture&&!draft()?.archEdited)values.Architecture=properties.Architecture
   syncCloseDefaults()
 }
@@ -3358,7 +3396,7 @@ function replaceSource(i,file){
         if(!editedAppFields.has(key)&&(properties[key]||method()==='msi'))values[key]=properties[key]||''
       }
       if(!d.archEdited&&properties.Architecture)values.Architecture=properties.Architecture
-      if(!d.displayEdited)values['Display name']=name
+      if(!d.displayEdited)values['Display name']=meta().Name||values.Name
       if(!d.productEdited)values['Product code']=productCode()
       if(!d.manualDetection&&method()==='msi')values['Detection method']=identityDefault()
       syncCloseDefaults()
@@ -3991,6 +4029,8 @@ function update(el){
     draft().architecture=el.value
   }
   values[k]=el.value
+  // A product name read from the file identifies the installed app better than the label.
+  if(k==='Name'&&!draft()?.displayEdited)values['Display name']=meta().Name||values.Name
   if(page===1&&k==='Architecture')$('#architectureNote').innerHTML=architectureNote()
   if(page===4&&draft()){
     draft().manualDetection=true
@@ -4598,7 +4638,10 @@ function actionIssue(a){
     const host=names.find(name=>/^(powershell|pwsh|invoke-appdeploytoolkit|msiexec|cmd)$/i.test(name))
     if(host)return ['processes','The deployment may use '+host+'.exe. Remove it from the list.']
   }
-  if(a.kind==='command'&&!a.command)return ['command','Enter a PowerShell command or select Cancel.']
+  if(a.kind==='command'){
+    const issue=a.command?scriptIssue(a.command):'Enter a PowerShell command or select Cancel.'
+    if(issue)return ['command',issue]
+  }
   if(a.kind==='copy'){
     if(!active.includes(a.source))return ['source','Choose a file to copy.']
     if(!validFolder(a.destination))return ['destination','Enter a full folder path such as C:\\ProgramData\\Contoso.']
@@ -4705,6 +4748,9 @@ function stageError(start=0){
     if(items.some(actionProfileIssue))return 'An action in '+stageNames[s]+' uses a user profile. Choose User or use a device path.'
     if(editing)return 'Save or cancel your changes under '+stageNames[s]+'.'
     if(items.some(a=>a.kind==='copy'&&!active.includes(a.source)))return 'Edit or remove the file copy under '+stageNames[s]+'.'
+    // Reopened projects can hold actions the form never checked.
+    const issue=items.map(actionIssue).find(Boolean)
+    if(issue)return 'Edit or remove an action under '+stageNames[s]+'. '+issue[1]
   }
   return ''
 }
@@ -5807,6 +5853,8 @@ function saveUX(event){
   if(key==='brand'&&brandingIssue(d)){
     $('#uxError').textContent=brandingIssue(d);return
   }
+  // Number inputs accept 1e3 and 5.0. Saved projects accept digits only.
+  for(const k of ['seconds','times','interval'])if(k in d)d[k]=Number(d[k])
   if(key==='close')for(const app of d.apps){app.name=app.name.trim();app.description=app.description.trim()}
   if(key==='event')events[index]=d
   else ux[key]=d
@@ -5887,7 +5935,7 @@ function downloadPage(){
   const issues=downloadIssues()
   if(issues.length)return '<h2>Incomplete settings</h2><ul class="fix-list">'+issues.map(({step,reason})=>
     '<li><div><b>'+titles[step]+'</b><p>'+esc(reason)+'</p></div>'+go('Edit',step,'link')+'</li>').join('')+'</ul>'
-  return (upgrade&&!downloads?warningMessages(upgradeWarnings()):'')+buildPanel()+'<section class="handoff"><div class="handoff-heading"><h2>Intune settings</h2>'+
+  return (upgrade&&!downloads?warningMessages(upgradeWarnings()):'')+(downloads?'':silentNote())+buildPanel()+'<section class="handoff"><div class="handoff-heading"><h2>Intune settings</h2>'+
     (downloads?B('Download settings (.txt)','downloadSettings()','link','Arrow Download'):'')+'</div>'+
     handoffTabs()+packageDetails()+'</section>'
 }
@@ -5908,7 +5956,7 @@ function reviewChecks(){
   let text=''
   const issue=downloadIssues()[0]
   if(issue)text+=guidance(issue.reason,'error')
-  return text+architectureNote()
+  return text+silentNote()+architectureNote()
 }
 
 function intuneNotificationAdvice(){
