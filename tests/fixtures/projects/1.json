@@ -1,0 +1,1184 @@
+{
+  "labels": {
+    "methods": [
+      "Installed app",
+      "Registry",
+      "File version",
+      "File or folder",
+      "Custom PowerShell",
+      "Registry value",
+      "MSI product code",
+      "MSI upgrade code"
+    ],
+    "scopes": [
+      "System only",
+      "User only",
+      "Either"
+    ],
+    "restartOptions": [
+      "Managed by Intune",
+      "Managed by PSADT",
+      "No automatic restart"
+    ],
+    "applyOptions": [
+      "Installation only",
+      "Uninstallation only",
+      "Both"
+    ],
+    "events": [
+      "Installation started",
+      "Installation complete",
+      "Installation failed",
+      "Restart required",
+      "Uninstallation started",
+      "Uninstallation complete",
+      "Uninstallation failed"
+    ]
+  },
+  "projects": [
+    {
+      "name": "msi",
+      "files": [
+        "Editor.msi",
+        "Corp.mst",
+        "conf/app.ini"
+      ],
+      "project": {
+        "schema": 1,
+        "target": "Editor.msi",
+        "draft": {
+          "ps": null,
+          "product": "",
+          "removals": {
+            "msi": {
+              "choice": 0,
+              "files": {},
+              "args": {}
+            }
+          },
+          "patch": null,
+          "patchedVersion": "",
+          "options": {
+            "Success codes": "0",
+            "Restart required": "3010",
+            "Restart initiated": "1641",
+            "Retry codes": "1618",
+            "Wait for child processes": "No",
+            "Timeout (minutes)": ""
+          },
+          "stages": [
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [
+                {
+                  "kind": "copy",
+                  "command": "",
+                  "destination": "%ProgramData%\\Editor",
+                  "path": "",
+                  "target": "",
+                  "key": "",
+                  "name": "",
+                  "type": "",
+                  "data": "",
+                  "source": "conf\\app.ini"
+                }
+              ],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            }
+          ],
+          "method": "msi",
+          "args": {
+            "msi": "ALLUSERS=1"
+          },
+          "transform": "Corp.mst",
+          "destination": "",
+          "custom": "{file}",
+          "uninstall": {},
+          "removeArgs": "",
+          "manualDetection": false,
+          "productEdited": false,
+          "displayEdited": false,
+          "metadata": {
+            "Name": "Editor",
+            "Publisher": "Contoso",
+            "Version": "2.1",
+            "Architecture": "x64",
+            "ProductCode": "{23170F69-40C1-2702-2301-000001000000}",
+            "UpgradeCode": "{23170F69-40C1-2702-0000-000004000000}"
+          }
+        },
+        "values": {
+          "Name": "Editor",
+          "Description": "",
+          "Publisher": "Contoso",
+          "Version": "2.1",
+          "Architecture": "x64",
+          "Install behaviour": "System",
+          "Display name": "Editor",
+          "Version comparison": "This version or newer",
+          "Installation arguments": "ALLUSERS=1",
+          "Uninstallation arguments": "",
+          "Restart behaviour": "Managed by Intune",
+          "Detection method": "MSI upgrade code",
+          "Name match": "Name with version",
+          "Installation scope": "System only",
+          "Folder name": "",
+          "Executable": "",
+          "File path": "",
+          "File or folder path": "",
+          "Custom script": "",
+          "Check file version": "Yes",
+          "Registry key": "",
+          "Value name": "",
+          "Expected data": "",
+          "Product code": "{23170F69-40C1-2702-2301-000001000000}",
+          "Removal command": "{file}",
+          "MSI product code": "{23170F69-40C1-2702-2301-000001000000}",
+          "Patched version": "",
+          "App name": "Editor",
+          "App publisher": "Contoso",
+          "Uninstall key": "",
+          "File to remove": "",
+          "Destination folder": "",
+          "Command template": "{file}",
+          "Success codes": "0",
+          "Restart required": "3010",
+          "Restart initiated": "1641",
+          "Retry codes": "1618",
+          "Wait for child processes": "No",
+          "Timeout (minutes)": "",
+          "Edition text": "(Pro)"
+        },
+        "edited": [],
+        "customPackageName": "",
+        "roots": [
+          "%LOCALAPPDATA%\\Programs",
+          "%LOCALAPPDATA%",
+          "%APPDATA%"
+        ],
+        "extraPaths": [],
+        "ux": {
+          "notices": {
+            "label": "Windows notifications",
+            "on": false
+          },
+          "progress": {
+            "label": "Installation progress",
+            "on": false,
+            "scope": "Installation only",
+            "message": "Installing {AppName} {AppVersion}. Please wait.",
+            "remove": "Removing {AppName}. Please wait.",
+            "version": true,
+            "top": false
+          },
+          "close": {
+            "label": "Close applications",
+            "on": false,
+            "scope": "Installation only",
+            "apps": [
+              {
+                "primary": true,
+                "name": "",
+                "description": "Editor"
+              }
+            ],
+            "prompt": true,
+            "message": "Save your work and close Editor to continue.",
+            "messageEdited": false,
+            "seconds": 300,
+            "defer": false,
+            "times": 3,
+            "interval": 5,
+            "deferScope": "Both",
+            "block": false
+          },
+          "restart": {
+            "label": "Restart behaviour",
+            "message": "Save your work and restart your device.",
+            "seconds": 3600
+          },
+          "brand": {
+            "label": "Dialog branding",
+            "on": false,
+            "style": "Fluent",
+            "org": "",
+            "accent": "#0078d4",
+            "useDefault": true,
+            "logo": "PSADT default",
+            "darkLogo": "Use company logo",
+            "light": "",
+            "dark": "",
+            "banner": ""
+          }
+        },
+        "events": [
+          {
+            "label": "Installation started",
+            "message": "Windows is installing {AppName} {AppVersion}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Installation complete",
+            "message": "{AppName} is ready to use.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Installation failed",
+            "message": "Windows couldn’t install {AppName}. Contact IT support.",
+            "icon": "Error",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Restart required",
+            "message": "Restart your device to finish applying changes to {AppName}.",
+            "icon": "Warning",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation started",
+            "message": "Windows is removing {AppName}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation complete",
+            "message": "Windows removed {AppName}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation failed",
+            "message": "Windows couldn’t remove {AppName}. Contact IT support.",
+            "icon": "Error",
+            "title": "{AppName}",
+            "on": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "exe",
+      "files": [
+        "Setup.exe"
+      ],
+      "project": {
+        "schema": 1,
+        "target": "Setup.exe",
+        "draft": {
+          "ps": null,
+          "product": "",
+          "removals": {
+            "exe": {
+              "choice": 1,
+              "files": {
+                "2": "Setup.exe"
+              },
+              "args": {},
+              "key": "Editor",
+              "source": "user"
+            }
+          },
+          "patch": null,
+          "patchedVersion": "",
+          "options": {
+            "Success codes": "0",
+            "Restart required": "3010",
+            "Restart initiated": "1641",
+            "Retry codes": "1618, 42",
+            "Wait for child processes": "No",
+            "Timeout (minutes)": ""
+          },
+          "stages": [
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            }
+          ],
+          "method": "exe",
+          "args": {
+            "exe": "/S"
+          },
+          "transform": null,
+          "destination": "",
+          "custom": "{file}",
+          "uninstall": {},
+          "removeArgs": "",
+          "manualDetection": false,
+          "productEdited": false,
+          "displayEdited": false,
+          "metadata": {}
+        },
+        "values": {
+          "Name": "Editor",
+          "Description": "",
+          "Publisher": "Contoso",
+          "Version": "2.1",
+          "Architecture": "x64",
+          "Install behaviour": "System",
+          "Display name": "Editor",
+          "Version comparison": "This version or newer",
+          "Installation arguments": "/S",
+          "Uninstallation arguments": "",
+          "Restart behaviour": "Managed by PSADT",
+          "Detection method": "Installed app",
+          "Name match": "Name with version",
+          "Installation scope": "System only",
+          "Folder name": "",
+          "Executable": "",
+          "File path": "",
+          "File or folder path": "",
+          "Custom script": "",
+          "Check file version": "Yes",
+          "Registry key": "",
+          "Value name": "",
+          "Expected data": "",
+          "Product code": "",
+          "Removal command": "{file}",
+          "MSI product code": "",
+          "Patched version": "",
+          "App name": "Editor",
+          "App publisher": "Contoso",
+          "Uninstall key": "Editor",
+          "File to remove": "",
+          "Destination folder": "",
+          "Command template": "{file}",
+          "Success codes": "0",
+          "Restart required": "3010",
+          "Restart initiated": "1641",
+          "Retry codes": "1618, 42",
+          "Wait for child processes": "No",
+          "Timeout (minutes)": ""
+        },
+        "edited": [],
+        "customPackageName": "",
+        "roots": [
+          "%LOCALAPPDATA%\\Programs",
+          "%LOCALAPPDATA%",
+          "%APPDATA%"
+        ],
+        "extraPaths": [],
+        "ux": {
+          "notices": {
+            "label": "Windows notifications",
+            "on": true
+          },
+          "progress": {
+            "label": "Installation progress",
+            "on": false,
+            "scope": "Installation only",
+            "message": "Installing {AppName} {AppVersion}. Please wait.",
+            "remove": "Removing {AppName}. Please wait.",
+            "version": true,
+            "top": false
+          },
+          "close": {
+            "label": "Close applications",
+            "on": true,
+            "scope": "Both",
+            "apps": [
+              {
+                "name": "Editor",
+                "description": "Editor"
+              }
+            ],
+            "prompt": true,
+            "message": "Save your work and close Setup to continue.",
+            "messageEdited": false,
+            "seconds": 300,
+            "defer": true,
+            "times": 3,
+            "interval": 5,
+            "deferScope": "Both",
+            "block": false
+          },
+          "restart": {
+            "label": "Restart behaviour",
+            "message": "Save your work and restart your device.",
+            "seconds": 3600
+          },
+          "brand": {
+            "label": "Dialog branding",
+            "on": true,
+            "style": "Classic",
+            "org": "Contoso",
+            "accent": "#0078d4",
+            "useDefault": true,
+            "logo": "PSADT default",
+            "darkLogo": "Use company logo",
+            "light": "",
+            "dark": "",
+            "banner": ""
+          }
+        },
+        "events": [
+          {
+            "label": "Installation started",
+            "message": "Windows is installing {AppName} {AppVersion}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Installation complete",
+            "message": "{AppName} is installed.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Installation failed",
+            "message": "Windows couldn’t install {AppName}. Contact IT support.",
+            "icon": "Error",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Restart required",
+            "message": "Restart your device to finish applying changes to {AppName}.",
+            "icon": "Warning",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation started",
+            "message": "Windows is removing {AppName}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation complete",
+            "message": "Windows removed {AppName}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation failed",
+            "message": "Windows couldn’t remove {AppName}. Contact IT support.",
+            "icon": "Error",
+            "title": "{AppName}",
+            "on": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "ps1",
+      "files": [
+        "Install.ps1",
+        "Remove.ps1"
+      ],
+      "project": {
+        "schema": 1,
+        "target": "Install.ps1",
+        "draft": {
+          "ps": {
+            "architecture": "32-bit",
+            "policy": "Bypass"
+          },
+          "product": "",
+          "removals": {
+            "ps1": {
+              "choice": 3,
+              "files": {
+                "3": "Remove.ps1"
+              },
+              "args": {},
+              "architecture": "64-bit",
+              "policy": "Inherit"
+            }
+          },
+          "patch": null,
+          "patchedVersion": "",
+          "options": {
+            "Success codes": "0",
+            "Restart required": "3010",
+            "Restart initiated": "1641",
+            "Retry codes": "1618",
+            "Wait for child processes": "No",
+            "Timeout (minutes)": ""
+          },
+          "stages": [
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            }
+          ],
+          "method": "ps1",
+          "args": {},
+          "transform": null,
+          "destination": "",
+          "custom": "{file}",
+          "uninstall": {},
+          "removeArgs": "",
+          "manualDetection": false,
+          "productEdited": false,
+          "displayEdited": false,
+          "metadata": {}
+        },
+        "values": {
+          "Name": "Editor",
+          "Description": "",
+          "Publisher": "Contoso",
+          "Version": "2.1",
+          "Architecture": "x64",
+          "Install behaviour": "System",
+          "Display name": "Editor",
+          "Version comparison": "This version or newer",
+          "Installation arguments": "",
+          "Uninstallation arguments": "",
+          "Restart behaviour": "Managed by Intune",
+          "Detection method": "Custom PowerShell",
+          "Name match": "Name with version",
+          "Installation scope": "System only",
+          "Folder name": "",
+          "Executable": "",
+          "File path": "",
+          "File or folder path": "",
+          "Custom script": "Write-Output 'Installed'\nexit 0",
+          "Check file version": "Yes",
+          "Registry key": "",
+          "Value name": "",
+          "Expected data": "",
+          "Product code": "",
+          "Removal command": "{file}",
+          "MSI product code": "",
+          "Patched version": "",
+          "App name": "Editor",
+          "App publisher": "Contoso",
+          "Uninstall key": "",
+          "File to remove": "",
+          "PowerShell architecture": "32-bit",
+          "Execution policy": "Bypass",
+          "Destination folder": "",
+          "Command template": "{file}",
+          "Success codes": "0",
+          "Restart required": "3010",
+          "Restart initiated": "1641",
+          "Retry codes": "1618",
+          "Wait for child processes": "No",
+          "Timeout (minutes)": ""
+        },
+        "edited": [],
+        "customPackageName": "",
+        "roots": [
+          "%LOCALAPPDATA%\\Programs",
+          "%LOCALAPPDATA%",
+          "%APPDATA%"
+        ],
+        "extraPaths": [],
+        "ux": {
+          "notices": {
+            "label": "Windows notifications",
+            "on": false
+          },
+          "progress": {
+            "label": "Installation progress",
+            "on": false,
+            "scope": "Installation only",
+            "message": "Installing {AppName} {AppVersion}. Please wait.",
+            "remove": "Removing {AppName}. Please wait.",
+            "version": true,
+            "top": false
+          },
+          "close": {
+            "label": "Close applications",
+            "on": false,
+            "scope": "Installation only",
+            "apps": [
+              {
+                "primary": true,
+                "name": "",
+                "description": "Install"
+              }
+            ],
+            "prompt": true,
+            "message": "Save your work and close Install to continue.",
+            "messageEdited": false,
+            "seconds": 300,
+            "defer": false,
+            "times": 3,
+            "interval": 5,
+            "deferScope": "Both",
+            "block": false
+          },
+          "restart": {
+            "label": "Restart behaviour",
+            "message": "Save your work and restart your device.",
+            "seconds": 3600
+          },
+          "brand": {
+            "label": "Dialog branding",
+            "on": false,
+            "style": "Fluent",
+            "org": "",
+            "accent": "#0078d4",
+            "useDefault": true,
+            "logo": "PSADT default",
+            "darkLogo": "Use company logo",
+            "light": "",
+            "dark": "",
+            "banner": ""
+          }
+        },
+        "events": [
+          {
+            "label": "Installation started",
+            "message": "Windows is installing {AppName} {AppVersion}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Installation complete",
+            "message": "{AppName} is ready to use.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Installation failed",
+            "message": "Windows couldn’t install {AppName}. Contact IT support.",
+            "icon": "Error",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Restart required",
+            "message": "Restart your device to finish applying changes to {AppName}.",
+            "icon": "Warning",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation started",
+            "message": "Windows is removing {AppName}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation complete",
+            "message": "Windows removed {AppName}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation failed",
+            "message": "Windows couldn’t remove {AppName}. Contact IT support.",
+            "icon": "Error",
+            "title": "{AppName}",
+            "on": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "copy",
+      "files": [
+        "policy.xml"
+      ],
+      "project": {
+        "schema": 1,
+        "target": "policy.xml",
+        "draft": {
+          "ps": null,
+          "product": "",
+          "removals": {
+            "copy": {
+              "choice": 5,
+              "files": {},
+              "args": {}
+            }
+          },
+          "patch": null,
+          "patchedVersion": "",
+          "options": {
+            "Success codes": "0",
+            "Restart required": "3010",
+            "Restart initiated": "1641",
+            "Retry codes": "1618",
+            "Wait for child processes": "No",
+            "Timeout (minutes)": ""
+          },
+          "stages": [
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            }
+          ],
+          "method": "copy",
+          "args": {},
+          "transform": null,
+          "destination": "%ProgramData%\\Contoso",
+          "custom": "{file}",
+          "uninstall": {},
+          "removeArgs": "",
+          "manualDetection": false,
+          "productEdited": false,
+          "displayEdited": false,
+          "linkedRule": {
+            "Detection method": "File or folder",
+            "File or folder path": "%ProgramData%\\Contoso\\policy.xml"
+          }
+        },
+        "values": {
+          "Name": "Editor",
+          "Description": "",
+          "Publisher": "Contoso",
+          "Version": "2.1",
+          "Architecture": "x64",
+          "Install behaviour": "System",
+          "Display name": "Editor",
+          "Version comparison": "This version or newer",
+          "Installation arguments": "",
+          "Uninstallation arguments": "",
+          "Restart behaviour": "Managed by Intune",
+          "Detection method": "File or folder",
+          "Name match": "Name with version",
+          "Installation scope": "System only",
+          "Folder name": "",
+          "Executable": "",
+          "File path": "",
+          "File or folder path": "%ProgramData%\\Contoso\\policy.xml",
+          "Custom script": "",
+          "Check file version": "Yes",
+          "Registry key": "",
+          "Value name": "",
+          "Expected data": "",
+          "Product code": "",
+          "Destination folder": "%ProgramData%\\Contoso",
+          "Command template": "{file}",
+          "Success codes": "0",
+          "Restart required": "3010",
+          "Restart initiated": "1641",
+          "Retry codes": "1618",
+          "Wait for child processes": "No",
+          "Timeout (minutes)": "",
+          "Removal command": "{file}",
+          "MSI product code": "",
+          "Patched version": "",
+          "App name": "Editor",
+          "App publisher": "Contoso",
+          "Uninstall key": "",
+          "File to remove": "%ProgramData%\\Contoso\\policy.xml",
+          "File check": "File exists"
+        },
+        "edited": [],
+        "customPackageName": "",
+        "roots": [
+          "%LOCALAPPDATA%\\Programs",
+          "%LOCALAPPDATA%",
+          "%APPDATA%"
+        ],
+        "extraPaths": [],
+        "ux": {
+          "notices": {
+            "label": "Windows notifications",
+            "on": false
+          },
+          "progress": {
+            "label": "Installation progress",
+            "on": false,
+            "scope": "Installation only",
+            "message": "Installing {AppName} {AppVersion}. Please wait.",
+            "remove": "Removing {AppName}. Please wait.",
+            "version": true,
+            "top": false
+          },
+          "close": {
+            "label": "Close applications",
+            "on": false,
+            "scope": "Installation only",
+            "apps": [
+              {
+                "primary": true,
+                "name": "",
+                "description": "policy"
+              }
+            ],
+            "prompt": true,
+            "message": "Save your work and close policy to continue.",
+            "messageEdited": false,
+            "seconds": 300,
+            "defer": false,
+            "times": 3,
+            "interval": 5,
+            "deferScope": "Both",
+            "block": false
+          },
+          "restart": {
+            "label": "Restart behaviour",
+            "message": "Save your work and restart your device.",
+            "seconds": 3600
+          },
+          "brand": {
+            "label": "Dialog branding",
+            "on": false,
+            "style": "Fluent",
+            "org": "",
+            "accent": "#0078d4",
+            "useDefault": true,
+            "logo": "PSADT default",
+            "darkLogo": "Use company logo",
+            "light": "",
+            "dark": "",
+            "banner": ""
+          }
+        },
+        "events": [
+          {
+            "label": "Installation started",
+            "message": "Windows is installing {AppName} {AppVersion}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Installation complete",
+            "message": "{AppName} is ready to use.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Installation failed",
+            "message": "Windows couldn’t install {AppName}. Contact IT support.",
+            "icon": "Error",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Restart required",
+            "message": "Restart your device to finish applying changes to {AppName}.",
+            "icon": "Warning",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation started",
+            "message": "Windows is removing {AppName}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation complete",
+            "message": "Windows removed {AppName}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation failed",
+            "message": "Windows couldn’t remove {AppName}. Contact IT support.",
+            "icon": "Error",
+            "title": "{AppName}",
+            "on": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "custom",
+      "files": [
+        "Tool.exe",
+        "Remove.cmd"
+      ],
+      "project": {
+        "schema": 1,
+        "target": "Tool.exe",
+        "draft": {
+          "ps": null,
+          "product": "",
+          "removals": {
+            "exe": {
+              "choice": 2,
+              "files": {
+                "2": "Tool.exe"
+              },
+              "args": {}
+            },
+            "custom": {
+              "choice": 4,
+              "files": {},
+              "args": {}
+            }
+          },
+          "patch": null,
+          "patchedVersion": "",
+          "options": {
+            "Success codes": "0",
+            "Restart required": "3010",
+            "Restart initiated": "1641",
+            "Retry codes": "1618",
+            "Wait for child processes": "No",
+            "Timeout (minutes)": ""
+          },
+          "stages": [
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [
+                {
+                  "kind": "set",
+                  "command": "",
+                  "destination": "",
+                  "path": "",
+                  "target": "",
+                  "type": "DWord",
+                  "key": "HKCU\\Software\\Contoso",
+                  "name": "Ready",
+                  "data": "1"
+                }
+              ],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            },
+            {
+              "items": [],
+              "editing": null
+            }
+          ],
+          "method": "custom",
+          "args": {},
+          "transform": null,
+          "destination": "",
+          "custom": "{file} /quiet",
+          "uninstall": {
+            "custom": "Remove.cmd"
+          },
+          "removeArgs": "",
+          "manualDetection": true,
+          "productEdited": false,
+          "displayEdited": false,
+          "metadata": {},
+          "linkedRule": {
+            "Detection method": "Registry value",
+            "Registry key": "HKCU\\Software\\Contoso",
+            "Value name": "Ready",
+            "Expected data": "1",
+            "Registry view": "Native"
+          }
+        },
+        "values": {
+          "Name": "Editor",
+          "Description": "",
+          "Publisher": "Contoso",
+          "Version": "2.1",
+          "Architecture": "x64",
+          "Install behaviour": "User",
+          "Display name": "Editor",
+          "Version comparison": "This version or newer",
+          "Installation arguments": "",
+          "Uninstallation arguments": "",
+          "Restart behaviour": "Managed by Intune",
+          "Detection method": "Registry value",
+          "Name match": "Name with version",
+          "Installation scope": "User only",
+          "Folder name": "",
+          "Executable": "",
+          "File path": "",
+          "File or folder path": "",
+          "Custom script": "",
+          "Check file version": "Yes",
+          "Registry key": "HKCU\\Software\\Contoso",
+          "Value name": "Ready",
+          "Expected data": "1",
+          "Product code": "",
+          "Removal command": "Remove.cmd",
+          "MSI product code": "",
+          "Patched version": "",
+          "App name": "Editor",
+          "App publisher": "Contoso",
+          "Uninstall key": "",
+          "File to remove": "",
+          "Destination folder": "",
+          "Command template": "{file} /quiet",
+          "Success codes": "0",
+          "Restart required": "3010",
+          "Restart initiated": "1641",
+          "Retry codes": "1618",
+          "Wait for child processes": "No",
+          "Timeout (minutes)": "",
+          "Registry view": "Native"
+        },
+        "edited": [],
+        "customPackageName": "",
+        "roots": [
+          "%LOCALAPPDATA%\\Programs",
+          "%LOCALAPPDATA%",
+          "%APPDATA%"
+        ],
+        "extraPaths": [],
+        "ux": {
+          "notices": {
+            "label": "Windows notifications",
+            "on": false
+          },
+          "progress": {
+            "label": "Installation progress",
+            "on": false,
+            "scope": "Installation only",
+            "message": "Installing {AppName} {AppVersion}. Please wait.",
+            "remove": "Removing {AppName}. Please wait.",
+            "version": true,
+            "top": false
+          },
+          "close": {
+            "label": "Close applications",
+            "on": false,
+            "scope": "Installation only",
+            "apps": [
+              {
+                "primary": true,
+                "name": "",
+                "description": "Editor"
+              }
+            ],
+            "prompt": true,
+            "message": "Save your work and close Editor to continue.",
+            "messageEdited": false,
+            "seconds": 300,
+            "defer": false,
+            "times": 3,
+            "interval": 5,
+            "deferScope": "Both",
+            "block": false
+          },
+          "restart": {
+            "label": "Restart behaviour",
+            "message": "Save your work and restart your device.",
+            "seconds": 3600
+          },
+          "brand": {
+            "label": "Dialog branding",
+            "on": false,
+            "style": "Fluent",
+            "org": "",
+            "accent": "#0078d4",
+            "useDefault": true,
+            "logo": "PSADT default",
+            "darkLogo": "Use company logo",
+            "light": "",
+            "dark": "",
+            "banner": ""
+          }
+        },
+        "events": [
+          {
+            "label": "Installation started",
+            "message": "Windows is installing {AppName} {AppVersion}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Installation complete",
+            "message": "{AppName} is ready to use.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Installation failed",
+            "message": "Windows couldn’t install {AppName}. Contact IT support.",
+            "icon": "Error",
+            "title": "{AppName}",
+            "on": true
+          },
+          {
+            "label": "Restart required",
+            "message": "Restart your device to finish applying changes to {AppName}.",
+            "icon": "Warning",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation started",
+            "message": "Windows is removing {AppName}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation complete",
+            "message": "Windows removed {AppName}.",
+            "icon": "Information",
+            "title": "{AppName}",
+            "on": false
+          },
+          {
+            "label": "Uninstallation failed",
+            "message": "Windows couldn’t remove {AppName}. Contact IT support.",
+            "icon": "Error",
+            "title": "{AppName}",
+            "on": false
+          }
+        ]
+      }
+    }
+  ]
+}

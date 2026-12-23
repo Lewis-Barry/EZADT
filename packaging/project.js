@@ -9,13 +9,46 @@ function mapProjectFiles(d,map){
     delete r.previousExecutable
   }
 }
+// Projects store the names and choices shown on screen. Raise the format whenever a
+// saved setting is added, removed or reworded, and list renames and removals below.
+// The default for a new setting must build the same package as before it existed.
+const projectFormat=1
+const renamedSettings={} // 'Old name':'Current name', or null for a removed setting
+const renamedChoices={} // 'Current name':{'Old choice':'Current choice'}, with label for event names
+function renameSaved(saved){
+  for(const [key,value] of Object.entries(saved)){
+    const name=Object.hasOwn(renamedSettings,key)?renamedSettings[key]:key
+    if(name!==key)delete saved[key]
+    if(name===null)continue
+    const choices=Object.hasOwn(renamedChoices,name)?renamedChoices[name]:{}
+    if(typeof value==='string'&&Object.hasOwn(choices,value))saved[name]=choices[value]
+    else if(name!==key)saved[name]=value
+    if(value&&typeof value==='object')renameSaved(value)
+  }
+}
+function addDefaults(saved,defaults){
+  for(const [key,value] of Object.entries(defaults)){
+    if(!Object.hasOwn(saved,key))saved[key]=structuredClone(value)
+    else if(value&&typeof value==='object'&&!Array.isArray(value))addDefaults(saved[key],value)
+  }
+}
+// Bring an earlier project up to the current format. Validation still follows.
+function upgradeProject(p){
+  if(!Number.isInteger(p.schema)||p.schema<1||p.schema>=projectFormat)return
+  renameSaved(p)
+  addDefaults(p.values,initialValues)
+  addDefaults(p.draft,{...newDraft(p.target),options:defaultOptions()})
+  addDefaults(p.ux,defaultUX)
+  addDefaults(p.events,defaultEvents)
+  p.schema=projectFormat
+}
 function projectSettings(){
   const d=structuredClone(draft())
   if(d.ps)delete d.ps.open
   for(const k of ['expanded','hashing','hashError','digest'])delete d[k]
   for(const stage of d.stages)for(const a of stage.items)if(a.kind!=='copy')delete a.source
   mapProjectFiles(d,i=>active.includes(i)?files[i]:null)
-  return {schema:1,target:files[primary],draft:d,values,edited:[...editedAppFields],
+  return {schema:projectFormat,target:files[primary],draft:d,values,edited:[...editedAppFields],
     customPackageName,roots:[...selectedRoots],extraPaths,ux,events}
 }
 
@@ -36,7 +69,7 @@ function validateProject(p,items){
       if(k==='label')check(x[k]===v)
     }
   }
-  check(p?.schema===1&&strings(p.values)&&list(p.edited)&&p.edited.every(k=>Object.hasOwn(appFields,k)))
+  check(p?.schema===projectFormat&&strings(p.values)&&list(p.edited)&&p.edited.every(k=>Object.hasOwn(appFields,k)))
   check(list(p.roots)&&p.roots.every(x=>roots.includes(x))&&list(p.extraPaths)&&string(p.customPackageName))
   match(p.values,initialValues)
   check(methods.includes(p.values['Detection method'])&&scopes.includes(p.values['Installation scope']))
@@ -120,10 +153,11 @@ function openProject(file,allowOrdinary=false){
       sourceTone='warning'
       sourceMessage='This ZIP has no saved settings. Check the target file and rebuild the settings.'
       return addFiles(items)
-    }else if(project?.schema!==1){
-      sourceMessage='This project version is unsupported. Open it with the EZADT version that created it.'
+    }else if(project?.schema>projectFormat){
+      sourceMessage='This project needs a newer version of EZADT. Reload the page or download the latest version.'
     }else{
       try{
+        upgradeProject(project)
         const target=validateProject(project,items)
         appendSources(items)
         primary=target

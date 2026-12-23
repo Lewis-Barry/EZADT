@@ -1464,17 +1464,20 @@ function resetTargets(){
   drafts.clear()
   selectTarget(active[0]??null)
 }
+function newDraft(file){
+  return {
+    ps:extension(file)==='ps1'?{architecture:'64-bit',policy:'Inherit',open:false}:null,
+    product:'',removals:{},patch:null,patchedVersion:'',options:defaultOptions(),
+    stages:stageNames.map(()=>({items:[],editing:null})),
+    method:defaultMethod(file),args:{},transform:null,
+    destination:'',custom:'{file}',uninstall:{},removeArgs:''
+  }
+}
 function selectTarget(i){
   if(i===primary)return
   upgrade=null
   primary=i
-  if(i!=null&&!drafts.has(i))drafts.set(i,{
-    ps:extension(files[i])==='ps1'?{architecture:'64-bit',policy:'Inherit',open:false}:null,
-    product:'',removals:{},patch:null,patchedVersion:'',options:defaultOptions(),
-    stages:stageNames.map(()=>({items:[],editing:null})),
-    method:defaultMethod(files[i]),args:{},transform:null,
-    destination:'',custom:'{file}',uninstall:{},removeArgs:''
-  })
+  if(i!=null&&!drafts.has(i))drafts.set(i,newDraft(files[i]))
   if(i!=null)values.Architecture=draft().architecture||draft().metadata?.Architecture||(extension(files[i])==='msi'?'x64':values.Architecture)
   resetIdentity()
   readTargetInfo(i)

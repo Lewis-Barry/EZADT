@@ -47,7 +47,7 @@ Classic dialogs use a banner. The tray uses the main logo in both modes.
 
 ## Project files
 
-Drop a trusted PSADT source ZIP into an empty **Source files** list or select **Open project**. EZADT reads the original files under `Files/` and the selected target’s settings from `ezadt.json`. It regenerates the script and toolkit from the bundled template. Edits made directly to the generated PowerShell wrapper or toolkit files are lost. Older ZIPs without saved settings recover the files only.
+Drop a trusted PSADT source ZIP into an empty **Source files** list or select **Open project**. EZADT reads the original files under `Files/` and the selected target’s settings from `ezadt.json`. It regenerates the script and toolkit from the bundled template. Edits made directly to the generated PowerShell wrapper or toolkit files are lost. Older ZIPs without saved settings recover the files only. Projects from earlier versions of EZADT open with defaults for newer settings. A project from a newer version needs the latest EZADT.
 
 Select **Replace** beside any source file. EZADT keeps the folder, actions and manual overrides. A replacement must work with the selected action. For example, a batch action accepts either `.cmd` or `.bat`. To switch installer types, add the new file and change the target in **Installation**.
 

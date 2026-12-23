@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
 import assert from 'node:assert/strict';
-import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
+import {existsSync,readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {createHash,createHmac,createDecipheriv,randomBytes} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
@@ -124,13 +124,13 @@ const fixtureSetup=String.raw`
     values['Display name']=values.Name
   }
 `
-function runWizard(setup){
+function runWizard(setup,source=s=>s){
   const nodes=new Map();
   const document={
     documentElement:{dataset:{}},addEventListener(){},querySelectorAll:()=>[],
     querySelector(key){if(!nodes.has(key))nodes.set(key,{remove(){nodes.delete(key)}});return nodes.get(key);}
   };
-  return runInNewContext(wizardSource+fixtureSetup+'\n'+setup,
+  return runInNewContext(source(wizardSource)+fixtureSetup+'\n'+setup,
     {...shared,clearTimeout,setTimeout,document,item,sampleEntries,preference:'system',systemTheme:{addEventListener(){}}});
 }
 function wizard(setup='loadFixture()'){
@@ -1341,4 +1341,171 @@ test('NSIS apps without a silent uninstaller get /S and other installers do not'
   assert.match(r.found[1],/AdditionalArgumentList '\/S'/)
   assert.match(r.found[2],/EZADT adds \/S if the app registers no silent uninstaller\./)
   assert.doesNotMatch(r.edited,/AdditionalArgumentList/)
+})
+
+// Saved projects, one fixture file per format number. Never edit or replace a saved file.
+// When saved settings change, raise projectFormat in project.js, then run these tests once with SAVE_PROJECTS=1.
+const plain=x=>JSON.parse(JSON.stringify(x))
+const projectFormat=+wizardSource.match(/^const projectFormat=(\d+)$/m)?.[1]||1
+const projectFile=n=>new URL('./fixtures/projects/'+n+'.json',import.meta.url)
+const identified="Object.assign(values,{Name:'Editor',Publisher:'Contoso',Version:'2.1','Display name':'Editor'});"
+const projectCases={
+  msi:{files:['Editor.msi','Corp.mst','conf/app.ini'],setup:identified+String.raw`
+    draft().metadata={Name:'Editor',Publisher:'Contoso',Version:'2.1',Architecture:'x64',ProductCode:'${product}',UpgradeCode:'${upgrade}'}
+    resetIdentity()
+    values['Detection method']='MSI upgrade code'
+    values['Edition text']='(Pro)'
+    draft().transform=1
+    draft().args.msi='ALLUSERS=1'
+    draft().stages[1].items.push({kind:'copy',command:'',destination:'%ProgramData%\\Editor',path:'',target:'',key:'',name:'',type:'',data:'',source:2})
+  `},
+  exe:{files:['Setup.exe'],setup:identified+String.raw`
+    draft().args.exe='/S'
+    Object.assign(removal(),{choice:1,key:'Editor',source:'user',args:{}})
+    draft().options['Retry codes']='1618, 42'
+    Object.assign(ux.close,{on:true,scope:'Both',defer:true,apps:[{name:'Editor',description:'Editor'}]})
+    Object.assign(ux.brand,{on:true,style:'Classic',org:'Contoso'})
+    ux.notices.on=true
+    events[1].message='{AppName} is installed.'
+    values['Restart behaviour']='Managed by PSADT'
+  `},
+  ps1:{files:['Install.ps1','Remove.ps1'],setup:String.raw`
+    selectTarget(0)
+    ${identified}
+    Object.assign(draft().ps,{architecture:'32-bit',policy:'Bypass'})
+    Object.assign(removal(),{choice:3,architecture:'64-bit',policy:'Inherit'})
+    removal().files[3]=1
+    values['Detection method']='Custom PowerShell'
+    values['Custom script']="Write-Output 'Installed'\nexit 0"
+  `},
+  copy:{files:['policy.xml'],setup:String.raw`
+    selectTarget(0)
+    ${identified}
+    draft().destination='%ProgramData%\\Contoso'
+    values['File check']='File exists'
+    syncSuggestedRule()
+  `},
+  custom:{files:['Tool.exe','Remove.cmd'],setup:String.raw`
+    selectTarget(0)
+    ${identified}
+    draft().method='custom'
+    resetIdentity()
+    draft().custom='{file} /quiet'
+    draft().uninstall.custom='Remove.cmd'
+    values['Install behaviour']='User'
+    values['Installation scope']='User only'
+    draft().stages[1].items.push({kind:'set',command:'',destination:'',path:'',target:'',type:'DWord',key:'HKCU\\Software\\Contoso',name:'Ready',data:'1'})
+    useSuggestion()
+  `}
+}
+const itemList=files=>'['+files.map(f=>'item('+JSON.stringify(f)+')').join(',')+']'
+// A file's position in the list can change, so compare actions by path.
+const packaged=`({issues:downloadIssues(),settings:{...deploymentOptions(),stages:deploymentOptions().stages.map(s=>s.map(({source,...a})=>a))},detection:scriptText(),intune:intuneSettings(),project:projectSettings()})`
+const saveCase=({files,setup})=>plain(runWizard(`addFiles(${itemList(files)});${setup};syncTarget();${packaged}`))
+const savedLabels=()=>plain(runWizard('({methods,scopes,restartOptions,applyOptions,events:events.map(e=>e.label)})'))
+// Open a project through the same reader callback as a real ZIP. later edits stand in for a future release.
+function reopen({files,project},{setup='',later=s=>s}={}){
+  return plain(runWizard(`${setup}
+    packagingWorker=()=>({terminate(){},postMessage(){}})
+    $('#replaceTarget').focus=()=>{}
+    openProject({name:'Project.zip'})
+    projectReader.onmessage({data:${JSON.stringify({project}).slice(0,-1)},items:${itemList(files.toReversed())}}})
+    ;({tone:sourceTone,message:sourceMessage,count:active.length,...(active.length?${packaged}:{})})`,later))
+}
+const formatFile=projectFile(projectFormat)
+if(process.env.SAVE_PROJECTS&&!existsSync(formatFile)){
+  mkdirSync(new URL('.',formatFile),{recursive:true})
+  writeFileSync(formatFile,JSON.stringify({labels:savedLabels(),
+    projects:Object.entries(projectCases).map(([name,c])=>({name,files:c.files,project:saveCase(c).project}))},null,2)+'\n')
+}
+const savedProjects=n=>JSON.parse(readFileSync(projectFile(n),'utf8'))
+const shape=x=>Array.isArray(x)?x.map(shape):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).map(([k,v])=>[k,shape(v)])):null
+
+test('a reopened project builds the same package',()=>{
+  for(const [name,c] of Object.entries(projectCases)){
+    const before=saveCase(c)
+    assert.deepEqual(before.issues,[],name)
+    const {tone,message,count,...after}=reopen({files:c.files,project:before.project})
+    assert.equal(tone,'info',name+': '+message)
+    assert.equal(count,c.files.length)
+    assert.deepEqual(after,before,name)
+  }
+})
+test('projects saved in every earlier format still open and save in the current format',()=>{
+  for(let n=1;n<=projectFormat;n++)for(const saved of savedProjects(n).projects){
+    const state=reopen(saved)
+    assert.equal(state.tone,'info','format '+n+' '+saved.name+': '+state.message)
+    assert.deepEqual(state.issues,[],saved.name)
+    assert.equal(state.project.schema,projectFormat)
+    assert.equal(state.project.target,saved.project.target)
+    if(n===projectFormat){
+      assert.equal(state.message,'Opened Project.zip')
+      assert.deepEqual(state.project,saved.project)
+    }
+  }
+})
+test('a change to the saved settings needs a new project format',()=>{
+  const help='Saved settings changed. Raise projectFormat in project.js and list renamed or removed settings there.'
+  const {labels,projects}=savedProjects(projectFormat)
+  assert.deepEqual(savedLabels(),labels,help)
+  for(const {name,project} of projects)assert.deepEqual(shape(saveCase(projectCases[name]).project),shape(project),help+' '+name)
+})
+// A later release that adds one setting of each kind, rewords two choices and a setting, and removes an option.
+const laterRelease=source=>{
+  const edit=(from,to)=>{assert(source.includes(from),from);source=source.replace(from,to)}
+  edit('const projectFormat='+projectFormat,'const projectFormat='+(projectFormat+1))
+  edit('const renamedSettings={',"const renamedSettings={'Edition text':'Edition','Wait for child processes':null,")
+  edit('const renamedChoices={',"const renamedChoices={'Detection method':{'MSI upgrade code':'Upgrade code'},label:{'Installation started':'Install started'},")
+  edit("'Custom PowerShell','Registry value','MSI product code','MSI upgrade code']","'Custom PowerShell','Registry value','MSI product code','Upgrade code']")
+  edit("['Installation started',","['Install started',")
+  edit("'Restart behaviour':'Managed by Intune'}","'Restart behaviour':'Managed by Intune','Retry count':'3'}")
+  edit("'Wait for child processes':'No','Timeout (minutes)':''}}","'Timeout (minutes)':'','Retry wait':'5'}}")
+  edit("seconds:300,","seconds:300,sound:false,")
+  return source
+}
+test('a later release opens earlier projects with defaults and new wording',()=>{
+  const [msi,exe]=savedProjects(projectFormat).projects
+  const later=project=>reopen(project,{later:laterRelease})
+  const upgraded=later(msi)
+  assert.equal(upgraded.message,'Opened Project.zip')
+  assert.deepEqual(upgraded.issues,[])
+  assert.equal(upgraded.project.schema,projectFormat+1)
+  const {values,draft,ux,events}=upgraded.project
+  assert.equal(values['Detection method'],'Upgrade code')
+  assert.equal(values.Edition,'(Pro)')
+  assert(!('Edition text' in values))
+  assert.equal(values['Retry count'],'3')
+  assert.equal(draft.options['Retry wait'],'5')
+  assert(!('Wait for child processes' in draft.options))
+  assert.equal(ux.close.sound,false)
+  assert.equal(events[0].label,'Install started')
+  // Typed text can match an old label. Only the renamed setting changes.
+  const typed=structuredClone(msi)
+  typed.project.values.Name='MSI upgrade code'
+  assert.equal(later(typed).project.values.Name,'MSI upgrade code')
+  // Saved choices win over the defaults.
+  const saved=later(exe).project
+  assert.deepEqual([saved.ux.close.on,saved.ux.close.apps[0].name,saved.events[1].message],[true,'Editor','{AppName} is installed.'])
+  // An upgrade never hides damage. A project in the current format gets no defaults.
+  for(const [damage,options] of [
+    [p=>{delete p.values.Publisher},{}],
+    [p=>{p.values=null},{later:laterRelease}],
+    [p=>{p.draft.stages[0].items=[{kind:'unknown'}]},{later:laterRelease}],
+    [p=>{p.ux.brand.light='https://example.com/logo.png'},{later:laterRelease}],
+    [p=>{p.schema=0},{later:laterRelease}],
+    [p=>{p.schema='1'},{later:laterRelease}]
+  ]){
+    const broken=structuredClone(msi)
+    damage(broken.project)
+    const state=reopen(broken,options)
+    assert.deepEqual([state.tone,state.count],['error',0],String(damage))
+    assert.match(state.message,/settings or files are invalid/)
+  }
+})
+test('a project from a newer version asks for the latest version',()=>{
+  const [saved]=savedProjects(projectFormat).projects
+  saved.project.schema=projectFormat+1
+  const state=reopen(saved)
+  assert.deepEqual([state.tone,state.count],['error',0])
+  assert.match(state.message,/newer version of EZADT/)
 })
