@@ -742,6 +742,14 @@ test('an MSI update that keeps its product code reinstalls over the older versio
   assert.match(body,/if \(\$olderProduct\) \{\s+Start-ADTMsiProcess -Action Repair -RepairMode Reinstall -RepairFromSource [^\n]+Editor\.msi'\) -ErrorAction Stop\s+\} else \{\s+Start-ADTMsiProcess -Action Install [^\n]+-Transforms/)
   // Without a readable version there is nothing to compare.
   assert.doesNotMatch(deployment(wizard(base)),/-Action Repair/)
+  // The preview mentions the reinstall only when the package can do one.
+  const preview=setup=>runWizard(setup+';installPreview()')
+  assert.match(preview(setup),/msiexec \/i[\s\S]*older version with the same product code/)
+  assert.doesNotMatch(preview(base),/older version/)
+  const patched=setup+"addFiles([item('Fix.msp')]);draft().patch=2;draft().patchedVersion='2.2';"
+  assert.match(preview(patched),/msiexec \/update/)
+  assert.doesNotMatch(preview(patched),/older version/)
+  assert.doesNotMatch(deployment(wizard(patched)),/-Action Repair/)
 })
 test('PowerShell removal inherits host and policy and supports an independent override',()=>{
   const setup=base+String.raw`

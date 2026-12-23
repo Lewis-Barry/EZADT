@@ -1,5 +1,7 @@
 // Convert the wizard's current selection to plain data for the packaging worker.
 const sourceEntries=()=>active.map(i=>({path:files[i].replaceAll('\\','/'),file:sourceFiles[i]}))
+// The package reinstalls an older version that shares this product code. A patch has its own steps.
+const msiUpdate=()=>method()==='msi'&&!patched()&&meta().ProductCode&&numericVersion(padVersion(meta().Version||''))?{product:meta().ProductCode,version:meta().Version}:null
 function deploymentOptions(){
   const d=draft(), r=removal(), kind=method(), o=kind==='copy'?defaultOptions():d.options
   const tokens={AppName:values.Name,AppVersion:values.Version,Publisher:values.Publisher}
@@ -19,7 +21,7 @@ function deploymentOptions(){
     system:values['Install behaviour']==='System',arch:values.Architecture==='Architecture independent'?'':values.Architecture,
     target:files[primary],method:kind,args:d.args[kind],ps:kind==='ps1'?powerShellLaunch():null,
     transform:files[transformIndex()],patch:patched()?(kind==='msp'?files[primary]:files[d.patch]):null,
-    update:kind==='msi'&&meta().ProductCode&&numericVersion(padVersion(meta().Version||''))?{product:meta().ProductCode,version:meta().Version}:null,
+    update:msiUpdate(),
     patchProduct:patched()?productCode():null,patchedVersion:patched()?d.patchedVersion:null,
     command:kind==='cmd'?('"'+files[primary]+'" '+(d.args.cmd||'')).trim():installCommand(),
     destination:d.destination.trim(),wait:processTarget()&&o['Wait for child processes']==='Yes',
