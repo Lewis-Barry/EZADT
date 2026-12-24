@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset=utf-8>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src https://raw.githubusercontent.com; img-src data: blob:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://stats.conditionalaccess.uk; worker-src blob:; connect-src https://raw.githubusercontent.com https://stats.conditionalaccess.uk; img-src data: blob: https://stats.conditionalaccess.uk; object-src 'none'; form-action 'none'; base-uri 'none'">
 <title>EZADT: Easy App Deployment Toolkit for Intune</title>
 <meta name="description" content="Package Win32 apps for Microsoft Intune in your browser with PSAppDeployToolkit. Get the .intunewin file, detection script and install commands.">
 <meta name="author" content="Lewis Barry, Microsoft MVP for Intune">
@@ -15,33 +15,24 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="EZADT logo and name on a dark blue background">
 <meta name="twitter:card" content="summary_large_image">
-<!-- LICENSES -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,/*EZADT LOGO*/">
 <meta name="color-scheme" content="light dark"><meta name=viewport content="width=device-width,initial-scale=1">
-<!-- Microsoft Fluent UI System Icons
-MIT License
-
-Copyright (c) 2020 Microsoft Corporation
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
- -->
-
+<!-- Matomo -->
+<script>
+  var _paq = window._paq = window._paq || [];
+  /* tracker methods like "setCustomDimension" should be called before "trackPageView" */
+  _paq.push(['trackPageView']);
+  _paq.push(['enableLinkTracking']);
+  /* Count the live site only, not tests, previews or saved copies. */
+  if (location.hostname === 'ezadt.app') (function() {
+    var u="//stats.conditionalaccess.uk/";
+    _paq.push(['setTrackerUrl', u+'matomo.php']);
+    _paq.push(['setSiteId', '6']);
+    var d=document, g=d.createElement('script'), s=d.getElementsByTagName('script')[0];
+    g.async=true; g.src=u+'matomo.js'; s.parentNode.insertBefore(g,s);
+  })();
+</script>
+<!-- End Matomo Code -->
 <script>
 const systemTheme=window.matchMedia('(prefers-color-scheme: dark)')
 const themeKey='ezadt.theme'

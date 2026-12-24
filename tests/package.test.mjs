@@ -149,7 +149,7 @@ const runtime=new Function('fflate',read('core.js')+'\n'+read('psadt.js')+
 const text=bytes=>new TextDecoder().decode(bytes);
 const frontend='Invoke-AppDeployToolkit.ps1';
 test('published wizard adds editable settings only to the PSADT source ZIP',async()=>{
-  assert(wizardPage.includes("connect-src https://raw.githubusercontent.com;"));
+  assert(wizardPage.includes("connect-src https://raw.githubusercontent.com https://stats.conditionalaccess.uk;"));
   for(const file of ['core.js','worker.js','psadt.js'])assert(workerSource.includes(read(file)));
   assert(wizardSource.includes(read('wizard.js')));
   const sample=wizard();
@@ -961,7 +961,7 @@ test('winget lookup matches packages by name and reads silent arguments from man
     {file:'a.exe',arch:'x64',system:true}).args,'')
 })
 test('winget suggestion fills installation arguments and offers Installed app for removal',async()=>{
-  assert(wizardPage.includes("default-src 'none'")&&wizardPage.includes("connect-src https://raw.githubusercontent.com;"))
+  assert(wizardPage.includes("default-src 'none'")&&wizardPage.includes("connect-src https://raw.githubusercontent.com https://stats.conditionalaccess.uk;"))
   assert(wizardSource.includes(read('winget.js')))
   const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('SumatraPDF.SumatraPDF.installer.yaml')}
   const run=(body,installer='SumatraPDF-3.6.1-64-install.exe')=>runWizard(`

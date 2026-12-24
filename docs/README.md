@@ -97,7 +97,7 @@ Repeat with a previous version and a newer release. Test any MST and MSP on both
 
 Run `node preview.cjs` and open the URL it prints. The server uses port 4173 when available. The wizard includes its assets and workers. The project path matches GitHub Pages.
 
-The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git and runs the packaging, Chromium and Windows PowerShell tests on pull requests and pushes to `main` that affect the app, tests or workflow. A push to `main` that changes those files publishes the site as soon as the checks pass. The workflow stages `index.html`, which includes the app assets and licence notices, with `robots.txt`, `sitemap.xml` and the link preview image. Keep installers and generated packages out of the repository.
+The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git and runs the packaging, Chromium and Windows PowerShell tests on pull requests and pushes to `main` that affect the app, tests or workflow. A push to `main` that changes those files publishes the site as soon as the checks pass. The workflow stages `index.html`, which includes the app assets, with `robots.txt`, `sitemap.xml` and the link preview image. Keep installers and generated packages out of the repository.
 
 1. Once the workflow is on `main`, open **Settings > Pages** and choose **GitHub Actions** as the source. A branch source has its own automatic publishing rules.
 2. Push to `main`. To publish without a new commit, open **Actions > GitHub Pages** and select **Run workflow** on `main`.
@@ -133,4 +133,4 @@ The wizard includes the official [PSAppDeployToolkit 4.1.8 release](https://gith
 
 The builder reuses the verified template in `docs/index.html` on a clean checkout. To rebuild without the generated page, download `PSAppDeployToolkit_Template_v4.zip` from the release above and save it as `packaging/PSAppDeployToolkit-4.1.8.zip`. Both the builder and the worker verify SHA-256 `50cb8d32973fc7648060a48cad63912ecb5caca5a70754f37e83aa06bd380283`. Review the script generator, parameter changes and licence notices when upgrading the toolkit.
 
-The static page also includes fflate 0.8.3 and Microsoft Fluent UI System Icons with their MIT notices.
+The static page also includes fflate 0.8.3 and Microsoft Fluent UI System Icons. See the [credits and licences](ATTRIBUTIONS.md).

@@ -13,8 +13,6 @@ on:
       - 'docs/robots.txt'
       - 'docs/sitemap.xml'
       - 'docs/assets/**'
-      - 'docs/GPL-3.0.txt'
-      - 'LICENSE'
       - '!**/*.md'
   workflow_dispatch:
 
