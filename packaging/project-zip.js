@@ -34,9 +34,8 @@ function crc32(bytes){
 
 // Only restore original source files and settings. Never trust an imported toolkit.
 async function readArchive(file){
-  const limit=2**31-1
   const tooLarge={error:'The project exceeds 2 GiB. Extract the Files folder and add it to a new package.'}
-  if(file.size>limit)return tooLarge
+  if(file.size>MAX_PROJECT)return tooLarge
   const bytes=new Uint8Array(await file.arrayBuffer())
   // Read only the names first. An ordinary ZIP can have a comment or any number of entries.
   const names=new Set()
@@ -52,12 +51,12 @@ async function readArchive(file){
     cursor+=46+directory.getUint16(cursor+28,true)+directory.getUint16(cursor+30,true)+directory.getUint16(cursor+32,true)
     if(name!==projectFile&&(!name.startsWith('Files/')||name.endsWith('/')))return false
     total+=size
-    if(total>limit)return false
+    if(total>MAX_PROJECT)return false
     if(wanted.has(name)||name===projectFile&&size>projectLimit)throw Error()
     wanted.set(name,{size,crc})
     return true
   }})
-  if(total>limit)return tooLarge
+  if(total>MAX_PROJECT)return tooLarge
   const items=[]
   let project
   for(const [name,{size,crc}] of wanted){

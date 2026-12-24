@@ -1,0 +1,19 @@
+{
+  "name": "ezadt",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && node packaging/build.mjs",
+    "preview": "node preview.cjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs && node tests/lifecycle-browser.mjs && node tests/scan-browser.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1",
+    "typescript": "5.9.3"
+  }
+}

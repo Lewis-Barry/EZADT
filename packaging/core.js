@@ -1,6 +1,7 @@
 // Shared by the browser UI, its dedicated worker and the Node interoperability test.
 'use strict';
 const MAX_FILES = 4000;
+const MAX_PROJECT = 2**31-1; // The source ZIP and its extracted project data must each fit.
 const MAX_ARCHIVE = 2e9; // Edge cannot read a Blob close to 2 GiB into memory for encryption.
 const CONTENT = 'IntuneWinPackage/Contents/IntunePackage.intunewin';
 const METADATA = 'IntuneWinPackage/Metadata/Detection.xml';

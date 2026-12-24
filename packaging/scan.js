@@ -16,25 +16,22 @@ const scanButton=()=>'<button class="outline" id="scanFile" onclick="scanFile()"
 function scanFile(){
   const file=scanSource(),state={step:'busy'},from=page
   if(!file||scanned()?.step==='busy')return
-  const type=extension(files[scanTarget()])
+  const type=extension(files[scanTarget()]),target=primary,revision=sources.revision,edits=argumentEdits
   scanStates.set(file,state)
   scanPaint()
-  wingetScopeCheck()
   let worker
   function finish(result){
     worker?.terminate()
     state.step=result.found||result.features?'done':'error'
     state.result=result
-    if(wingetApply())return
     if(![2,3].includes(page)||scanSource()!==file||!$('#scanFile'))return
     // Only a known installer type fills the field, and only an empty one.
-    if(page===from&&scanList()[0]?.standard&&!scanArgs().trim())scanToggle(0,true)
+    if(target===primary&&revision===sources.revision&&edits===argumentEdits&&page===from&&scanList()[0]?.standard&&!scanArgs().trim())scanToggle(0,true)
     scanPaint()
     wingetPaint()
   }
   try{
-    const url=URL.createObjectURL(new Blob([$('#msiWorker').textContent],{type:'text/javascript'}))
-    try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    worker=startWorker('#msiWorker')
     worker.onmessage=event=>finish(event.data)
     worker.onerror=()=>finish({})
     worker.postMessage({file,type,scan:true})

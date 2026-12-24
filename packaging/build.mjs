@@ -1,4 +1,5 @@
 // Build the deployment wizard.
+import {transform} from 'esbuild';
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 const file=path=>new URL(path,import.meta.url);
@@ -22,6 +23,7 @@ const digest=createHash('sha256').update(archive).digest('hex');
 if(!psadt.includes("const PSADT_SHA256 = '"+digest+"'"))throw Error('Unexpected PSADT template checksum.');
 const wordmark=theme=>readFileSync(file(`../docs/assets/psadt-${theme}-navheader.png`),'base64');
 const logo=readFileSync(file('../docs/assets/ezadt.svg'),'base64');
+const plan=(await transform(read('engine/plan.ts'),{loader:'ts',target:'es2022'})).code;
 const wizard=base
   .replaceAll('/*EZADT LOGO*/',()=>logo)
   .replace('/*PSADT LIGHT*/',()=>wordmark('light'))
@@ -30,7 +32,8 @@ const wizard=base
   .replace('<!-- DEPLOYMENT WORKER -->',()=>'<script id="deploymentWorker" type="text/plain">\n'+
     read('fflate-0.8.3.js')+'\n;\n'+core+'\n'+psadt+'\n'+read('project-zip.js')+'\n'+read('worker.js')+'\n</script>')
   .replace('/*DEPLOYMENT CORE*/',()=>core)
-  .replace('/*DEPLOYMENT UI*/',()=>[read('documentation.js'),read('lifecycle.js'),read('wizard.js'),read('project.js'),read('winget.js'),read('scan.js')].join('\n'))
+  .replace('/*DEPLOYMENT UI*/',()=>[read('engine/rules.js'),plan,read('documentation.js'),read('wizard.js'),read('project.js'),read('winget.js'),read('scan.js')].join('\n'))
+  .replace('/*LIFECYCLE*/',()=>read('lifecycle.js'))
   .replace('<!-- TOOLKIT ARCHIVE -->',()=>'<script id="toolkit" type="text/plain">'+archive.toString('base64')+'</script>');
 writeFileSync(file('../docs/index.html'),wizard);
 writeFileSync(file('../docs/.nojekyll'),'');

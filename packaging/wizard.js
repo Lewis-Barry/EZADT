@@ -1,45 +1,4 @@
-// Convert the wizard's current selection to plain data for the packaging worker.
-const sourceEntries=()=>active.map(i=>({path:files[i].replaceAll('\\','/'),file:sourceFiles[i]}))
-// The package reinstalls an older version that shares this product code. A patch has its own steps.
-const msiUpdate=()=>method()==='msi'&&!patched()&&meta().ProductCode&&numericVersion(padVersion(meta().Version||''))?{product:meta().ProductCode,version:meta().Version}:null
-function deploymentOptions(){
-  const d=draft(), r=removal(), kind=method(), o=kind==='copy'?defaultOptions():d.options
-  const tokens={AppName:values.Name,AppVersion:values.Version,Publisher:values.Publisher}
-  const message=text=>text.replace(/\{(AppName|AppVersion|Publisher)\}/g,(_,k)=>tokens[k])
-  const plans=['Install','Uninstall'].map(type=>{
-    const p=plan(type)
-    p.events={}
-    for(const key of ['start','success','failure','restart']){
-      const event=outcomeEvent(p,key)
-      if(event)p.events[key]={title:message(event.title),message:message(event.message),icon:event.icon}
-    }
-    return p
-  })
-  const {progress,close,restart,brand}=ux
-  return {
-    name:values.Name.trim(),publisher:values.Publisher.trim(),version:values.Version.trim(),
-    system:values['Install behaviour']==='System',arch:values.Architecture==='Architecture independent'?'':values.Architecture,
-    target:files[primary],method:kind,args:d.args[kind],ps:kind==='ps1'?powerShellLaunch():null,
-    transform:files[transformIndex()],patch:patched()?(kind==='msp'?files[primary]:files[d.patch]):null,
-    update:msiUpdate(),
-    patchProduct:patched()?productCode():null,patchedVersion:patched()?d.patchedVersion:null,
-    command:kind==='cmd'?('"'+files[primary]+'" '+(d.args.cmd||'')).trim():installCommand(),
-    destination:d.destination.trim(),wait:processTarget()&&o['Wait for child processes']==='Yes',
-    success:codeList(o[codeKeys[0]]),softReboot:codeList(o[codeKeys[1]]),reboot:codeList(o[codeKeys[1]]).concat(codeList(o[codeKeys[2]])),
-    stages:deploymentStages().map(items=>items.map(a=>({...a,file:files[a.source]}))),
-    removal:{choice:r.choice,product:productCode(),target:files[primary],file:files[r.files[r.choice]],
-      family:r.choice===0&&familyRule()?familyLines():null,ps:powerShellRemoval(),
-      scope:values['Install behaviour'],
-      blocked:r.choice===1&&plans[1].close&&close.block?close.apps.map(a=>a.name.trim()+'.exe'):[],
-      args:r.choice===0?d.removeArgs:r.args[r.choice]||'',command:removeCommand(),
-      name:removeName(),vendor:removeVendor(),key:removeKey(),nsis:nsisApp(),path:r.path??copiedPath()},
-    plans,brand:{...brand,appIcon:deploymentLogo(brand),darkIcon:darkCompanyLogo(brand)},
-    close:{...close,message:close.messageEdited?message(close.message):close.message},
-    restart:{...restart,message:message(restart.message)},
-    progress:{...progress,title:values.Name+(progress.version?' '+values.Version:''),
-      message:message(progress.message),remove:message(progress.remove)}
-  }
-}
+const sourceEntries=()=>entriesFor(sources)
 let job=null, downloads=null
 function clearBuild(){
   if(job){
@@ -56,7 +15,7 @@ function saveBuild(kind){
   if(!downloads)return
   const link=document.createElement('a')
   link.href=downloads[kind]
-  link.download=packageName()+(kind==='package'?'.intunewin':'.zip')
+  link.download=downloads.plan.name+(kind==='package'?'.intunewin':'.zip')
   link.click()
   downloads.saved=true
 }
@@ -67,24 +26,8 @@ function saveText(filename,text){
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
-function settingsText(sha256){
-  const codes=returnCodeRows()
-  const fields=[
-    ...intuneSettings(),['Detection script',scriptName()],['App architecture',values.Architecture],
-    ['PSAppDeployToolkit',toolkitVersion],['Package',packageName()+'.intunewin'],
-    ['Package SHA-256',sha256],['Detection',detectionSummaryText()],
-    ['Installation',installCommand().replaceAll('\n',' | ')],['Removal',removeCommand().replaceAll('\n',' | ')],
-    ['Installer success codes',method()==='copy'?'0':draft().options['Success codes']],
-    ['MSI product code',meta().ProductCode],['MSI upgrade code',meta().UpgradeCode]
-  ]
-  return [
-    'Intune settings','',
-    ...fields.filter(([,value])=>value).map(([label,value])=>label+'\t'+value),
-    '','Return codes',...codes.map(([code,result])=>code+'\t'+result),''
-  ].join('\r\n')
-}
 function downloadSettings(){
-  if(downloads)saveText(packageName()+'-Intune.txt',settingsText(downloads.sha256))
+  if(downloads)saveText(downloads.plan.name+'-Intune.txt',downloads.plan.report(downloads.sha256))
 }
 function buildPanel(){
   if(downloads)return outputPreview()
@@ -99,10 +42,11 @@ function packageDetails(){
     '<p>PSAppDeployToolkit '+toolkitVersion+' · '+(downloads.size/1048576).toFixed(2)+' MiB</p><h3>SHA-256</h3><pre>'+downloads.sha256+'</pre></details>'+
     '<details class="fold"><summary>'+I('Chevron Right')+'View deployment script</summary><pre class="powershell" id="deploymentScript" tabindex="0">'+highlightScript(downloads.script)+'</pre></details>'
 }
-function packagingWorker(){
-  const url=URL.createObjectURL(new Blob([$('#deploymentWorker').textContent],{type:'text/javascript'}))
+function startWorker(selector){
+  const url=URL.createObjectURL(new Blob([$(selector).textContent],{type:'text/javascript'}))
   try{return new Worker(url)}finally{URL.revokeObjectURL(url)}
 }
+function packagingWorker(){return startWorker('#deploymentWorker')}
 function buildDeployment(){
   if(job)return
   show(7)
@@ -123,6 +67,7 @@ function buildDeployment(){
   }
   try{
     if(!crypto.subtle)throw Error('Open the site over HTTPS or localhost to create a package.')
+    const snapshot=prepareBuild(currentProject,sources.revision,projectFormat)
     current.worker=packagingWorker()
     current.worker.onerror=()=>fail('The packaging worker stopped. Reload the page and try a smaller folder.')
     current.worker.onmessage=({data})=>{
@@ -133,10 +78,15 @@ function buildDeployment(){
         progress.value=data.percent
         return
       }
+      if(!draft()||downloadIssues().length||snapshot.signature!==buildSignature()){
+        clearBuild()
+        show(7)
+        return
+      }
       current.worker.terminate()
       job=null
       downloads={
-        signature:buildSignature(),
+        plan:snapshot,sourceSize:data.source.size,
         source:URL.createObjectURL(data.source),
         package:URL.createObjectURL(new Blob([data.bytes],{type:'application/octet-stream'})),
         size:data.bytes.length,sha256:data.sha256,script:data.script
@@ -144,7 +94,7 @@ function buildDeployment(){
       show(7)
       $('.file-action .primary').focus({preventScroll:true})
     }
-    const input={entries:sourceEntries(),deployment:deploymentOptions(),project:projectSettings()}
+    const input=snapshot.request
     const send=()=>{if(job===current)current.worker.postMessage({...input,archive:$('#toolkit')?.textContent||''})}
     if(document.readyState!=='loading')return send()
     // The toolkit is the last part of the page. A slow connection may still be loading it.
@@ -164,7 +114,6 @@ function buildDeployment(){
 }
 
 // User edits take priority over both the filename and late MSI results.
-const appFields={Name:'Enter the app name.',Publisher:'Enter the publisher.',Version:'Enter the app version.'}
 const editedAppFields=new Set()
 let metadataWorker=null,metadataStatus=''
 function applyAppDefaults(properties){
@@ -220,8 +169,7 @@ function readMetadata(file,type,done){
   }
   if(typeof Worker==='undefined')return done({})
   try{
-    const url=URL.createObjectURL(new Blob([$('#msiWorker').textContent],{type:'text/javascript'}))
-    try{metadataWorker=worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    metadataWorker=worker=startWorker('#msiWorker')
     metadataStatus='Reading file details…'
     worker.onmessage=event=>finish(event.data)
     worker.onerror=()=>finish({})
@@ -260,19 +208,3 @@ function continueFromApp(){
 // PSADT shares Assets.Logo between Fluent dialogs and the notification tray.
 // The dark variant only applies to dialogs, never to the tray.
 const logoChoices=['PSADT default','Upload company logo']
-function darkCompanyLogo(brand){
-  return brand.on&&brand.style==='Fluent'&&brand.logo==='Upload company logo'&&brand.darkLogo==='Upload PNG'?brand.dark:''
-}
-function deploymentLogo(brand,dark=false){
-  if(!brand.on)return ''
-  if(brand.logo==='Upload company logo')return (dark&&darkCompanyLogo(brand))||brand.light
-  return ''
-}
-function brandingIssue(brand){
-  if(!brand.on)return ''
-  if(brand.logo==='Upload company logo'){
-    if(!brand.light)return 'Choose a PNG for the company logo.'
-    if(brand.style==='Fluent'&&brand.darkLogo==='Upload PNG'&&!brand.dark)return 'Choose a dark logo or use the company logo in both modes.'
-  }
-  return ''
-}

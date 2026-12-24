@@ -10,13 +10,15 @@ Hover over a field icon or focus it with Tab. Select **View documentation** to o
 
 ## Suggested arguments
 
-For an EXE installer, **Ask WinGet** beside **Installation arguments** looks up the app in [winget-pkgs](https://github.com/microsoft/winget-pkgs) and fills in the silent arguments WinGet uses. **Undo** restores your text. The lookup runs when you select the button or **Scan Local File**. It downloads a package index and one manifest from raw.githubusercontent.com. GitHub receives the package name. Your files stay in the browser.
+For an EXE installer, **Ask WinGet** beside **Installation arguments** looks up the app in [winget-pkgs](https://github.com/microsoft/winget-pkgs) and fills in the silent arguments WinGet uses. **Undo** restores your text. If you edit the field while the lookup runs, the suggested arguments appear below it. Your text stays in place.
 
-In Uninstallation, **Installed app** runs the uninstaller the app registers in Windows. EZADT selects it for an EXE when **Ask WinGet** or **Scan Local File** finds an uninstall key and the app name or file name matches the package. The key identifies the app even when its installed name includes a version. EZADT keeps any method or argument you chose yourself, and you can select another method at any time. For a less certain match, **Use Installed app** applies the WinGet details. Some NSIS apps register an uninstaller without a silent option. EZADT adds `/S` for them. For other installer types, removal fails with an error in the log if the app registers no silent uninstaller. WinGet lists no uninstall arguments. EZADT warns when WinGet lists the installer as per-user and **Install behaviour** is System. Test suggested arguments on Windows before assigning the app.
+For an MSI, select **Check install scope with WinGet** in the scan results to check whether the app installs for one user or the entire device. WinGet lookups send the package ID and version to GitHub. Your files stay in the browser.
+
+In Uninstallation, **Installed app** runs the uninstaller the app registers in Windows. EZADT selects it for an EXE when **Ask WinGet** finds an uninstall key and the app name or file name matches the package. The key identifies the app even when its installed name includes a version. EZADT keeps any method or argument you chose yourself, and you can select another method at any time. For a less certain match, **Use Installed app** applies the WinGet details. Some NSIS apps register an uninstaller without a silent option. EZADT adds `/S` for them. For other installer types, removal fails with an error in the log if the app registers no silent uninstaller. WinGet lists no uninstall arguments. EZADT warns when WinGet lists the installer as per-user and **Install behaviour** is System. Test suggested arguments on Windows before assigning the app.
 
 ## File scan
 
-**Scan Local File** in **Installation** and **Uninstallation** reads an EXE or MSI in the browser. It never runs or uploads the installer. For an MSI, open the advanced settings first. Select a result to add it to the field and clear it to remove it.
+**Scan Local File** in **Installation** and **Uninstallation** reads an EXE or MSI offline. It never runs or uploads the installer. For an MSI, open the advanced settings first. Select a result to add it to the field and clear it to remove it.
 
 - **Installer type.** EZADT recognises Inno Setup, NSIS and WiX Burn from the file structure. It fills an empty field with that type's standard silent arguments. Text you entered stays.
 - **Arguments found in the file.** These are switches stored as readable text, with setup terms such as `--silent` first. Some can belong to bundled components. Compressed switches and most switches under five letters, such as `/S`, are missing from the list.
@@ -24,8 +26,6 @@ In Uninstallation, **Installed app** runs the uninstaller the app registers in W
 - **Properties.** The list covers public MSI properties and install folders. It leaves out properties that Windows Installer, WiX and Advanced Installer use internally.
 
 In Uninstallation, the scan reads the file chosen as **Uninstaller**. Inno Setup and NSIS installers add a separate uninstaller to the app folder, and EZADT points to **Installed app** for them. WiX Burn installers get `/uninstall /quiet /norestart`. MSI files list properties only.
-
-Each scan also looks up the app on WinGet and shows a notice when WinGet lists it as a user install and **Install behaviour** is System. GitHub receives the package name, as with **Ask WinGet**. A failed lookup shows nothing.
 
 A listed argument can still be unsupported. Test it on Windows before assigning the app.
 
@@ -105,27 +105,31 @@ The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard,
 
 ## Development
 
-Edit `packaging/wizard.html` and `packaging/wizard.js` for the wizard. Shared detection and validation rules live in `packaging/lifecycle.js`. Project settings and file comparisons live in `packaging/project.js`. The file reader and file scan use `packaging/metadata.js` and `packaging/msi.js`. The scan results live in `packaging/scan.js`. The worker reads and writes project archives with `packaging/project-zip.js`. The PSADT generator lives in `packaging/psadt.js`. The packaging logic lives in `core.js` and `worker.js`. The build and packaging tests require Node.js 22 or later and Python 3.
+Use Node.js 22 or later and Python 3. The build checks TypeScript and produces a single standalone page. Install the pinned development tools once per checkout.
 
 ```sh
-node packaging/build.mjs
-node --test tests/package.test.mjs
-LARGE=1 node --test tests/package.test.mjs
+npm ci
+npm run build
+npm test
+LARGE=1 npm test
 ```
+
+- `packaging/wizard.html` and `wizard.js` contain the forms, navigation and download actions. `lifecycle.js` connects the active draft to the deployment rules.
+- `packaging/engine/plan.ts` tracks source files and captures a single revision for each build. `engine/rules.js` validates inputs, resolves deployment decisions and generates previews, detection scripts and Intune settings without a browser.
+- `packaging/project.js` validates saved projects, migrates earlier formats and compares replacements. `project-zip.js` reads and writes source archives.
+- `packaging/metadata.js` and `msi.js` read file details, scan installers and hash copied files in a worker. `scan.js` displays local results. `winget.js` handles online requests.
+- `packaging/psadt.js` generates the wrapper. `core.js` and `worker.js` validate and package the files.
 
 The PowerShell test runs when `pwsh` is on PATH or `PWSH` points to a PowerShell executable. It parses the generated scripts, checks file detection and uses stand-ins for installation and removal. On Windows it also queries the Windows Installer COM API. It never runs an installer.
 
 The Chromium tests start a local server, open the wizard and check the downloads. Run them from the repository root.
 
 ```sh
-npm install --no-save --package-lock=false playwright
 npx playwright install chromium
-node tests/browser.mjs
-node tests/lifecycle-browser.mjs
-node tests/scan-browser.mjs
+npm run test:browser
 ```
 
-Commit the updated static page after building. Tests use the published worker, Python's zipfile and XML parser, and Node's crypto APIs to check package structure, metadata, integrity, file bytes and the source ZIP. They also check script generation, selected actions, detection, app settings and template rejection. The large test adds 161 MiB of random data.
+Run the [release comparison](rebuild-plan.md#release-checks) to check the wizard against a trusted earlier build. Commit the updated static page after building. Tests use the published worker, Python's zipfile and XML parser, and Node's crypto APIs to check package structure, metadata, integrity, file bytes and the source ZIP. They also check script generation, selected actions, detection, app settings and template rejection. The large test adds 161 MiB of random data.
 
 ## Bundled dependencies
 

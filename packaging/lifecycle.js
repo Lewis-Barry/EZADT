@@ -1,35 +1,33 @@
-// Shared decisions for the editor, review, download and PSADT generator.
-const systemInstall=()=>values['Install behaviour']==='System'
-const patched=()=>method()==='msp'||(method()==='msi'&&draft().patch!=null)
-const meta=()=>draft()?.metadata||{}
-const familyRule=()=>method()==='msi'&&!patched()&&values['Detection method']===methods[7]
-// MSI detection uses the installed identity even when the Intune label differs.
-// Other targets default to the editable package version and publisher.
-const installedMetadata=()=>extension(files[primary])==='msi'?meta():{}
-const detectionVersion=()=>patched()?draft().patchedVersion:(values['Detection version']??installedMetadata().Version??values.Version).trim()
-const installedName=()=>values['Display name'].trim()
-const installedPublisher=()=>(values['Installed publisher']??installedMetadata().Publisher??values.Publisher).trim()
-const editionText=()=>(values['Edition text']||'').trim()
-const removeName=()=>(removal().name??(installedName()||values.Name)).trim()
-const removeVendor=()=>(removal().vendor??installedPublisher()).trim()
-// The key name under Uninstall. It identifies an app more reliably than its name and publisher.
-const removeKey=()=>(removal().key||'').trim()
-// The file shows its installer type. WinGet names it when the installer is wrapped in another archive.
-const nsisApp=()=>meta().Installer==='nullsoft'||!!removal().nsis
-const productCode=()=>(draft()?.product||meta().ProductCode||'').trim()
-const comparisonVersion=()=>padVersion(detectionVersion())
-const numericVersion=value=>/^\d+(?:\.\d+){1,3}$/.test(value)&&value.split('.').every(n=>Number(n)<=2147483647)
-function versionGreater(left,right){
-  const a=left.split('.').map(Number),b=right.split('.').map(Number)
-  for(let i=0;i<4;i++)if((a[i]||0)!==(b[i]||0))return (a[i]||0)>(b[i]||0)
-  return false
+// Stable collections stay linked to the forms. Getters follow the selected
+// target and its draft. prepareBuild takes a detached copy of these inputs.
+const currentProject={
+  values, editedAppFields, files, active, sourceFiles, selectedRoots, ux, events,
+  get primary(){return primary},
+  get extraPaths(){return extraPaths},
+  get customPackageName(){return customPackageName},
+  get upgrade(){return upgrade},
+  get metadataPending(){return !!metadataWorker},
+  get draft(){return draft()}
 }
-function identityDefault(){
-  if(method()==='msi'&&validProductCode(meta().ProductCode||'')){
-    return methods[6]
-  }
-  return methods[0]
+
+function buildSignature(){
+  return revisionKey(sources.revision,projectSettings(),verifyCopy()?draft().digest:undefined)
 }
+
+const {
+    systemInstall, patched, meta, familyRule, detectionVersion, installedName,
+    installedPublisher, editionText, removeName, removeVendor, removeKey, nsisApp,
+    productCode, identityDefault, patchError, registryView, powerShellRemoval, remainingSeconds,
+    timingIssue, detectedMarker, markerOwner, markerError, markerCleanup, isCopiedFileRule,
+    verifyCopy, defaultPackageName, packageName, detectionSuggestion, registryValuePath, detectionOptions,
+    detectionError, scriptText, detectionSummaryText, actionIssue, stageError, transformIndex,
+    installError, powerShellLaunch, installCommand, processTarget, codeError, returnCodeRows,
+    copiedPath, removalTemplate, removalFiles, removalSwitches, removalError, removeCommand,
+    processIssue, uxError, plan, outcomeEvent, intuneAppFields, programFields,
+    downloadIssues, scriptName, msiUpdate, deploymentOptions, settingsText, packageFields,
+    upgradeWarnings, intuneSettings
+} = deploymentRules(currentProject)
+
 function resetIdentity(){
   values['Detection method']=identityDefault()
   values['Display name']=meta().Name||values.Name
@@ -50,31 +48,10 @@ function resetIdentity(){
     draft().displayEdited=draft().productEdited=false
   }
 }
-function patchError(){
-  if(!patched())return ''
-  if(meta().ProductCode&&productCode().toLowerCase()!==meta().ProductCode.toLowerCase()&&draft().transform==null)
-    return 'The product code differs from the base MSI. Use its product code or select the matching transform.'
-  if(!validProductCode(productCode()))return 'Enter the product code of the MSI to patch.'
-  const target=draft().patchedVersion
-  if(!numericVersion(target))return 'Enter the installed version after patching, such as 2.1.3.'
-  const base=meta().Version||values.Version
-  if(method()==='msi'&&(!numericVersion(base)||!versionGreater(target,base)))
-    return 'Enter a patched version higher than the base MSI version. For patches that keep the same version, use a custom command and detection script.'
-  return ''
-}
 function patchFields(){
   return field('MSI product code')+field('Patched version')+
     note(method()==='msi'?'Existing installations receive the patch. New installations receive the MSI and patch together. Removal uninstalls the app.':
       'Install the base MSI first. Supply a removal command for this patch.')
-}
-function dependencyIssue(){
-  if(method()!=='msi')return ''
-  for(const [key,label] of [['transform','transform'],['patch','patch']]){
-    const i=draft()[key]
-    if(i==null)continue
-    if(!active.includes(i)||!sourceFiles[i]?.size)return 'The '+label+' file '+files[i]+' is missing or empty. Select a replacement or choose None.'
-  }
-  return ''
 }
 function dependencyPicker(id,list,selected){
   if(!list.length&&selected==null)return ''
@@ -83,60 +60,6 @@ function dependencyPicker(id,list,selected){
   return targetSelect(id,options,selected??'')
 }
 
-// Resolve related MSI products in the chosen account and registry view. Return
-// only product codes matching the publisher and version for both operations.
-function familyLines(){
-  const m=meta(),q=psLiteral,op=values['Version comparison']==='Exact version'?'-eq':'-ge'
-  const roots=uninstallKeys(systemInstall()?'HKLM':'HKCU',m.Architecture)
-  const edition=editionText()?' -and $entry.DisplayName -match [regex]::Escape('+q(editionText())+')':''
-  return [
-    "$wi = New-Object -ComObject WindowsInstaller.Installer -ErrorAction Stop",
-    '$codes = @('+q(m.ProductCode)+')',
-    // Enumerate the collection. Its Count reads as null after the first access.
-    '$codes += $wi.RelatedProducts('+q(m.UpgradeCode)+')',
-    '$matchedProducts = @(foreach ($code in ($codes | Sort-Object -Unique)) {',
-    '    foreach ($root in @('+roots.join(', ')+')) {',
-    '        $entry = Get-ItemProperty -LiteralPath ($root + $code) -ErrorAction SilentlyContinue',
-    '        if ($entry -and $entry.Publisher -eq '+q(installedPublisher())+edition+' -and '+readVersion('$entry.DisplayVersion')+' '+op+' [version]'+q(comparisonVersion())+') {',
-    '            $code',
-    '            break',
-    '        }',
-    '    }',
-    '})'
-  ]
-}
-const bothViews=(hive,arch)=>hive==='HKCU'||!['x86','x64','ARM64'].includes(arch)
-function uninstallKeys(hive,arch){
-  const native=hive+':\\Software\\',tail='Microsoft\\Windows\\CurrentVersion\\Uninstall\\'
-  const locations=bothViews(hive,arch)?['','WOW6432Node\\']:arch==='x86'?['WOW6432Node\\']:['']
-  const keys=locations.map(w=>psLiteral(native+w+tail))
-  if(arch==='x86'&&hive==='HKLM')return ["$(if ([Environment]::Is64BitOperatingSystem) { "+keys[0]+" } else { "+psLiteral(native+tail)+" })"]
-  return keys
-}
-
-// Intune limits the length of a detection script, so these use aliases, inline
-// values and no optional spaces. The wrapper script keeps the readable forms.
-const systemAccount='[Security.Principal.WindowsIdentity]::GetCurrent().IsSystem'
-const systemGuard='if('+systemAccount+'){exit 1}'
-const detected="{'Detected';exit}"
-const uninstallPath=(root,name)=>'"'+root+'Microsoft\\Windows\\CurrentVersion\\Uninstall\\'+name+'"'
-// Read entries from both registry views. The name is * or a validated product code.
-const uninstallEntries=(hive,name)=>"'','WOW6432Node\\'|%{gp "+uninstallPath(hive+':\\Software\\${_}',name)+' -EA 0}'
-// Same rule as familyLines: one related product matching the publisher and version.
-function msiDetection(){
-  const m=meta(),q=psLiteral,hive=systemInstall()?'HKLM':'HKCU',both=bothViews(hive,m.Architecture)
-  // The outer filter keeps a product when a view passes, so each view name must be a non-empty string.
-  const root=hive+':\\Software'+(both?'${_}':m.Architecture==='x86'?"\\$('WOW6432Node\\'*[Environment]::Is64BitOperatingSystem)":'\\')
-  const entry='($e=gp -L '+uninstallPath(root,'$p')+' -EA 0)-and$e.Publisher -eq'+q(installedPublisher())+
-    (editionText()?'-and$e.DisplayName -match[regex]::Escape('+q(editionText())+')':'')+
-    '-and'+readVersion('$e.DisplayVersion')+(values['Version comparison']==='Exact version'?'-eq':'-ge')+q(comparisonVersion())
-  return [...(systemInstall()?[]:[systemGuard]),
-    '$w=New-Object -com WindowsInstaller.Installer -EA 1',
-    '$c=,'+q(m.ProductCode),
-    '$c+=$w.RelatedProducts('+q(m.UpgradeCode)+')',
-    'if(@($c|sort -u|?{$p=$_;'+(both?"'\\','\\WOW6432Node\\'|?{"+entry+'}':entry)+'}).Count -eq 1)'+detected,
-    'exit 1'].join('\n')
-}
 function architectureNote(){
   const arch=meta().Architecture
   return arch&&values.Architecture!==arch?guidance('The MSI targets '+arch+'. Check the app architecture before packaging.','warning'):''
@@ -144,170 +67,26 @@ function architectureNote(){
 function silentNote(){
   return method()==='exe'&&!draft().args.exe?.trim()?guidance(files[primary]+' has no installation arguments. Check that it installs silently or add arguments in Installation.','warning'):''
 }
-// An unclosed bracket or quote in an action stops the whole deployment script from loading.
-// shortcut: checks brackets, quotes and continued lines only, use a PowerShell parser if other syntax errors matter.
-function scriptIssue(source){
-  const text=source.trim(),open=[]
-  const comment=/<#[\s\S]*?#>|(?<![^\s;(){}|&,])#[^\r\n]*/y
-  const literal=/@['\u2018-\u201b][ \t]*\r?\n(?:[\s\S]*?\n)?['\u2018-\u201b]@|@["\u201c-\u201e][ \t]*\r?\n(?:[\s\S]*?\n)?["\u201c-\u201e]@|['\u2018-\u201b](?:[^'\u2018-\u201b]|['\u2018-\u201b]{2})*['\u2018-\u201b]|\$\{[^}]*\}|`[\s\S]|(?<=\s)--%[^\r\n]*/y
-  const quoted=/(?:[^"\u201c-\u201e`$]|`[\s\S]|["\u201c-\u201e]{2}|\$(?!\())*/y
-  let i=0,last=''
-  const skip=pattern=>{
-    pattern.lastIndex=i
-    const found=pattern.test(text)
-    if(found)i=pattern.lastIndex
-    return found
-  }
-  while(i<text.length){
-    if(open.at(-1)==='"'){
-      skip(quoted)
-      if(text.startsWith('$(',i)){open.push(')');i+=2}
-      else if(i<text.length&&text[i]!=='`'){open.pop();i++}
-      else break
-      continue
-    }
-    if(skip(comment))continue
-    if(skip(literal)){last='';continue}
-    const c=text[i]
-    if(/['\u2018-\u201b]/.test(c)||text.startsWith('<#',i)||/[)}]/.test(c)&&open.pop()!==c)return scriptError
-    if(/["\u201c-\u201e]/.test(c))open.push('"')
-    else if(c==='(')open.push(')')
-    else if(c==='{')open.push('}')
-    if(c.trim())last=c
-    i++
-  }
-  return open.length||/[`|,]/.test(last)?scriptError:''
-}
-const scriptError='Finish the command. A bracket, quotation mark or line is incomplete.'
-function automaticScope(){
-  const scope=values['Installation scope']
-  return systemInstall()&&scope===scopes[2]?scopes[0]:scope
-}
-function profileIssue(){
-  if(!systemInstall())return ''
-  const d=draft(),r=removal()
-  if(method()==='copy'&&userRoot.test(d.destination))return 'The destination is in a user profile. Choose User in Package information or select a device folder.'
-  if(r.choice===5&&userRoot.test(r.path??copiedPath()))return 'The removal path is in a user profile. Choose User or select a device file.'
-  return ''
-}
-function actionProfileIssue(a){
-  return systemInstall()&&a.kind!=='command'&&[a.path,a.destination,a.target,a.key].some(v=>v&&(userRoot.test(v)||/^HKCU/i.test(v)))
-}
-function registryView(){
-  return values['Registry view']??(method()==='ps1'&&draft().ps.architecture==='32-bit'?'32-bit':'Native')
-}
-function powerShellRemoval(){
-  const r=removal(),ps=draft().ps
-  return {architecture:r.architecture??ps?.architecture??'64-bit',policy:r.policy??ps?.policy??'Inherit'}
-}
-function msiSwitchError(args){
-  // Preserve PSADT defaults by accepting properties only. Quoted values may contain spaces.
-  if(!/^(?:\s*[a-z_][\w.]*=(?:"(?:[^"]|"")*"|[^\s"]+)(?=\s|$))*\s*$/i.test(args||'')||
-    /(?:^|\s)(?:REBOOT|REBOOTPROMPT|PATCH|TRANSFORMS|TRANSFORMSSECURE|UILEVEL)=/i.test(args||''))
-    return 'Enter MSI properties such as ALLUSERS=1. EZADT supplies the silent and restart options.'
-  return ''
-}
-function processConflict(apps,close){
-  const blocked=new Set(['msiexec','powershell','pwsh','cmd','invoke-appdeploytoolkit'])
-  const target=file=>{if(file&&/\.exe$/i.test(file))blocked.add(file.split('\\').pop().slice(0,-4).toLowerCase())}
-  if(applies(close.scope,'Install')&&['exe','custom'].includes(method()))target(files[primary])
-  const commands=[]
-  if(applies(close.scope,'Install')&&method()==='custom')commands.push(installCommand())
-  if(applies(close.scope,'Uninstall')&&removal()?.choice===4)commands.push(removeCommand())
-  for(const command of commands){
-    const executable=command.trim().match(/^(?:"([^"]+\.exe)"|([^\s"]+\.exe))(?:\s|$)/i)
-    if(executable)target(executable[1]||executable[2])
-    for(const i of active)if(command.toLowerCase().includes(files[i].split('\\').pop().toLowerCase()))target(files[i])
-  }
-  if(applies(close.scope,'Uninstall')&&removal()?.choice===2)target(files[removal().files[2]])
-  const index=apps.findIndex(a=>blocked.has(a.name.trim().toLowerCase()))
-  if(index>=0)return {index,error:'The deployment uses '+apps[index].name.trim()+'.exe. Remove it from the list of apps to close.'}
-}
-function remainingSeconds(close){
-  const minutes=method()==='copy'?60:Number(draft()?.options['Timeout (minutes)']||60)
-  return minutes*60-Number(close.seconds)
-}
-function timingIssue(close){
-  if(!close.on||!close.prompt)return ''
-  if(remainingSeconds(close)<=0)return 'The close countdown reaches the Intune timeout. Shorten it or increase the timeout in Installation.'
-  if(close.defer&&Number(close.interval)>5)return 'Intune retries after five minutes. Set the interval to five minutes or less.'
-  if(close.defer&&Number(close.times)>3)return 'Intune allows three retries. Set three postponements or fewer.'
-  return ''
-}
-// Navigation does not invalidate a completed build. Compare only packaging
-// inputs, excluding open panels, scroll position and other presentation state.
-function buildSignature(){
-  return JSON.stringify([sourceRevision,primary,projectSettings(),deploymentOptions(),scriptText(),intuneSettings(),returnCodeRows()])
-}
-
-function detectedMarker(){
-  if(!draft()||patched())return
-  const key=s=>s.replace(':\\','\\').toLowerCase()
-  return draft().stages[1].items.findLast(a=>
-    (values['Detection method']===methods[5]&&a.kind==='set'&&key(a.key)===key(values['Registry key'].trim())&&
-      a.name.toLowerCase()===values['Value name'].toLowerCase()&&registryView()==='Native')||
-    (values['Detection method']===methods[3]&&a.kind==='shortcut'&&key(a.path)===key(values['File or folder path'])))
-}
-function needsCleanup(marker){
-  return !draft().stages[3].items.some(a=>marker.kind==='set'?
-    a.kind==='unset'&&a.key===marker.key&&a.name===marker.name:a.kind==='delete'&&a.path===marker.path)
-}
-// A package-owned marker must not mask an app that was removed separately.
-function markerOwner(){
-  if(!detectedMarker())return
-  const hive=systemInstall()?'HKLM':'HKCU',r=removal()
-  const code=method()==='msi'||r.choice===0?productCode():''
-  const registration=r.choice===1
-  if(!registration&&!validProductCode(code))return
-  const key=registration&&removeKey()
-  const match=key?'|?{$_.PSChildName -eq'+psLiteral(key)+'}':registration?'|?{$_.DisplayName -eq'+psLiteral(removeName())+'-and$_.Publisher -eq'+psLiteral(removeVendor())+'}':''
-  return {
-    label:key||(registration?removeName()+' by '+removeVendor():code),
-    script:'if(@('+uninstallEntries(hive,registration?'*':code)+match+').Count -ne 1){exit 1}\n'
-  }
-}
-function markerError(){
-  if(draft()?.markerChanged)return 'The post-install action changed. Choose the suggested rule again or edit detection.'
-  const a=detectedMarker()
-  if(!a)return ''
-  if(!draft().linkedRule&&needsCleanup(a))return 'The detection marker will remain after removal. Add a cleanup action in Uninstallation or use the suggested rule.'
-  if(a.kind==='set'&&values['Expected data']!==''&&values['Expected data']!==(a.type==='DWord'?String(Number(a.data)):a.data))
-    return 'The expected value differs from the post-install action. Use the suggested rule.'
-  return ''
-}
-function markerCleanup(){
-  const a=detectedMarker()
-  if(!a||!draft().linkedRule||!needsCleanup(a))return
-  return a.kind==='set'?{kind:'unset',key:a.key,name:a.name}:{kind:'delete',path:a.path}
-}
-function deploymentStages(){
-  const stages=draft().stages.map(s=>s.items.slice())
-  const cleanup=markerCleanup()
-  if(cleanup)stages[3].push(cleanup)
-  return stages
-}
-
-// A replacement can reuse the index and filename while an older hash is pending.
-function isCopiedFileRule(){
-  return method()==='copy'&&values['Detection method']===methods[3]&&!!copiedPath()&&
-    values['File or folder path'].toLowerCase()===copiedPath().toLowerCase()
-}
-function verifyCopy(){
-  return isCopiedFileRule()&&values['File check']!=='File exists'
-}
 async function readCopyHash(){
   const d=draft()
   if(method()!=='copy'||values['File check']==='File exists'||d.digest||d.hashing||d.hashError||!sourceFiles[primary])return
   const file=sourceFiles[primary]
   d.hashing=file
+  let worker
   try{
-    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+    worker=startWorker('#msiWorker')
+    const digest=await new Promise((resolve,reject)=>{
+      worker.onmessage=({data})=>data.digest?resolve(data.digest):reject()
+      worker.onerror=reject
+      worker.postMessage({file,type:'hash'})
+    })
     if(d.hashing!==file)return
-    d.digest=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+    d.digest=digest
   }catch{
     if(d.hashing!==file)return
     d.hashError='Could not read the copied file. Choose the file again or select File exists.'
   }finally{
+    worker?.terminate()
     if(d.hashing===file)d.hashing=false
   }
   if(d!==draft()||!verifyCopy()||job)return

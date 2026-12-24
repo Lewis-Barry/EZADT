@@ -143,8 +143,13 @@ function scriptMetadata(data){
   return {...(Version&&{Version}),...(Publisher&&{Publisher})}
 }
 
-self.onmessage=({data:{file,type,scan}})=>{
+self.onmessage=async ({data:{file,type,scan}})=>{
   try{
+    if(type==='hash'){
+      const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+      const digest=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+      return self.postMessage({digest})
+    }
     const reader=new FileReaderSync()
     const slice=(start,length)=>new DataView(reader.readAsArrayBuffer(file.slice(start,start+length)))
     if(type==='exe'){

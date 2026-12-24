@@ -24,10 +24,14 @@ try{
   page.on('pageerror',e=>errors.push(e.message))
   page.on('request',r=>{if(/^https?:/.test(r.url())&&r.url()!==url&&!r.url().startsWith(github))errors.push(r.url())})
   // WinGet is unreachable until a test turns it on. A scan must not mention that.
-  let online=false
+  let online=false,lookups=0
   const fixture=name=>readFile(new URL('fixtures/winget/'+name,import.meta.url),'utf8')
   const index=await fixture('index.v2.csv'),manifest=await fixture('Anthropic.Claude.installer.yaml')
-  await page.route(github+'**',route=>online?route.fulfill({headers:{'access-control-allow-origin':'*'},body:route.request().url().endsWith('.csv')?index:manifest}):route.abort())
+  await page.route(github+'**',route=>{
+    lookups++
+    if(!online)return route.abort()
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},body:route.request().url().endsWith('.csv')?index:manifest})
+  })
   const click=name=>page.getByRole('button',{name,exact:true}).click()
   const args=page.locator('[data-key="Installation arguments"]')
   const box=label=>page.locator('#scan label').filter({hasText:label}).locator('input')
@@ -159,6 +163,12 @@ try{
   await box('SERVER_URL').check()
   assert.equal(await page.locator('[data-key="Uninstallation arguments"]').inputValue(),'SERVER_URL=https://example.com')
   await shot('scan-msi-uninstall')
+  assert.equal(lookups,0)
+  await click('Check install scope with WinGet')
+  await page.getByText('The WinGet lookup failed. Check your connection and try again.').waitFor()
+  assert.equal(lookups,1)
+  assert.equal(await page.locator('[data-key="Uninstallation arguments"]').inputValue(),'SERVER_URL=https://example.com')
+  assert.equal(await box('SERVER_URL').isChecked(),true)
   online=true
   for(const where of ['Installation','Uninstallation']){
     await open('Claude Setup.exe',exeFixture(launcher,'','\0--silent\0'))
@@ -167,10 +177,15 @@ try{
     await page.locator('[data-key="Publisher"]').fill('')
     await page.locator('[data-key="Version"]').fill('1.0')
     await click(where)
+    const before=lookups
     await click('Scan Local File')
+    await page.locator('#scanStatus').filter({hasText:'Test them'}).waitFor()
+    assert.equal(lookups,before)
+    await page.locator('#wingetAct').click()
     const notice=page.getByText('WinGet lists Anthropic.Claude as a user install.')
     await notice.waitFor()
-    if(where==='Installation')assert.equal(await page.locator('#wingetAct').innerText(),'Ask WinGet')
+    assert.ok(lookups>before)
+    if(where==='Installation')assert.equal(await page.locator('#wingetAct').innerText(),'Undo')
     await shot('scan-user-'+where)
     await click('Change install behaviour to User')
     await page.getByText('Package type changed to user install').waitFor()
@@ -203,7 +218,7 @@ try{
   await page.locator('#removeMethod').selectOption({label:'Installed app'})
   await page.getByText('EZADT adds /S if the app registers no silent uninstaller.').waitFor()
   await shot('scan-nsis')
-  // Scanning contacts WinGet's index and manifests only.
+  // Only the explicit lookup contacts GitHub.
   assert.deepEqual(errors,[])
   console.log('File scan, uninstall scan, user install notice, keyboard use, filter and narrow layout passed.')
 }finally{
