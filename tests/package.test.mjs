@@ -3,28 +3,40 @@ import {runInNewContext} from 'node:vm';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {createHash,createHmac,createDecipheriv,randomBytes} from 'node:crypto';
-import {spawnSync} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
+import {once} from 'node:events';
+import {buffer,text as readText} from 'node:stream/consumers';
 import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+import {buildWizard} from '../packaging/bundle.mjs';
+import * as core from '../packaging/core.js';
+import {wingetRows,wingetCandidates,wingetManifest,wingetChoice,wingetManifestUrl} from '../packaging/engine/installers/winget.js';
 const read = path=>readFileSync(new URL('../packaging/'+path,import.meta.url),'utf8');
-const zip=createRequire(import.meta.url)('../packaging/fflate-0.8.3.js');
-const {createPackage,chooseSetup,checkFiles,outputName}=new Function('fflate','self',
-  read('core.js')+'\n'+read('worker.js')+'\nreturn {createPackage,chooseSetup,checkFiles,outputName}')(zip,{});
+const zip=createRequire(import.meta.url)('../packaging/fflate-0.8.3.cjs');
+function loadWorker(file,bindings,fflate=zip){
+  return new Function('fflate','self',...Object.keys(core),read(file)+'\nreturn {'+bindings+'}')(fflate,{},...Object.values(core));
+}
+const {createPackage,chooseSetup,checkFiles,outputName}=loadWorker('worker.js','createPackage,chooseSetup,checkFiles,outputName');
 
 // Verify only freshly produced fixtures, using unrelated ZIP, XML and crypto APIs.
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
-function python(program,bytes) {
-  // On Windows, python3 is a Microsoft Store stub.
-  const run=spawnSync(process.platform==='win32'?'python':'python3',['-c','import zipfile,io,sys,json,hashlib,xml.etree.ElementTree as ET\nz=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))\n'+program],
-    {input:bytes,maxBuffer:Math.max(1000000,bytes.length*2)});
-  assert.equal(run.status,0,run.stderr.toString());
-  return run.stdout;
+async function python(program,bytes) {
+  // Drain both pipes while sending large archives. On Windows, python3 is a Store stub.
+  const child=spawn(process.platform==='win32'?'python':'python3',['-c',
+    'import zipfile,io,sys,json,hashlib,xml.etree.ElementTree as ET\nz=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))\n'+program]);
+  const result=Promise.all([once(child,'close'),buffer(child.stdout),readText(child.stderr)]);
+  child.stdin.end(bytes);
+  const [[status],stdout,stderr]=await result;
+  assert.equal(status,0,stderr);
+  return stdout;
 }
 async function verify(entries,setup,engine=createPackage,save=false,source=null,expectedName=setup.split('/').pop()){
   const stages=[];
   const {bytes,sha256}=await engine(entries,setup,(_,pct)=>stages.push(pct));
   assert.deepEqual(stages,stages.slice().sort((a,b)=>a-b));
   assert.equal(sha(bytes),sha256);
-  const outer=python([
+  const outer=await python([
     'content="IntuneWinPackage/Contents/IntunePackage.intunewin"',
     'meta="IntuneWinPackage/Metadata/Detection.xml"',
     'assert sorted(z.namelist())==[content,meta] and len(z.infolist())==2',
@@ -50,7 +62,7 @@ async function verify(entries,setup,engine=createPackage,save=false,source=null,
   if(source)assert.deepEqual(plain,Buffer.from(source));
   assert.equal(+info.UnencryptedContentSize,plain.length);
   assert.equal(key('FileDigest').toString('hex'),sha(plain));
-  const unpacked=JSON.parse(python('assert z.testzip() is None\nprint(json.dumps([[n,hashlib.sha256(z.read(n)).hexdigest()] for n in z.namelist()]))',plain));
+  const unpacked=JSON.parse(await python('assert z.testzip() is None\nprint(json.dumps([[n,hashlib.sha256(z.read(n)).hexdigest()] for n in z.namelist()]))',plain));
   const expected=await Promise.all(entries.map(async ({path,file})=>[path,sha(Buffer.from(await file.arrayBuffer()))]));
   assert.deepEqual(unpacked.sort(),expected.sort());
   if(save){
@@ -81,7 +93,7 @@ test('prefers a PSADT launcher to other setup files, keeps all subfolders',async
 test('a compressed archive over 2 GB stops with the limit',async()=>{
   // A stand-in reports the size, so the test needs no real 2 GB file.
   const huge={...zip,Zip:class{constructor(ondata){this.ondata=ondata}add(){this.ondata(null,{length:2e9+1},false)}end(){}},ZipDeflate:class{push(){}}};
-  const pack=new Function('fflate','self',read('core.js')+'\n'+read('worker.js')+'\nreturn createPackage')(huge,{});
+  const {createPackage:pack}=loadWorker('worker.js','createPackage',huge);
   await assert.rejects(pack([item('setup.exe')],'setup.exe'),/exceed 2 GB/);
 });
 test('invalid input and missing setup stop packaging',async()=>{
@@ -106,9 +118,24 @@ const getBlock=id=>wizardPage.split('<script id="'+id+'" type="text/plain">')[1]
 const archive=getBlock('toolkit');
 const template=zip.unzipSync(Buffer.from(archive,'base64'));
 const workerSource=getBlock('deploymentWorker');
-const wizardSource=wizardPage.split('<script>').pop().split('</script>')[0];
+// Run each scenario with a new session, the same entry point and a minimal DOM.
+async function bundleFixture(overrides=new Map()){
+  const result=await build({
+    entryPoints:[fileURLToPath(new URL('./wizard-fixture.js',import.meta.url))],
+    bundle:true,write:false,target:'es2022',format:'iife',globalName:'fixture',charset:'utf8',
+    plugins:[{name:'project-migrations',setup(builder){
+      builder.onLoad({filter:/\.js$/},({path})=>{
+        if(overrides.has(path))return {contents:overrides.get(path),loader:'js'}
+      })
+    }}]
+  })
+  return result.outputFiles[0].text
+}
+const wizardSource=await bundleFixture();
 const shared={File,Blob,TextEncoder,TextDecoder,atob,btoa,crypto,Uint8Array,ArrayBuffer,structuredClone};
 const fixtureSetup=String.raw`
+  Object.assign(globalThis,fixture.session.rules,fixture.session.settings,EZADT,fixture)
+  const {projectSettings,files:{entries:sourceEntries}}=fixture.session
   function loadFixture(){
     clearSources()
     addFiles(sampleEntries())
@@ -124,14 +151,14 @@ const fixtureSetup=String.raw`
     values['Display name']=values.Name
   }
 `
-function runWizard(setup,source=s=>s){
+function runWizard(setup,source=wizardSource){
   const nodes=new Map();
   const document={
     documentElement:{dataset:{}},addEventListener(){},querySelectorAll:()=>[],
-    querySelector(key){if(!nodes.has(key))nodes.set(key,{remove(){nodes.delete(key)}});return nodes.get(key);}
+    querySelector(key){if(!nodes.has(key))nodes.set(key,{focus(){},close(){},remove(){nodes.delete(key)}});return nodes.get(key);}
   };
-  return runInNewContext(source(wizardSource)+fixtureSetup+'\n'+setup,
-    {...shared,clearTimeout,setTimeout,document,item,sampleEntries,preference:'system',systemTheme:{addEventListener(){}}});
+  return runInNewContext(source+fixtureSetup+'\n'+setup,
+    {...shared,clearTimeout,setTimeout,document,item,sampleEntries,window:{matchMedia:()=>({addEventListener(){}})}});
 }
 function wizard(setup='loadFixture()'){
   return runWizard(setup+'\n;({entries:sourceEntries(),settings:deploymentOptions(),issues:downloadIssues(),detection:scriptText(),name:packageName(),report:downloadIssues().length?null:settingsText("checksum")})')
@@ -144,8 +171,7 @@ async function runWorker({entries,settings,project},data=archive){
   await self.onmessage({data:{entries,deployment:settings,archive:data,project}});
   return result;
 }
-const runtime=new Function('fflate',read('core.js')+'\n'+read('psadt.js')+
-  '\nreturn {deploymentScript,installationLines,removalLines,wrapDeployment}')(zip);
+const runtime=loadWorker('psadt.js','deploymentScript,installationLines,removalLines,wrapDeployment');
 const text=bytes=>new TextDecoder().decode(bytes);
 const frontend='Invoke-AppDeployToolkit.ps1';
 test('a changed project discards an in-flight build before creating download links',()=>{
@@ -154,18 +180,19 @@ test('a changed project discards an in-flight build before creating download lin
     document.readyState='complete'
     document.querySelectorAll=q=>q==='#buildPanel button'?[{},{}]:[]
     let stopped=false,request
-    packagingWorker=()=>({terminate(){stopped=true},postMessage(data){request=data}})
+    globalThis.URL={createObjectURL:()=>'',revokeObjectURL(){}}
+    globalThis.Worker=class{terminate(){stopped=true}postMessage(data){request=data}}
     buildDeployment()
     values.Name='Edited while packaging'
-    job.worker.onmessage({data:{}})
-    ;({stopped,job,downloads,name:request.project.values.Name})
+    view.job.worker.onmessage({data:{}})
+    ;({stopped,job:view.job,downloads:view.downloads,name:request.project.values.Name})
   `)
   assert.deepEqual({...state},{stopped:true,job:null,downloads:null,name:'EZADT Test'})
 })
 test('the source ZIP warning uses both import size limits',()=>{
   const warnings=runWizard(`
     function warning(sourceSize,projectSize){
-      downloads={sourceSize,plan:{name:'Test',projectSize,detector:{name:'Detect-Test.ps1'}}}
+      view.downloads={sourceSize,plan:{name:'Test',projectSize,detector:{name:'Detect-Test.ps1'}}}
       return outputPreview().includes('too large to reopen')
     }
     ;[warning(MAX_PROJECT,MAX_PROJECT),warning(MAX_PROJECT+1,1),warning(1,MAX_PROJECT+1)]
@@ -174,8 +201,7 @@ test('the source ZIP warning uses both import size limits',()=>{
 })
 test('published wizard adds editable settings only to the PSADT source ZIP',async()=>{
   assert(wizardPage.includes("connect-src https://raw.githubusercontent.com https://stats.conditionalaccess.uk;"));
-  for(const file of ['core.js','worker.js','psadt.js'])assert(workerSource.includes(read(file)));
-  assert(wizardSource.includes(read('wizard.js')));
+  assert.equal(sha(wizardPage),sha(await buildWizard()),'Rebuild the standalone page with npm run build');
   const sample=wizard();
   assert.equal(sample.issues.length,0);
   assert.match(sample.detection,/installed-v1\.txt/);
@@ -185,7 +211,7 @@ test('published wizard adds editable settings only to the PSADT source ZIP',asyn
   const result=await runWorker(sample);
   assert.equal(result.error,undefined);
   const source=Buffer.from(await result.source.arrayBuffer());
-  python('assert z.testzip() is None and "ezadt.json" in z.namelist()',source);
+  await python('assert z.testzip() is None and "ezadt.json" in z.namelist()',source);
   const unpacked=zip.unzipSync(source);
   assert.deepEqual(JSON.parse(text(unpacked['ezadt.json'])),JSON.parse(JSON.stringify(sample.project)));
   delete unpacked['ezadt.json'];
@@ -388,7 +414,7 @@ test('clearing the list or leaving the page asks before discarding work',()=>{
   assert.deepEqual({...state},{empty:false,unsaved:true,kept:3,left:0,reload:false,asked:3})
 })
 test('removing the target file selects the only installer left',()=>{
-  const pick=left=>runWizard(`addFiles([item('Old.exe')]);addFiles([${left}]);selected=()=>[0];remove();files[primary]`)
+  const pick=left=>runWizard(`addFiles([item('Old.exe')]);addFiles([${left}]);document.querySelectorAll=q=>q==='td input:checked'?[{value:'0'}]:[];remove();files[currentProject.primary]`)
   assert.equal(pick("item('New.exe')"),'New.exe')
   assert.equal(pick("item('New.exe'),item('Other.exe')"),undefined)
 })
@@ -396,7 +422,7 @@ test('settings export follows custom codes, postponements and deployment command
   const {report,issues,settings}=wizard(`
     addFiles([item('Editor.msi')])
     Object.assign(values,{Name:'Éditeur',Publisher:'Exemple',Version:'2.0','Display name':'Editor','Install behaviour':'User'})
-    customPackageName='Editor_2'
+    currentProject.customPackageName='Editor_2'
     Object.assign(draft().options,{'Success codes':'0, 42','Retry codes':'1618, 999','Timeout (minutes)':'90'})
     Object.assign(ux.close,{on:true,defer:true,apps:[{name:'Editor',description:'Editor'}]})
     syncCloseDefaults()
@@ -473,9 +499,9 @@ test('all tooltip references cover the active installation, removal and registry
     const tips=[]
     const collect=(key,action)=>tips.push([key,fieldLabel(key,'',action)])
     for(const key of Object.keys(toolkitFields))collect(key)
-    page=4
+    view.page=4
     for(const key of Object.keys(intuneFields))collect(key)
-    page=2
+    view.page=2
     for(const kind of Object.keys(installers)){
       draft().method=kind
       collect('Target file')
@@ -486,7 +512,7 @@ test('all tooltip references cover the active installation, removal and registry
       collect('Registry key',action)
       collect('Value name',action)
     }
-    page=3
+    view.page=3
     for(let choice=0;choice<removalMethods.length;choice++){
       removal().choice=choice
       collect('Uninstall method')
@@ -614,8 +640,8 @@ test('detection and removal follow the typed name when the file reports none',()
   const setup="addFiles([item('npp.8.6.Installer.x64.exe')]);update({dataset:{key:'Name'},value:'Notepad++'});"
   const names=change=>[...runWizard(setup+change+';[installedName(),removeName()]')]
   assert.deepEqual(names(''),['Notepad++','Notepad++'])
-  assert.deepEqual(names("page=4;update({dataset:{key:'Display name'},value:'Mine'});page=0;update({dataset:{key:'Name'},value:'Other'})"),['Mine','Mine'])
-  assert.deepEqual(names("page=6;replaceSource(0,item('npp.8.7.Installer.x64.exe').file)"),['Notepad++','Notepad++'])
+  assert.deepEqual(names("view.page=4;update({dataset:{key:'Display name'},value:'Mine'});view.page=0;update({dataset:{key:'Name'},value:'Other'})"),['Mine','Mine'])
+  assert.deepEqual(names("view.page=6;replaceSource(0,item('npp.8.7.Installer.x64.exe').file)"),['Notepad++','Notepad++'])
 })
 test('PowerShell actions need matching brackets and quotes',()=>{
   const issue=command=>runWizard('scriptIssue('+JSON.stringify(command)+')')
@@ -642,8 +668,7 @@ test('number fields save digits that a project can reopen',()=>{
     const saved=runWizard(base+`
       Object.assign(ux.close,{on:true,apps:[{name:'Editor',description:'Editor'}]})
       const data=structuredClone(ux.close);data.seconds='${typed}';data.times='2.0'
-      closePanel=refreshUX=()=>{}
-      editor={key:'close',data,pending:0}
+      view.editor={key:'close',data,pending:0}
       saveUX({preventDefault(){}})
       const p=JSON.parse(JSON.stringify(projectSettings()))
       validateProject(p,sourceEntries())
@@ -750,8 +775,8 @@ test('PowerShell is highlighted wherever it is shown and other commands stay pla
   }
   assert.match(view('',"actionText({kind:'command',command:'Get-Item <x>'})"),/<span class="command">Get-Item<\/span> &lt;x/)
   assert.match(view('',"actionFields(0,{kind:'command',command:'Get-Item </textarea>'})"),/&lt;\/textarea><\/textarea><span class="powershell" aria-hidden="true"><span class="command">Get-Item<\/span> &lt;/)
-  assert.match(view("page=4;values['Detection method']=methods[4];values['Custom script']='Write-Output 1'",'detection()'),/data-key="Custom script"[\s\S]*aria-hidden="true"><span class="command">Write-Output/)
-  assert.match(view('page=3',"fieldLabel('Uninstallation arguments')"),/<code class="powershell"><span class="command">Start-ADTMsiProcess/)
+  assert.match(view("view.page=4;values['Detection method']=methods[4];values['Custom script']='Write-Output 1'",'detection()'),/data-key="Custom script"[\s\S]*aria-hidden="true"><span class="command">Write-Output/)
+  assert.match(view('view.page=3',"fieldLabel('Uninstallation arguments')"),/<code class="powershell"><span class="command">Start-ADTMsiProcess/)
   const script=runWizard("addFiles([item('Install.ps1')]);installPreview()+installationSummary()")
   assert.equal(script.match(/class="powershell"/g).length,2)
   const plain=runWizard("addFiles([item('Setup.exe')]);removal().args[2]='/remove';installPreview()+installationSummary()+removalPreview()+installationSummary(2)")
@@ -924,8 +949,6 @@ test('custom removal expands the quoted target in the deployment and settings',(
 })
 const wingetFixture=name=>readFileSync(new URL('fixtures/winget/'+name,import.meta.url),'utf8')
 test('winget lookup matches packages by name and reads silent arguments from manifests',()=>{
-  const {wingetRows,wingetCandidates,wingetManifest,wingetChoice,wingetManifestUrl}=new Function(read('winget.js')+
-    '\nreturn {wingetRows,wingetCandidates,wingetManifest,wingetChoice,wingetManifestUrl}')()
   const rows=wingetRows(wingetFixture('index.v2.csv'))
   assert.deepEqual(rows[0],{id:'7zip.7zip',version:'26.06',name:'7-Zip'})
   const ids=(name,publisher,file)=>wingetCandidates(rows,{name,publisher,file}).map(r=>r.id)
@@ -986,7 +1009,6 @@ test('winget lookup matches packages by name and reads silent arguments from man
 })
 test('winget suggestion fills installation arguments and offers Installed app for removal',async()=>{
   assert(wizardPage.includes("default-src 'none'")&&wizardPage.includes("connect-src https://raw.githubusercontent.com https://stats.conditionalaccess.uk;"))
-  assert(wizardSource.includes(read('winget.js')))
   const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('SumatraPDF.SumatraPDF.installer.yaml')}
   const run=(body,installer='SumatraPDF-3.6.1-64-install.exe')=>runWizard(`
     const pages=${JSON.stringify(pages)},requests=[]
@@ -1004,7 +1026,7 @@ test('winget suggestion fills installation arguments and offers Installed app fo
     ;(async()=>{${body}})()`)
   const result=await run(`
     values.Version='9.9'
-    page=2
+    view.page=2
     const idle=wingetField('Installation arguments')
     draft().args.exe='/mine'
     await wingetLookup()
@@ -1015,7 +1037,7 @@ test('winget suggestion fills installation arguments and offers Installed app fo
     wingetAct()
     const undone=draft().args.exe,reset=wingetPanel()
     await wingetLookup()
-    page=3
+    view.page=3
     const removalField=wingetField('Uninstallation arguments')
     wingetAct()
     return {idle,filled,suggested,edited,undone,reset,requests,removalField,choice:removal().choice}`)
@@ -1043,18 +1065,18 @@ test('winget suggestion fills installation arguments and offers Installed app fo
     values.Name='Claude'
     values.Publisher='Anthropic, PBC'
     ;(async()=>{
-      page=2
+      view.page=2
       await wingetLookup()
       const system=wingetScopeNote()
       wingetUseUser()
       const changed=$('main').innerHTML
       const user=wingetScopeNote()+values['Install behaviour']+values['Installation scope']
-      page=3
+      view.page=3
       wingetAct()
       return {system,changed,user,args:draft().args.exe,choice:removal().choice,key:removal().key,command:removeCommand()}
     })()`)
   assert.equal(claude.args,'--silent')
-  assert.match(claude.system,/WinGet lists Anthropic\.Claude as a user install\. You have it set to System in Package Information<\/span><button [^>]*onclick="wingetUseUser\(\)">Change</)
+  assert.match(claude.system,/WinGet lists Anthropic\.Claude as a user install\. You have it set to System in Package Information<\/span><button [^>]*onclick="EZADT\.wingetUseUser\(\)">Change</)
   assert.match(claude.changed,/ux-success"[\s\S]*Package type changed to user install/)
   assert.equal(claude.user,'UserUser only')
   assert.equal(claude.choice,1)
@@ -1064,7 +1086,7 @@ test('winget suggestion fills installation arguments and offers Installed app fo
 
   const missing=await run(`
     values.Name='Contoso Line of Business'
-    page=2
+    view.page=2
     await wingetLookup()
     const none=wingetPanel()
     fail=true
@@ -1141,8 +1163,9 @@ const scanPage=(name,result,body,pages=null)=>runWizard(`
   clearSources()
   addFiles([item('${name}')])
   selectTarget(0)
-  metadataWorker=null
-  page=2
+  view.metadataWorker=null
+  session.files.setMetadataPending(false)
+  view.page=2
   $('#removeMethod').focus=()=>{}
   const args=()=>draft().args[method()]||''
   const tick=label=>{const i=scanList().findIndex(x=>x.label===label);scanToggle(i,!scanChecked(scanList()[i]));return args()}
@@ -1382,7 +1405,7 @@ test('NSIS apps without a silent uninstaller get /S and other installers do not'
     values.Name='Notepad++'
     show(2)
     await wingetLookup()
-    page=3
+    view.page=3
     const found=[removal().key,removeCommand(),removalPreview()]
     updateTarget('Uninstall key','Other')
     return {found,edited:removeCommand()}`,{index,manifest})
@@ -1395,7 +1418,7 @@ test('NSIS apps without a silent uninstaller get /S and other installers do not'
 // Saved projects, one fixture file per format number. Never edit or replace a saved file.
 // When saved settings change, raise projectFormat in project.js, then run these tests once with SAVE_PROJECTS=1.
 const plain=x=>JSON.parse(JSON.stringify(x))
-const projectFormat=+wizardSource.match(/^const projectFormat=(\d+)$/m)?.[1]||1
+const projectFormat=+read('project.js').match(/^const projectFormat=(\d+)$/m)[1]
 const projectFile=n=>new URL('./fixtures/projects/'+n+'.json',import.meta.url)
 const identified="Object.assign(values,{Name:'Editor',Publisher:'Contoso',Version:'2.1','Display name':'Editor'});"
 const projectCases={
@@ -1453,13 +1476,19 @@ const packaged=`({issues:downloadIssues(),settings:{...deploymentOptions(),stage
 const saveCase=({files,setup})=>plain(runWizard(`addFiles(${itemList(files)});${setup};syncTarget();${packaged}`))
 const savedLabels=()=>plain(runWizard('({methods,scopes,restartOptions,applyOptions,events:events.map(e=>e.label)})'))
 // Open a project through the same reader callback as a real ZIP. later edits stand in for a future release.
-function reopen({files,project},{setup='',later=s=>s}={}){
+function reopen({files,project},{setup='',later=wizardSource}={}){
   return plain(runWizard(`${setup}
-    packagingWorker=()=>({terminate(){},postMessage(){}})
+    globalThis.URL={createObjectURL:()=>'',revokeObjectURL(){}}
+    globalThis.Worker=class{terminate(){}postMessage(){}}
     $('#replaceTarget').focus=()=>{}
     openProject({name:'Project.zip'})
-    projectReader.onmessage({data:${JSON.stringify({project}).slice(0,-1)},items:${itemList(files.toReversed())}}})
-    ;({tone:sourceTone,message:sourceMessage,count:active.length,...(active.length?${packaged}:{})})`,later))
+    view.projectReader.onmessage({data:${JSON.stringify({project}).slice(0,-1)},items:${itemList(files.toReversed())}}})
+    if(active.length){
+      const before=JSON.stringify(projectSettings())
+      for(let i=0;i<10;i++){view.page=i;screen(i)}
+      if(before!==JSON.stringify(projectSettings()))throw Error('Rendering modified the saved project')
+    }
+    ;({tone:view.sourceTone,message:view.sourceMessage,count:active.length,...(active.length?${packaged}:{})})`,later))
 }
 const formatFile=projectFile(projectFormat)
 if(process.env.SAVE_PROJECTS&&!existsSync(formatFile)){
@@ -1500,8 +1529,15 @@ test('a change to the saved settings needs a new project format',()=>{
   for(const {name,project} of projects)assert.deepEqual(shape(saveCase(projectCases[name]).project),shape(project),help+' '+name)
 })
 // A later release that adds one setting of each kind, rewords two choices and a setting, and removes an option.
-const laterRelease=source=>{
-  const edit=(from,to)=>{assert(source.includes(from),from);source=source.replace(from,to)}
+function futureWizard(){
+  const overrides=new Map(['project.js','engine/options.js','engine/defaults.js'].map(file=>
+    [fileURLToPath(new URL('../packaging/'+file,import.meta.url)),read(file)]))
+  const edit=(from,to)=>{
+    const match=[...overrides].find(([,source])=>source.includes(from))
+    assert(match,from)
+    const [path,source]=match
+    overrides.set(path,source.replace(from,to))
+  }
   edit('const projectFormat='+projectFormat,'const projectFormat='+(projectFormat+1))
   edit('const renamedSettings={',"const renamedSettings={'Edition text':'Edition','Wait for child processes':null,")
   edit('const renamedChoices={',"const renamedChoices={'Detection method':{'MSI upgrade code':'Upgrade code'},label:{'Installation started':'Install started'},")
@@ -1510,9 +1546,10 @@ const laterRelease=source=>{
   edit("'Restart behaviour':'Managed by Intune'}","'Restart behaviour':'Managed by Intune','Retry count':'3'}")
   edit("'Wait for child processes':'No','Timeout (minutes)':''}}","'Timeout (minutes)':'','Retry wait':'5'}}")
   edit("seconds:300,","seconds:300,sound:false,")
-  return source
+  return bundleFixture(overrides)
 }
-test('a later release opens earlier projects with defaults and new wording',()=>{
+test('a later release opens earlier projects with defaults and new wording',async()=>{
+  const laterRelease=await futureWizard()
   const [msi,exe]=savedProjects(projectFormat).projects
   const later=project=>reopen(project,{later:laterRelease})
   const upgraded=later(msi)

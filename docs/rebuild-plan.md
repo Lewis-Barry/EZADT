@@ -1,15 +1,18 @@
 # EZADT rebuild plan
 
-Keep the existing wizard, Microsoft Fluent icons, page layout, controls and keyboard navigation. Rebuild the project and packaging logic behind those screens. The visual reference is the standalone page at `5ec941e`.
+Keep the existing wizard, fonts, Microsoft Fluent icons, page layout, controls and keyboard navigation. The visual reference for the architecture changes is the restored standalone page at `f7ab28c`.
 
 ## Project and package boundaries
 
 | Component | Responsibility |
 | --- | --- |
-| [Source files](../packaging/engine/plan.ts) | Validate each batch before adding it. Track files by stable IDs. A replacement retains its ID and increments the project revision, even if the name and size stay the same. Removing a file releases its contents and breaks links to it. |
-| [Project reader](../packaging/project.js) | Validate settings before applying them. Resolve saved paths after import, preserve manual edits and compare replacements with the original project. |
+| [Project state](../packaging/state/session.js) | Keep drafts, settings, edits and actions local to each project. [File changes](../packaging/state/files.js) preserve manual edits and track replacements. |
+| [Source files](../packaging/engine/sources.ts) | Validate each batch before adding it. Track files by stable IDs. A replacement retains its ID and increments the project revision, even if the name and size stay the same. Removing a file releases its contents and breaks links to it. |
+| [Project format](../packaging/project.js) | Validate and migrate saved settings before applying them. Save file references by path and resolve them on import. |
 | [File analysis](../packaging/metadata.js) | Read MSI, EXE and PowerShell metadata, scan switches and hash copied files in workers. Keep scans offline. Only an explicit WinGet request may send a package ID and version to GitHub. |
-| [Deployment rules](../packaging/engine/rules.js) | Resolve installation, removal, detection, deployment actions, return codes and prompts from explicit inputs. Use the same rules for preview and packaging. |
+| [Installer rules](../packaging/engine/installers/) | Resolve install and removal commands, validate dependencies and interpret installer scans and WinGet results without loading the wizard. |
+| [Deployment rules](../packaging/engine/rules.js) | Combine installer rules with detection, deployment actions, return codes and prompts. Use the same rules for preview and packaging. |
+| [Wizard](../packaging/ui/main.js) | Keep markup in [renderers](../packaging/ui/render/) and browser interactions in [controllers](../packaging/ui/controllers/). Opening a screen must leave the saved settings unchanged. |
 | [Build snapshot](../packaging/engine/plan.ts) | Capture the settings and file handles once. Generate the worker request, detection script, Intune fields and settings report from that revision. Ignore replies for cancelled or superseded work. |
 | [Packaging worker](../packaging/worker.js) | Use the verified PSAppDeployToolkit 4.1.8 template and the existing package format. Include editable settings only in the source ZIP. |
 
@@ -26,7 +29,7 @@ Keep the existing wizard, Microsoft Fluent icons, page layout, controls and keyb
 Run the [development tests](README.md#development), including Chromium and the large payload test. Compare a trusted release with the rebuilt page locally.
 
 ```sh
-git show 5ec941e:docs/index.html > /tmp/ezadt-before.html
+git show f7ab28c:docs/index.html > /tmp/ezadt-before.html
 node tests/compare-wizard.mjs /tmp/ezadt-before.html
 ```
 

@@ -221,7 +221,7 @@ try{
   const source=await download('Download .zip')
   const settings=await download('Download settings (.txt)')
   assert.equal(await page.getByText(/Download logo/i).count(),0)
-  const zip=createRequire(import.meta.url)('../packaging/fflate-0.8.3.js')
+  const zip=createRequire(import.meta.url)('../packaging/fflate-0.8.3.cjs')
   await page.getByText('View deployment script',{exact:true}).click()
   const deployment=page.locator('#deploymentScript')
   const path='Invoke-AppDeployToolkit.ps1'

@@ -114,11 +114,12 @@ npm test
 LARGE=1 npm test
 ```
 
-- `packaging/wizard.html` and `wizard.js` contain the forms, navigation and download actions. `lifecycle.js` connects the active draft to the deployment rules.
-- `packaging/engine/plan.ts` tracks source files and captures a single revision for each build. `engine/rules.js` validates inputs, resolves deployment decisions and generates previews, detection scripts and Intune settings without a browser.
-- `packaging/project.js` validates saved projects, migrates earlier formats and compares replacements. `project-zip.js` reads and writes source archives.
-- `packaging/metadata.js` and `msi.js` read file details, scan installers and hash copied files in a worker. `scan.js` displays local results. `winget.js` handles online requests.
-- `packaging/psadt.js` generates the wrapper. `core.js` and `worker.js` validate and package the files.
+The source lives under `packaging/`. The build bundles the following modules into the standalone `docs/index.html`.
+
+- [Project state](../packaging/state/session.js) owns the files, target drafts, settings and deployment actions. Each call to `createProject()` creates an independent project. [Saved projects](../packaging/project.js) use paths to restore file references and validate settings before import.
+- [Installer rules](../packaging/engine/installers/) handle commands, removal, MSI transforms and patches, local scan results and WinGet manifests. [Deployment rules](../packaging/engine/rules.js) combine them with detection, actions, return codes and prompts. [Build snapshots](../packaging/engine/plan.ts) capture the worker request, scripts and Intune settings for one revision.
+- [Wizard controllers](../packaging/ui/controllers/) handle input, focus, navigation and worker replies. [Screen renderers](../packaging/ui/render/) read the project and return HTML. The [tab session](../packaging/ui/session.js) keeps dialogs, expanded panels and download links separate from saved settings. Styles and icons live in `ui/wizard.css` and `ui/assets.js`.
+- `metadata.js` and `msi.js` read file details, scan installers and hash copied files in a worker. `ui/lookup.js` handles online requests. `psadt.js` generates the wrapper, `project-zip.js` handles source archives and `worker.js` builds the package.
 
 The PowerShell test runs when `pwsh` is on PATH or `PWSH` points to a PowerShell executable. It parses the generated scripts, checks file detection and uses stand-ins for installation and removal. On Windows it also queries the Windows Installer COM API. It never runs an installer.
 

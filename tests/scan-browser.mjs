@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises'
 import {chromium} from 'playwright'
 import {exeFixture} from './exe-fixture.mjs'
 import {msiTables} from './msi-fixture.mjs'
-import zip from '../packaging/fflate-0.8.3.js'
+import zip from '../packaging/fflate-0.8.3.cjs'
 import preview from '../preview.cjs'
 
 const html=await readFile(new URL('../docs/index.html',import.meta.url),'utf8')

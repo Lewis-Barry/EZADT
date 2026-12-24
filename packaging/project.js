@@ -1,3 +1,9 @@
+import { initialValues, defaultUX, defaultEvents } from './engine/defaults.js'
+import {
+  newDraft, defaultOptions, appFields, roots, methods, scopes, restartOptions, defaultMethod,
+  validProductCode, extension, installers, removalMethods, stageNames, actionKinds
+} from './engine/options.js'
+
 // Projects store the names and choices shown on screen. Raise the format whenever a
 // saved setting is added, removed or reworded, and list renames and removals below.
 // The default for a new setting must build the same package as before it existed.
@@ -31,10 +37,6 @@ function upgradeProject(p){
   addDefaults(p.events,defaultEvents)
   p.schema=projectFormat
 }
-function projectSettings(){
-  return serializeProject(currentProject,projectFormat)
-}
-
 // Validate before changing the live wizard. Labels, option keys, file references
 // and image URLs can all end up in markup, even when their panel is hidden.
 function validateProject(p,items){
@@ -81,7 +83,7 @@ function validateProject(p,items){
   for(const stage of d.stages){
     check(Array.isArray(stage.items)&&stage.editing===null)
     for(const a of stage.items){
-      check(Object.hasOwn(actions,a.kind)&&string(a.kind))
+      check(actionKinds.includes(a.kind))
       match(a,{command:'',destination:'',path:'',target:'',key:'',name:'',type:'',data:''})
       if(a.kind==='terminate')check(string(a.processes))
       if(a.kind==='copy')check(paths.has(a.source))
@@ -108,232 +110,30 @@ function validateProject(p,items){
   return paths.get(p.target)
 }
 
-let projectReader=null,sourceMessage='',sourceTone='info',upgrade=null
-function pickProjectFile(accept,handler){
-  const input=document.createElement('input')
-  input.type='file'
-  input.accept=accept
-  input.onchange=()=>{if(input.files.length)handler(input.files[0])}
-  input.click()
-}
-function openProject(file,allowOrdinary=false){
-  if(active.length||page!==0)return
-  projectReader?.terminate()
-  sourceMessage=''
-  const revision=sources.revision
-  let reader
-  function finish(data){
-    reader?.terminate()
-    if(reader!==projectReader)return
-    projectReader=null
-    if(revision!==sources.revision||page!==0)return
-    const {items,project,ordinary,error}=data
-    if(ordinary&&allowOrdinary)return addFiles([{path:file.name,file}])
-    sourceTone='error'
-    if(ordinary||error){
-      sourceMessage=error||'This ZIP has no EZADT project. Choose a PSADT source ZIP.'
-    }else if(project===undefined){
-      sourceTone='warning'
-      sourceMessage='This ZIP has no saved settings. Check the target file and rebuild the settings.'
-      return addFiles(items)
-    }else if(project?.schema>projectFormat){
-      sourceMessage='This project needs a newer version of EZADT. Reload the page or download the latest version.'
-    }else{
-      try{
-        upgradeProject(project)
-        const target=validateProject(project,items)
-        sources.add(items)
-        primary=target
-        drafts.set(target,project.draft)
-        Object.assign(values,project.values)
-        Object.assign(ux,project.ux)
-        events.splice(0,events.length,...project.events)
-        customPackageName=project.customPackageName
-        project.edited.forEach(k=>editedAppFields.add(k))
-        extraPaths=project.extraPaths
-        selectedRoots.clear()
-        project.roots.forEach(x=>selectedRoots.add(x))
-        syncTarget()
-        sourceTone='info'
-        sourceMessage='Opened '+file.name
-        show(0)
-        $('#replaceTarget')?.focus()
-        return
-      }catch{
-        if(active.length)clearSources()
-        sourceMessage='The project settings or files are invalid. Choose the original ZIP or add its Files folder.'
-      }
-    }
-    show(0)
-  }
-  try{
-    reader=projectReader=packagingWorker()
-    reader.onmessage=({data})=>finish(data)
-    reader.onerror=()=>finish({error:'Cannot open the ZIP. Extract its Files folder and add it here.'})
-    reader.postMessage({openProject:file})
-    show(0)
-  }catch{
-    projectReader=reader
-    finish({error:'Cannot start the ZIP reader. Reload the page and try again.'})
+// Save the editable settings before token expansion. File indices are local to
+// one session, so persist paths for every reference, including nested actions.
+function mapProjectFiles(d,map){
+  d.transform=map(d.transform)
+  d.patch=map(d.patch)
+  for(const stage of d.stages)for(const a of stage.items)if(a.kind==='copy')a.source=map(a.source)
+  for(const r of Object.values(d.removals)){
+    for(const k of Object.keys(r.files))r.files[k]=map(r.files[k])
+    delete r.previousExecutable
   }
 }
 
-// Restrict only references that require a particular file type. Custom
-// commands and copies can target arbitrary files.
-function replacementTypes(i){
-  if(i===primary&&!['custom','copy'].includes(method()))return method()==='cmd'?['cmd','bat']:[method()]
-  if(i===transformIndex())return ['mst']
-  if(method()==='msi'&&draft().patch===i)return ['msp']
-  const r=removal()
-  if(r&&[2,3].includes(r.choice)&&r.files[r.choice]===i)return [r.choice===2?'exe':'ps1']
-  return []
-}
-function chooseReplacement(i){
-  const types=replacementTypes(i)
-  pickProjectFile(types.map(type=>'.'+type).join(','),file=>replaceSource(i,file))
-}
-function replaceSource(i,file){
-  if(!active.includes(i)||metadataWorker)return
-  const type=extension(file.name),types=replacementTypes(i)
-  if(types.length&&!types.includes(type))return toast('Choose a '+types.map(x=>'.'+x).join(' or ')+' file for this action.')
-  if(!file.size&&(i===primary||types.length))return toast('The file is empty. Choose another file.')
-  const target=primary,revision=sources.revision,original=files[i]
-  const path=original.slice(0,original.lastIndexOf('\\')+1)+file.name
-  let replace
-  try{replace=sources.replacement(i,path,file)}catch(e){return toast(e.message)}
-  sourceMessage=''
-  function commit(properties){
-    metadataStatus=''
-    if(revision!==sources.revision||target!==primary){
-      sourceTone='warning'
-      sourceMessage='The file list changed. Select Replace to try again.'
-      show(page)
-      return
-    }
-    if(i===primary&&method()==='msi'&&!Object.keys(properties).length){
-      sourceTone='error'
-      sourceMessage='Cannot read the replacement MSI. Choose another file. The original MSI is still in the package.'
-      show(page)
-      return
-    }
-    const d=draft()
-    if(d&&!upgrade)syncRemoval()
-    const previous=d&&packageFields(),metadata=meta()
-    replace()
-    if(d&&!upgrade)upgrade={before:previous,metadata,replaced:new Map()}
-    if(upgrade&&!upgrade.replaced.has(i))upgrade.replaced.set(i,original)
-    if(i===primary){
-      delete d.digest
-      delete d.hashError
-      delete d.hashing
-      d.ps=type==='ps1'?d.ps||{architecture:'64-bit',policy:'Inherit',open:false}:null
-      d.metadata=properties
-      const name=properties.Name||file.name.replace(/\.[^.]+$/,'')
-      if(!editedAppFields.has('Name'))values.Name=name
-      for(const key of ['Publisher','Version']){
-        if(!editedAppFields.has(key)&&(properties[key]||method()==='msi'))values[key]=properties[key]||''
-      }
-      if(!d.archEdited&&properties.Architecture)values.Architecture=properties.Architecture
-      if(!d.displayEdited)values['Display name']=meta().Name||values.Name
-      if(!d.productEdited)values['Product code']=productCode()
-      if(!d.manualDetection&&method()==='msi')values['Detection method']=identityDefault()
-      syncCloseDefaults()
-    }else if(drafts.has(i)){
-      const other=drafts.get(i)
-      if(defaultMethod(original)!==defaultMethod(path))drafts.delete(i)
-      else for(const key of ['digest','hashing','hashError','metadata'])delete other[key]
-    }
-    if(d){
-      syncSuggestedRule()
-      syncRemoval()
-      const next=packageFields()
-      upgrade.automatic??={}
-      for(const key of Object.keys(next))if(next[key]!==previous[key])upgrade.automatic[key]=next[key]
-      if(method()==='copy')readCopyHash()
-    }
-    sourceTone='info'
-    sourceMessage='Replaced '+original+(original===path?'':' with '+path)
-    show(page)
-    if(page===0)$('footer .primary').focus()
-  }
-  if(i===primary&&['msi','exe','ps1'].includes(type)){
-    readMetadata(file,type,commit)
-    if(metadataWorker)show(0)
-  }else commit({})
+function serializeProject(input,format){
+  const {
+    files, primary, active, values, editedAppFields, customPackageName, selectedRoots, extraPaths,
+    ux, events
+  }=input
+  const d=structuredClone(input.draft)
+  if(d.ps)delete d.ps.open
+  for(const k of ['expanded','hashing','hashError','digest'])delete d[k]
+  for(const stage of d.stages)for(const a of stage.items)if(a.kind!=='copy')delete a.source
+  mapProjectFiles(d,i=>active.includes(i)?files[i]:null)
+  return {schema:format,target:files[primary],draft:d,values,edited:[...editedAppFields],
+    customPackageName,roots:[...selectedRoots],extraPaths,ux,events}
 }
 
-function warningMessages(warnings){
-  return warnings.map(w=>guidance(w.message,'warning')).join('')
-}
-function upgradeNotices(step){
-  return upgrade&&step>=1&&step<=4?'<div id="upgradeNotices"></div>':''
-}
-function upgradeReview(){
-  if(!upgrade)return ''
-  const before=upgrade.before,after=packageFields(),warnings=upgradeWarnings()
-  const keys=['Name','Publisher','Version','Architecture','Package name','MSI product code','MSI upgrade code','Detection method']
-  if(method()==='copy')keys.push('File to remove')
-  if(patched())keys.push('Patched version')
-  const rule=values['Detection method']
-  if([methods[0],methods[1]].includes(rule))keys.push('Display name','Installed publisher')
-  if(rule===methods[7])keys.push('Installed publisher')
-  if(rule===methods[3])keys.push('File or folder path')
-  if(rule===methods[2])keys.push('File path')
-  if(![methods[3],methods[4],methods[5]].includes(rule)&&!detectionOptions().anyVersion)keys.push('Detection version')
-  const tint=k=>warnings.some(w=>w.key===k)?'file-check':after[k]===upgrade.automatic[k]?'file-updated':''
-  const rows=[]
-  for(const [i,original] of upgrade.replaced){
-    const key=i===primary?'Target file':i===transformIndex()?'Transform':i===draft().patch?'MSI patch':
-      i===removal().files[removal().choice]?'Uninstaller':'Supporting file'
-    const current=files[i]+(original===files[i]?' (replaced)':'')
-    rows.push([key,esc(original),'<span class="file-updated">'+esc(current)+'</span>'])
-  }
-  for(const k of keys)if(before[k]!==after[k])rows.push([k,esc(before[k]||'None'),
-    '<span class="'+tint(k)+'">'+esc(after[k]||'None')+'</span>'])
-  const notices=warningMessages(warnings)
-  return notices+(rows.length?'<h2>Package changes</h2>'+table(['Field','Previous','Current'],rows,'package-changes'):'')
-}
-
-function markUpdates(){
-  $('#previousValue')?.remove()
-  if(!upgrade||page<1||page>4)return
-  const warnings=upgradeWarnings()
-  const notices=$('#upgradeNotices')
-  const html=warningMessages(warnings.filter(w=>w.step===page))
-  if(notices&&notices.dataset.messages!==html){
-    notices.innerHTML=html
-    notices.dataset.messages=html
-  }
-  for(const el of document.querySelectorAll('main [data-key],main #packageName,main #targetFile,main #transformFile,main #patchFile,main #removeFile')){
-    const key=el.dataset.key||targetLabels[el.id]||'Package name'
-    const old=upgrade.before[key],value=targetLabels[el.id]?files[el.value]:el.value
-    const warning=warnings.find(w=>w.key===key)
-    const changed=old!==undefined&&old!==value&&value===upgrade.automatic[key]
-    el.classList.toggle('file-updated',changed&&!warning)
-    el.classList.toggle('file-check',!!warning)
-    const text=[warning?.message,changed?'Previously '+(old||'empty'):''].filter(Boolean).join(' ')
-    if(text){
-      el.title=text
-      el.setAttribute('aria-description',text)
-    }else if(el.hasAttribute('aria-description')){
-      el.removeAttribute('title')
-      el.removeAttribute('aria-description')
-    }
-  }
-}
-
-// Native title text covers pointer hover. Show the same comparison on keyboard focus.
-document.addEventListener('focusin',({target})=>{
-  if(!upgrade||!target.matches('main .file-updated:focus-visible,main .file-check:focus-visible')||!target.title)return
-  const tip=document.createElement('div')
-  tip.id='previousValue'
-  tip.textContent=target.title
-  tip.setAttribute('aria-hidden','true')
-  document.body.append(tip)
-  const box=target.getBoundingClientRect()
-  tip.style.left=Math.max(4,Math.min(box.left,innerWidth-tip.offsetWidth-8))+'px'
-  tip.style.top=(box.top>tip.offsetHeight+12?box.top-tip.offsetHeight-4:box.bottom+4)+'px'
-})
-document.addEventListener('focusout',()=>$('#previousValue')?.remove())
-document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#previousValue')?.remove()})
-document.addEventListener('scroll',()=>$('#previousValue')?.remove(),true)
+export { upgradeProject, validateProject, mapProjectFiles, serializeProject, projectFormat }

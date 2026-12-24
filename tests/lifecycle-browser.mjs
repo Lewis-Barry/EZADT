@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {chromium} from 'playwright'
 import {msiFixture} from './msi-fixture.mjs'
-import zip from '../packaging/fflate-0.8.3.js'
+import zip from '../packaging/fflate-0.8.3.cjs'
 import preview from '../preview.cjs'
 
 const browser=await chromium.launch()

@@ -2,6 +2,7 @@
   "name": "ezadt",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "build": "tsc --noEmit && node packaging/build.mjs",
     "preview": "node preview.cjs",

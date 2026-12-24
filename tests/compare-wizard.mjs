@@ -6,7 +6,7 @@ import {createServer} from 'node:http'
 import {once} from 'node:events'
 import {chromium} from 'playwright'
 import {msiFixture} from './msi-fixture.mjs'
-import zip from '../packaging/fflate-0.8.3.js'
+import zip from '../packaging/fflate-0.8.3.cjs'
 
 const reference=await readFile(process.argv[2])
 const current=await readFile(new URL('../docs/index.html',import.meta.url))

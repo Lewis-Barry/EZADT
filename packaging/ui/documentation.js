@@ -1,3 +1,5 @@
+import { method, removal } from './session.js'
+
 // Map fields to live reference anchors separately from the bundled PSADT
 // parameter labels. Some older parameter names are now aliases.
 const reference='https://psappdeploytoolkit.com/docs/reference/'
@@ -91,3 +93,5 @@ function fieldDocumentation(key,toolkit,action){
     default:return fieldDocs[key]
   }
 }
+
+export { fieldDocumentation, reference, learn }

@@ -92,3 +92,9 @@ function installedAppUninstall(r) {
 function matchingMsiUninstall(args) {
   return 'Start-ADTMsiProcess -Action Uninstall -ProductCode $matchedProducts[0]'+msiProperties(args)+' -ErrorAction Stop';
 }
+
+export {
+  validSegment, checkFiles, checkSetup, outputName, chooseSetup, psLiteral, terminationNames,
+  msiProperties, installedAppUninstall, matchingMsiUninstall, MAX_FILES, MAX_PROJECT, MAX_ARCHIVE,
+  CONTENT, METADATA, padVersion, readVersion
+}

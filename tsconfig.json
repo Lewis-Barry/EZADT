@@ -5,7 +5,8 @@
     "lib": ["DOM", "ES2022"],
     "strict": true,
     "allowJs": true,
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["packaging/core.js", "packaging/engine/*"]
+  "include": ["packaging/core.js", "packaging/engine/**/*"]
 }
