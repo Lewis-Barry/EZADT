@@ -1,7 +1,7 @@
 // Test scenarios share the browser entry point. Only the VM gets access to internals.
 import '../packaging/ui/theme.js'
 import '../packaging/ui/main.js'
-export { MAX_PROJECT } from '../packaging/core.js'
+export { MAX_PROJECT, padVersion, psLiteral, readVersion } from '../packaging/core.js'
 export { msiSwitchError } from '../packaging/engine/installers/msi.js'
 export {
   methods, scopes, removalMethods, restartOptions, applyOptions, installers
