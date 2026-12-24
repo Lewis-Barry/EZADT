@@ -1280,6 +1280,27 @@ test('a scan checks WinGet for a user install and stays silent otherwise',async(
   const msi='PackageVersion: 1.0\nInstallers:\n- Architecture: x64\n  InstallerType: wix\n  Scope: user\n  InstallerUrl: https://example.com/Claude.msi\n'
   assert.match((await scanPage('Claude.msi',{features:[],properties:[]},body(2),{index,manifest:msi})).panel,note)
 })
+test('a late WinGet reply cannot overwrite typed arguments, a cleared field or a new target',async()=>{
+  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('SumatraPDF.SumatraPDF.installer.yaml')}
+  for(const edit of ["updateTarget('Installation arguments','/manual')","updateTarget('Installation arguments','/manual');updateTarget('Installation arguments','')","addFiles([item('other.exe')]);selectTarget(1)"]){
+    const r=await scanPage('SumatraPDF-3.6.1-64-install.exe',{},`
+      values.Name='SumatraPDF'
+      show(2)
+      let finish
+      const delayed=new Promise(resolve=>finish=resolve)
+      globalThis.fetch=async url=>({ok:true,text:()=>url.endsWith('.csv')?pages.index:delayed})
+      const lookup=wingetLookup()
+      await settle()
+      ${edit}
+      const before=args()
+      finish(pages.manifest)
+      await lookup
+      return {before,after:args(),panel:wingetPanel()}`,pages)
+    assert.equal(r.after,r.before)
+    if(edit.startsWith('update'))assert.match(r.panel,/-allusers/)
+    else assert.equal(r.panel,'')
+  }
+})
 test('an uninstall key from WinGet makes Installed app the default removal method',async()=>{
   const index=wingetFixture('index.v2.csv'),manifest=wingetFixture('Anthropic.Claude.installer.yaml')
   const run=(setup,then='',pages={index,manifest})=>scanPage('Claude Setup.exe',{type:'',found:[]},`

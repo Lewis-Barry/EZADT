@@ -142,7 +142,8 @@ async function wingetLookup(pick){
   }
   if(sourceFiles[primary]!==file||winget()!==state||wingetApply())return
   const args=state.result?.args
-  if(from===2&&page===2&&(args||old?.applied))wingetFill(args||state.previous,!!args)
+  // Text typed during the lookup stays. The panel shows the suggestion.
+  if(from===2&&page===2&&!state.edited&&(args||old?.applied))wingetFill(args||state.previous,!!args)
   else wingetPaint()
   if(pick!=null)$('#wingetPick')?.focus?.()
 }
@@ -176,6 +177,7 @@ function wingetPanel(){
   const result=state.result
   const id=state.rows.length>1?'<select id="wingetPick" aria-label="WinGet package" onchange="wingetLookup(+this.value)">'+
     state.rows.map((x,i)=>'<option value="'+i+'"'+(i===state.pick?' selected':'')+'>'+esc(x.id)+'</option>').join('')+'</select>':esc(result.id)
+  if(state.edited&&result.args)return id+' · WinGet suggests '+esc(result.args)+wingetScopeNote()
   return id+' '+esc(result.version)+(result.args?' on WinGet · '+(result.match==='file'?'file name matches':'matched by name. Check this is your app.'):
     ' on WinGet lists no silent arguments for this installer.')+wingetScopeNote()
 }

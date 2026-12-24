@@ -627,6 +627,9 @@ header .home img{flex:none}
 #buildPanel .bar{border:0;margin-bottom:0}
 .sources td{overflow-wrap:anywhere}
 .source-note{padding-top:16px}
+/* Most files take a few milliseconds to read. Show progress only for a longer wait. */
+.source-busy{margin-top:12px;animation:source-busy .3s steps(1)}
+@keyframes source-busy{from{visibility:hidden}}
 #metadataStatus:not(:empty){margin-bottom:16px;color:var(--muted)}
 .ux-title img{width:18px;height:18px;object-fit:contain}
 .app-field input,#targetFile{width:100%;min-width:0}
@@ -1288,17 +1291,18 @@ function source(){
       '<button class="link replace-source" '+(i===primary?'id="replaceTarget" ':'')+(metadataWorker?'disabled ':'')+
       'aria-label="Replace '+name+'" onclick="chooseReplacement('+i+')">Replace</button>']
   })
-  if(projectReader)return '<p role="status">Opening project…</p>'+B('Cancel','clearSources()','outline')
+  // Progress sits below the upload box, so a quick read never moves the box.
+  const busy=projectReader?'Opening project…':metadataWorker?'Reading file details…':''
   return (sourceMessage?guidance(sourceMessage,sourceTone):'')+
-    (metadataWorker?'<div role="status" id="readingMetadata">Reading file details…</div>':'')+
-    '<button class=drop onclick="choose()">'+I('Folder Open')+'<b>'+(active.length?'Drop files or a folder here':'Drop an installer, folder or PSADT source ZIP')+'</b><span class=accent>Browse files</span></button><div class=bar>'+
+    '<div'+(projectReader?' inert':'')+'><button class=drop onclick="choose()">'+I('Folder Open')+'<b>'+(active.length?'Drop files or a folder here':'Drop an installer, folder or PSADT source ZIP')+'</b><span class=accent>Browse files</span></button><div class=bar>'+
     (active.length?'':B('Open project','pickProjectFile(\'.zip\',openProject)','outline','Folder Open'))+
     B('Add files','choose()','','Add')+B('Add folder','choose(true)','','Folder Add')+
-    (active.length?B('Remove','remove()','','Delete')+B('Clear list','clearList()','right link'):'')+'</div>'+
+    (active.length?B('Remove','remove()','','Delete')+B('Clear list','clearList()','right link'):'')+'</div></div>'+
     (active.length?table(['','Name','Type','Size','Role',''],rows,'sources')+
       '<div class="row target-link">'+go(primary==null?'Choose target file':'Change target file',2,'link')+'</div>':
       '')+
-    '<div class="row muted source-note">'+I('Shield Checkmark')+'Files stay on your device.</div>'
+    '<div class="row muted source-note">'+I('Shield Checkmark')+'Files stay on your device.</div>'+
+    (busy?'<div class="row source-busy" role="status" id="readingMetadata">'+busy+(projectReader?B('Cancel','clearSources()','outline'):'')+'</div>':'')
 }
 const stageNames=['Before installation','After installation','Before uninstallation','After uninstallation']
 const actions={
@@ -1613,6 +1617,7 @@ function updateTarget(k,value){
   else if(k==='Installation arguments'){
     d.args[d.method]=value
     if(winget()?.applied){winget().applied=false;wingetPaint()}
+    if(winget()?.step==='busy')winget().edited=true
     scanSync()
   }
   else if(k==='PowerShell architecture')d.ps.architecture=value
