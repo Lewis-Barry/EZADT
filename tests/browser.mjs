@@ -49,7 +49,7 @@ try{
   assert.doesNotMatch(helpText,/files stay on your device|EZADT uses/i)
   await click('About')
   assert.equal(await page.title(),'About | EZADT')
-  assert.equal(await page.locator('.about h2').innerText(),'EZADT (Easy App Deployment Toolkit)')
+  assert.equal(await page.locator('.about-product h2').innerText(),'EZADT (Easy App Deployment Toolkit)')
   assert.match(await page.locator('.about').innerText(),/not affiliated with PSAppDeployToolkit \(PSADT\) or Microsoft/)
   assert.equal(await page.locator('main h1').innerText(),'About')
   const logos=page.locator('.about-logos img:visible')
