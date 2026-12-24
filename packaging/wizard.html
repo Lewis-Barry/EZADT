@@ -1,8 +1,23 @@
 <!doctype html><html lang="en"><meta charset=utf-8>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src https://raw.githubusercontent.com; img-src data: blob:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>EZADT: Easy App Deployment Toolkit for Intune</title>
+<meta name="description" content="Package Win32 apps for Microsoft Intune in your browser with PSAppDeployToolkit. Get the .intunewin file, detection script and install commands.">
+<meta name="author" content="Lewis Barry, Microsoft MVP for Intune">
+<meta name="keywords" content="Intune,Win32 app,intunewin,PSAppDeployToolkit,PSADT,App packaging,App deployment,Detection script,MSI,EXE,Windows">
+<link rel="canonical" href="https://ezadt.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="EZADT">
+<meta property="og:url" content="https://ezadt.app/">
+<meta property="og:title" content="EZADT: Easy App Deployment Toolkit for Intune">
+<meta property="og:description" content="Package Win32 apps for Microsoft Intune in your browser with PSAppDeployToolkit. Get the .intunewin file, detection script and install commands.">
+<meta property="og:image" content="https://ezadt.app/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="EZADT logo and name on a dark blue background">
+<meta name="twitter:card" content="summary_large_image">
 <!-- LICENSES -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,/*EZADT LOGO*/">
-<meta name="color-scheme" content="light dark"><meta name=viewport content="width=device-width,initial-scale=1"><title>EZADT | PSADT 4.1.8</title>
+<meta name="color-scheme" content="light dark"><meta name=viewport content="width=device-width,initial-scale=1">
 <!-- Microsoft Fluent UI System Icons
 MIT License
 
@@ -2800,6 +2815,8 @@ systemTheme.addEventListener('change',()=>{
   }
 })
 let packageStep=0
+// Search engines index the first screen, so it keeps the site title.
+const siteTitle=document.title
 function show(n){
   if(n===7&&job)return
   clearTimeout(timer)
@@ -2821,7 +2838,7 @@ function show(n){
     (n?go('Go back',n-1,'outline'):'')+(n<6?(n===1?B('Continue','continueFromApp()','primary'):go('Continue',n+1,'primary'))+go('Review package',6,'outline'):reviewButton())
   if(!ready){document.querySelectorAll('aside button').forEach((b,i)=>b.disabled=i>0&&i<8);if(!n)document.querySelectorAll('footer button').forEach(b=>b.disabled=true)}
   $('aside button.active')?.scrollIntoView?.({block:'nearest',inline:'nearest'})
-  $('main').scrollTop=0;document.title=titles[n]+' | EZADT'
+  $('main').scrollTop=0;document.title=n?titles[n]+' | EZADT':siteTitle
 }
 document.addEventListener('input',markUpdates)
 const defaultUX=structuredClone(ux),defaultEvents=structuredClone(events)

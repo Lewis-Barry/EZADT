@@ -2,7 +2,7 @@
 
 Easy App Deployment Toolkit
 
-[Open EZADT](https://lewis-barry.github.io/EZADT/) to create a Win32 app package with PSAppDeployToolkit 4.1.8. Your browser builds and encrypts the package without uploading your files or connecting to Intune. Closing or reloading the tab clears the current files and settings. The browser asks first until you download the package or its source ZIP.
+[Open EZADT](https://ezadt.app/) to create a Win32 app package with PSAppDeployToolkit 4.1.8. Your browser builds and encrypts the package without uploading your files or connecting to Intune. Closing or reloading the tab clears the current files and settings. The browser asks first until you download the package or its source ZIP.
 
 ## Field help
 
@@ -97,7 +97,7 @@ Repeat with a previous version and a newer release. Test any MST and MSP on both
 
 Run `node preview.cjs` and open the URL it prints. The server uses port 4173 when available. The wizard includes its assets and workers. The project path matches GitHub Pages.
 
-The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git and runs the packaging, Chromium and Windows PowerShell tests on pull requests and pushes to `main` that affect the app, tests or workflow. A push to `main` that changes those files publishes the site as soon as the checks pass. The workflow stages only `index.html`, which includes the app assets and licence notices. Keep installers and generated packages out of the repository.
+The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git and runs the packaging, Chromium and Windows PowerShell tests on pull requests and pushes to `main` that affect the app, tests or workflow. A push to `main` that changes those files publishes the site as soon as the checks pass. The workflow stages `index.html`, which includes the app assets and licence notices, with `robots.txt`, `sitemap.xml` and the link preview image. Keep installers and generated packages out of the repository.
 
 1. Once the workflow is on `main`, open **Settings > Pages** and choose **GitHub Actions** as the source. A branch source has its own automatic publishing rules.
 2. Push to `main`. To publish without a new commit, open **Actions > GitHub Pages** and select **Run workflow** on `main`.

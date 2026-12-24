@@ -10,7 +10,7 @@ The wizard bundles [PSAppDeployToolkit](https://psappdeploytoolkit.com/) and gen
 
 **Your files stay on your device.** The wizard never connects to your Intune tenant.
 
-**[Open EZADT](https://lewis-barry.github.io/EZADT/)**
+**[Open EZADT](https://ezadt.app/)**
 
 [![Watch Sumatra PDF go from installer to Intune app in 96 seconds](docs/assets/ezadt-demo.jpg)](https://images.conditionalaccess.uk/ezadt-demo.mp4)
 

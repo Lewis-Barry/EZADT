@@ -10,6 +10,8 @@ on:
       - 'tests/**'
       - 'preview.cjs'
       - 'docs/index.html'
+      - 'docs/robots.txt'
+      - 'docs/sitemap.xml'
       - 'docs/assets/**'
       - 'docs/GPL-3.0.txt'
       - 'LICENSE'
@@ -45,7 +47,7 @@ jobs:
       - name: Stage the standalone app
         run: |
           mkdir _site
-          cp docs/index.html _site/
+          cp docs/index.html docs/robots.txt docs/sitemap.xml docs/assets/social-card.png _site/
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main'
         with:

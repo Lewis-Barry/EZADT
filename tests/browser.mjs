@@ -27,6 +27,7 @@ try{
     return {name:file.suggestedFilename(),bytes:await readFile(await file.path())}
   }
   await page.goto(base)
+  assert.equal(await page.title(),'EZADT: Easy App Deployment Toolkit for Intune')
   assert.equal(await page.locator('header .home b').innerText(),'Easy App Deployment Toolkit')
   const logo=page.locator('header .home img')
   await logo.evaluate(img=>img.decode())
