@@ -283,6 +283,31 @@ try{
   await page.setViewportSize({width:390,height:844})
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.equal((await page.request.get(base+'packager.html')).status(),404)
+  // The upload box stays in place while EZADT reads an installer or opens a project.
+  const steady=await browser.newPage()
+  await steady.goto(base)
+  async function upload(button,file){
+    await steady.evaluate(()=>{
+      window.boxes=[]
+      const main=document.querySelector('main'),top=()=>main.querySelector('.drop')?.getBoundingClientRect().top??null
+      boxes.push(top())
+      window.watcher=new MutationObserver(()=>boxes.push(top()))
+      watcher.observe(main,{childList:true,subtree:true})
+    })
+    const [chooser]=await Promise.all([steady.waitForEvent('filechooser'),steady.getByRole('button',{name:button,exact:true}).click()])
+    await chooser.setFiles(file)
+    await steady.locator('#replaceTarget:enabled').waitFor()
+    return steady.evaluate(()=>{watcher.disconnect();return boxes})
+  }
+  const reading=await upload('Add files',{name:'Editor.msi',buffer:msiFixture(),mimeType:'application/octet-stream'})
+  assert.ok(reading.length>2)
+  assert.equal(new Set(reading).size,1,'The upload box moved: '+reading)
+  await steady.reload()
+  const opening=await upload('Open project',{name:'Project.zip',buffer:source.bytes,mimeType:'application/zip'})
+  assert.ok(!opening.includes(null),'The upload box disappeared')
+  // Only the final confirmation above the box moves it.
+  assert.equal(new Set(opening.slice(0,-1)).size,1,'The upload box moved: '+opening)
+  await steady.close()
   assert.deepEqual(errors,[])
   console.log('Wizard and all four downloads passed.')
 }finally{

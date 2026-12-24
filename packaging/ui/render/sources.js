@@ -21,17 +21,18 @@ function source(){
       '<button class="link replace-source" '+(i===currentProject.primary?'id="replaceTarget" ':'')+(view.metadataWorker?'disabled ':'')+
       'aria-label="Replace '+name+'" onclick="EZADT.chooseReplacement('+i+')">Replace</button>']
   })
-  if(view.projectReader)return '<p role="status">Opening project…</p>'+B('Cancel','EZADT.clearSources()','outline')
+  // Progress sits below the upload box, so a quick read never moves the box.
+  const opening=view.projectReader,busy=opening?'Opening project…':view.metadataWorker?'Reading file details…':''
   return (view.sourceMessage?guidance(view.sourceMessage,view.sourceTone):'')+
-    (view.metadataWorker?'<div role="status" id="readingMetadata">Reading file details…</div>':'')+
-    '<button class=drop onclick="EZADT.choose()">'+I('Folder Open')+'<b>'+(active.length?'Drop files or a folder here':'Drop an installer, folder or PSADT source ZIP')+'</b><span class=accent>Browse files</span></button><div class=bar>'+
+    '<div'+(opening?' inert':'')+'><button class=drop onclick="EZADT.choose()">'+I('Folder Open')+'<b>'+(active.length?'Drop files or a folder here':'Drop an installer, folder or PSADT source ZIP')+'</b><span class=accent>Browse files</span></button><div class=bar>'+
     (active.length?'':B('Open project','EZADT.pickProjectFile(\'.zip\',EZADT.openProject)','outline','Folder Open'))+
     B('Add files','EZADT.choose()','','Add')+B('Add folder','EZADT.choose(true)','','Folder Add')+
-    (active.length?B('Remove','EZADT.remove()','','Delete')+B('Clear list','EZADT.clearList()','right link'):'')+'</div>'+
+    (active.length?B('Remove','EZADT.remove()','','Delete')+B('Clear list','EZADT.clearList()','right link'):'')+'</div></div>'+
     (active.length?table(['','Name','Type','Size','Role',''],rows,'sources')+
       '<div class="row target-link">'+go(currentProject.primary==null?'Choose target file':'Change target file',2,'link')+'</div>':
       '')+
-    '<div class="row muted source-note">'+I('Shield Checkmark')+'Files stay on your device.</div>'
+    '<div class="row muted source-note">'+I('Shield Checkmark')+'Files stay on your device.</div>'+
+    (busy?'<div class="row source-busy" role="status" id="readingMetadata">'+busy+(opening?B('Cancel','EZADT.clearSources()','outline'):'')+'</div>':'')
 }
 function packageField(){
   return '<div class="field"><label for="packageName">'+fieldLabel('Package name')+'</label><div class="filename"><input id="packageName" value="'+esc(rules.packageName())+'" oninput="EZADT.editPackageName(this)" onblur="this.value=EZADT.packageName()" aria-describedby="extension"><span id="extension">.intunewin</span></div></div>'+
