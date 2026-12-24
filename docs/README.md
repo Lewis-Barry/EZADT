@@ -105,6 +105,12 @@ The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard,
 
 ## Development
 
+Start the local server in one of these ways, then refresh the page after each edit. Every page load rebuilds `docs/index.html` from `packaging/`. If a build fails, the page and the terminal show the error.
+
+- **VS Code:** press `Ctrl+Shift+B` to run the **EZADT dev server** task, then open the URL it prints.
+- **Claude desktop app:** open the project folder in a local session and start **ezadt** from the **Dev servers** menu in the Browser pane.
+- **Terminal:** run `node preview.cjs`.
+
 Edit `packaging/wizard.html` and `packaging/wizard.js` for the wizard. Shared detection and validation rules live in `packaging/lifecycle.js`. Project settings and file comparisons live in `packaging/project.js`. The file reader and file scan use `packaging/metadata.js` and `packaging/msi.js`. The scan results live in `packaging/scan.js`. The worker reads and writes project archives with `packaging/project-zip.js`. The PSADT generator lives in `packaging/psadt.js`. The packaging logic lives in `core.js` and `worker.js`. The build and packaging tests require Node.js 22 or later and Python 3.
 
 ```sh
