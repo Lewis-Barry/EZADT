@@ -4483,7 +4483,8 @@ self.onmessage=async ({data:{file,type,scan}})=>{
   // packaging/ui/suggestions.js
   var wingetStates = /* @__PURE__ */ new WeakMap();
   var winget = () => sourceFiles[currentProject.primary] && wingetStates.get(sourceFiles[currentProject.primary]);
-  var wingetFound = () => winget()?.result;
+  var wingetScopes = /* @__PURE__ */ new WeakMap();
+  var wingetFound = () => winget()?.result || wingetScopes.get(sourceFiles[currentProject.primary]);
   var scanStates = /* @__PURE__ */ new WeakMap();
   var scanTarget = () => view.page === 3 && removal().choice === 2 ? removal().files[2] ?? null : currentProject.primary;
   var scanSource = () => sourceFiles[scanTarget()];
@@ -4502,6 +4503,7 @@ self.onmessage=async ({data:{file,type,scan}})=>{
 
   // packaging/ui/render/suggestions.js
   var lookupNotice = "This lookup sends the package ID and version to GitHub.";
+  var scanNotice = "Reads the file on your device and checks WinGet. The check sends the package ID and version to GitHub.";
   function wingetButton() {
     const state = winget();
     if (view.page === 3) return state?.step === "done" ? ["Use Installed app", "Use Installed app"] : ["Ask WinGet", "Ask WinGet for an uninstall method"];
@@ -4513,10 +4515,10 @@ self.onmessage=async ({data:{file,type,scan}})=>{
     if (method() === "msi") {
       if (scanned()?.step !== "done") return "";
       const check = '<button class="link" title="' + lookupNotice + '" onclick="EZADT.wingetLookup()">Check install scope with WinGet</button>';
-      if (!state) return check;
-      if (state.step === "error") return guidance("The WinGet lookup failed. Check your connection and try again.", "error") + check;
-      const result2 = state.result;
-      if (!["machine", "user"].includes(result2?.scope)) return "WinGet found no install scope for " + esc(state.name) + ". Check the vendor’s documentation.";
+      if (state?.step === "error") return guidance("The WinGet lookup failed. Check your connection and try again.", "error") + check;
+      const result2 = wingetFound(), known = ["machine", "user"].includes(result2?.scope);
+      if (!state && !known) return check;
+      if (!known) return "WinGet found no install scope for " + esc(state.name) + ". Check the vendor’s documentation.";
       return wingetScopeNote() || "WinGet lists " + esc(result2.id) + " as a " + (result2.scope === "user" ? "user" : "system") + " install.";
     }
     if (!state) return wingetScopeNote();
@@ -4534,14 +4536,14 @@ self.onmessage=async ({data:{file,type,scan}})=>{
   }
   function wingetScopeNote() {
     if (view.scopeChanged) return guidance("Package type changed to user install", "success");
-    const result = wingetFound();
+    const result = winget()?.result || scanned()?.step !== "busy" && wingetFound();
     return result?.scope === "user" && rules.systemInstall() ? guidance(
       "WinGet lists " + result.id + " as a user install. You have it set to System in Package Information",
       "warning",
       '<button class="outline right" aria-label="Change install behaviour to User" onclick="EZADT.wingetUseUser()">Change</button>'
     ) : "";
   }
-  var scanButton = () => '<button class="outline" id="scanFile" onclick="EZADT.scanFile()"' + (scanSource() ? "" : " disabled") + ">Scan Local File</button>";
+  var scanButton = () => '<button class="outline" id="scanFile" title="' + scanNotice + '" onclick="EZADT.scanFile()"' + (scanSource() ? "" : " disabled") + ">Scan Local File</button>";
   function scanStatus() {
     const state = scanned();
     if (!state) return "";
@@ -4585,6 +4587,21 @@ self.onmessage=async ({data:{file,type,scan}})=>{
     $("#removeMethod")?.focus?.();
     return true;
   }
+  var scanApply = () => [2, 3].includes(view.page) && !view.job && !view.downloads && scanned()?.step !== "busy" && wingetApply();
+  async function wingetScopeCheck() {
+    const file = sourceFiles[currentProject.primary], path = files[currentProject.primary], app2 = lookupInputs(), state = winget();
+    if (state?.result || state?.step === "busy") return;
+    let result;
+    try {
+      const [row] = await wingetMatches(path, app2);
+      if (row) result = await wingetResult(row, path, false, app2);
+    } catch {
+      return;
+    }
+    if (!result || winget() !== state || JSON.stringify(app2) !== JSON.stringify(lookupInputs())) return;
+    wingetScopes.set(file, result);
+    if (!scanApply()) wingetPaint();
+  }
   async function wingetLookup(pick) {
     const file = sourceFiles[currentProject.primary], path = files[currentProject.primary], old = winget(), from = view.page;
     const app2 = lookupInputs(), edits = currentProject.argumentEdits;
@@ -4596,6 +4613,7 @@ self.onmessage=async ({data:{file,type,scan}})=>{
       previous: old?.applied ? old.previous : draft().args[method()] || ""
     };
     wingetStates.set(file, state);
+    wingetScopes.delete(file);
     wingetPaint();
     try {
       if (pick == null) {
@@ -4670,11 +4688,13 @@ self.onmessage=async ({data:{file,type,scan}})=>{
     const type = extension(files[scanTarget()]), target = currentProject.primary, revision = projectFiles2.revision, edits = currentProject.argumentEdits;
     scanStates.set(file, state);
     scanPaint();
+    wingetScopeCheck();
     let worker;
     function finish(result) {
       worker?.terminate();
       state.step = result.found || result.features ? "done" : "error";
       state.result = result;
+      if (scanApply()) return;
       if (![2, 3].includes(view.page) || scanSource() !== file || !$("#scanFile")) return;
       if (target === currentProject.primary && revision === projectFiles2.revision && edits === currentProject.argumentEdits && view.page === from && scanList2()[0]?.standard && !scanArgs().trim()) scanToggle(0, true);
       scanPaint();

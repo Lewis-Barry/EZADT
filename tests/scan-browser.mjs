@@ -163,10 +163,11 @@ try{
   await box('SERVER_URL').check()
   assert.equal(await page.locator('[data-key="Uninstallation arguments"]').inputValue(),'SERVER_URL=https://example.com')
   await shot('scan-msi-uninstall')
-  assert.equal(lookups,0)
+  // The failed check during the scan stays silent and leaves a way to try again.
+  assert.ok(lookups>0)
+  assert.equal(await page.getByText('The WinGet lookup failed').count(),0)
   await click('Check install scope with WinGet')
   await page.getByText('The WinGet lookup failed. Check your connection and try again.').waitFor()
-  assert.equal(lookups,1)
   assert.equal(await page.locator('[data-key="Uninstallation arguments"]').inputValue(),'SERVER_URL=https://example.com')
   assert.equal(await box('SERVER_URL').isChecked(),true)
   online=true
@@ -178,14 +179,14 @@ try{
     await page.locator('[data-key="Version"]').fill('1.0')
     await click(where)
     const before=lookups
+    assert.match(await page.locator('#scanFile').getAttribute('title'),/sends the package ID and version to GitHub/)
     await click('Scan Local File')
-    await page.locator('#scanStatus').filter({hasText:'Test them'}).waitFor()
-    assert.equal(lookups,before)
-    await page.locator('#wingetAct').click()
+    // On Uninstallation a certain match switches to Installed app, which has no scan results.
+    if(where==='Installation')await page.locator('#scanStatus').filter({hasText:'Test them'}).waitFor()
     const notice=page.getByText('WinGet lists Anthropic.Claude as a user install.')
     await notice.waitFor()
     assert.ok(lookups>before)
-    if(where==='Installation')assert.equal(await page.locator('#wingetAct').innerText(),'Undo')
+    if(where==='Installation')assert.equal(await page.locator('#wingetAct').innerText(),'Ask WinGet')
     await shot('scan-user-'+where)
     await click('Change install behaviour to User')
     await page.getByText('Package type changed to user install').waitFor()
@@ -218,7 +219,7 @@ try{
   await page.locator('#removeMethod').selectOption({label:'Installed app'})
   await page.getByText('EZADT adds /S if the app registers no silent uninstaller.').waitFor()
   await shot('scan-nsis')
-  // Only the explicit lookup contacts GitHub.
+  // Scans and lookups contact WinGet's index and manifests only.
   assert.deepEqual(errors,[])
   console.log('File scan, uninstall scan, user install notice, keyboard use, filter and narrow layout passed.')
 }finally{

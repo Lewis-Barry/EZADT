@@ -3,7 +3,9 @@ import { sourceFiles, currentProject, view, removal, draft, method } from './ses
 
 const wingetStates=new WeakMap()
 const winget=()=>sourceFiles[currentProject.primary]&&wingetStates.get(sourceFiles[currentProject.primary])
-const wingetFound=()=>winget()?.result
+// A file scan checks WinGet in the background. Ask WinGet replaces that result.
+const wingetScopes=new WeakMap()
+const wingetFound=()=>winget()?.result||wingetScopes.get(sourceFiles[currentProject.primary])
 // Scan Local File: list the arguments an installer reveals, without running or uploading it.
 const scanStates=new WeakMap()
 // Uninstallation scans the file chosen as the uninstaller.
@@ -24,6 +26,6 @@ const scanLocked=item=>scan.scanLocked(item,scanArgs())
 
 export {scanTypes} from '../engine/installers/scan.js'
 export {
-  scanArgs, scanList, scanSeparate, scanChecked, wingetStates, winget, wingetFound, scanStates,
-  scanTarget, scanSource, scanned, scanKey, scanLocked
+  scanArgs, scanList, scanSeparate, scanChecked, wingetStates, wingetScopes, winget, wingetFound,
+  scanStates, scanTarget, scanSource, scanned, scanKey, scanLocked
 }

@@ -1284,21 +1284,70 @@ test('Uninstallation lists MSI properties without the install features',async()=
   assert.equal(r.remove,'LICENSEKEY=')
   assert.equal(r.install,'')
 })
-test('local scans are offline for installers and uninstallers',async()=>{
-  for(const [file,result] of [['Claude Setup.exe',{type:'',found:[]}],['Claude.msi',{features:[],properties:[]}]]){
+test('a scan checks WinGet for a user install and fills in no arguments',async()=>{
+  const index=wingetFixture('index.v2.csv'),manifest=wingetFixture('Anthropic.Claude.installer.yaml')
+  const msi='PackageVersion: 1.0\nInstallers:\n- Architecture: x64\n  InstallerType: wix\n  Scope: user\n  InstallerUrl: https://example.com/Claude.msi\n'
+  const note=/WinGet lists Anthropic\.Claude as a user install\.[\s\S]*>Change</
+  for(const [file,result,text] of [['Claude Setup.exe',{type:'',found:[]},manifest],['Claude.msi',{features:[],properties:[]},msi]]){
+    const run=(where,setup='',pages={index,manifest:text})=>scanPage(file,result,`
+      values.Name='Claude'
+      values.Publisher='Anthropic, PBC'
+      ${setup}
+      show(${where})
+      scanFile()
+      await settle()
+      await settle()
+      return {requests:requests.length,panel:wingetPanel(),args:args(),button:wingetButton()[0]}`,pages)
     for(const where of [2,3]){
-      const r=await scanPage(file,result,`
-        values.Name='Claude'
-        show(${where})
-        scanFile()
-        await settle()
-        return {requests:requests.length,panel:wingetPanel(),args:args()}`)
-      assert.equal(r.requests,0)
-      assert.equal(r.args,'')
-      if(file.endsWith('.msi'))assert.match(r.panel,/Check install scope with WinGet/)
-      else assert.equal(r.panel,'')
+      const r=await run(where)
+      assert.match(r.panel,note)
+      assert.deepEqual([r.requests,r.args,r.button],[2,'','Ask WinGet'])
+      // A failed check says nothing. An MSI keeps the link to try again.
+      const offline=await run(where,'',null)
+      assert.doesNotMatch(offline.panel,/failed|user install/)
+      assert.equal(/Check install scope with WinGet/.test(offline.panel),file.endsWith('.msi'))
     }
+    assert.doesNotMatch((await run(2,"values['Install behaviour']='User'")).panel,/set it to System|have it set/)
+    assert.doesNotMatch((await run(2,'',{index,manifest:text.replaceAll('Scope: user','Scope: machine')})).panel,/user install/)
   }
+})
+test('a scan check waits for the scan and respects later choices',async()=>{
+  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('Anthropic.Claude.installer.yaml')}
+  // WinGet can answer first. Its result waits for the scan.
+  const slow=await scanPage('Claude Setup.exe',{type:'',found:[]},`
+    let complete
+    Worker.prototype.postMessage=function(){complete=()=>this.onmessage({data:result})}
+    values.Name='Claude'
+    show(3)
+    scanFile()
+    await settle()
+    await settle()
+    const during=[wingetPanel(),removal().choice]
+    complete()
+    return {during,after:removal().choice,panel:wingetPanel()}`,pages)
+  assert.deepEqual([...slow.during],['',2])
+  assert.equal(slow.after,1)
+  assert.match(slow.panel,/user install/)
+  const late=edit=>scanPage('Claude Setup.exe',{type:'',found:[]},`
+    values.Name='Claude'
+    show(3)
+    let finish
+    const delayed=new Promise(resolve=>finish=resolve)
+    globalThis.fetch=async url=>({ok:true,text:()=>url.endsWith('.csv')?pages.index:delayed})
+    scanFile()
+    await settle()
+    ${edit}
+    finish(pages.manifest)
+    await settle()
+    return {choice:removal().choice,args:removal().args[2]||'',panel:wingetPanel()}`,pages)
+  assert.equal((await late('')).choice,1)
+  const typed=await late("updateTarget('Uninstallation arguments','--uninstall')")
+  assert.deepEqual([typed.choice,typed.args],[2,'--uninstall'])
+  assert.equal((await late("changeTarget({id:'removeMethod',value:'4'})")).choice,4)
+  // A reply for another app or a finished build changes nothing.
+  const renamed=await late("values.Name='Other'")
+  assert.deepEqual([renamed.choice,renamed.panel],[2,''])
+  assert.equal((await late("view.downloads={}")).choice,2)
 })
 test('an explicit MSI scope check preserves the install and removal properties',async()=>{
   const index=wingetFixture('index.v2.csv')
@@ -1313,7 +1362,8 @@ test('an explicit MSI scope check preserves the install and removal properties',
       await wingetLookup()
       return {args:scanArgs(),panel:wingetPanel(),requests:requests.length}`,{index,manifest})
     assert.equal(result.args,'PROPERTY=1')
-    assert.equal(result.requests,2)
+    // The index, then a manifest for the scan and another for the explicit check.
+    assert.equal(result.requests,3)
     assert.match(result.panel,/WinGet lists Anthropic\.Claude as a user install\./)
   }
 })
@@ -1358,6 +1408,8 @@ test('an uninstall key from WinGet makes Installed app the default removal metho
     ${then}
     const r=removal()
     return {choice:r.choice,key:r.key||'',error:removalError(),command:removeCommand(),args:r.args[2]||''}`,pages)
+  const byScan=await scanPage('Claude Setup.exe',{type:'',found:[]},"values.Name='Claude';show(2);scanFile();await settle();await settle();return [removal().choice,removal().key,removalError()]",{index,manifest})
+  assert.deepEqual([...byScan],[1,'AnthropicClaude',''])
   const byLookup=await run('show(2)')
   assert.equal(byLookup.choice,1)
   assert.equal(byLookup.key,'AnthropicClaude')

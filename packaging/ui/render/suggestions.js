@@ -7,6 +7,7 @@ import {
 } from '../suggestions.js'
 
 const lookupNotice='This lookup sends the package ID and version to GitHub.'
+const scanNotice='Reads the file on your device and checks WinGet. The check sends the package ID and version to GitHub.'
 function wingetButton(){
   const state=winget()
   if(view.page===3)return state?.step==='done'?['Use Installed app','Use Installed app']:['Ask WinGet','Ask WinGet for an uninstall method']
@@ -18,10 +19,10 @@ function wingetPanel(){
   if(method()==='msi'){
     if(scanned()?.step!=='done')return ''
     const check='<button class="link" title="'+lookupNotice+'" onclick="EZADT.wingetLookup()">Check install scope with WinGet</button>'
-    if(!state)return check
-    if(state.step==='error')return guidance('The WinGet lookup failed. Check your connection and try again.','error')+check
-    const result=state.result
-    if(!['machine','user'].includes(result?.scope))return 'WinGet found no install scope for '+esc(state.name)+'. Check the vendor’s documentation.'
+    if(state?.step==='error')return guidance('The WinGet lookup failed. Check your connection and try again.','error')+check
+    const result=wingetFound(),known=['machine','user'].includes(result?.scope)
+    if(!state&&!known)return check
+    if(!known)return 'WinGet found no install scope for '+esc(state.name)+'. Check the vendor’s documentation.'
     return wingetScopeNote()||'WinGet lists '+esc(result.id)+' as a '+(result.scope==='user'?'user':'system')+' install.'
   }
   if(!state)return wingetScopeNote()
@@ -44,11 +45,12 @@ function wingetField(key){
 }
 function wingetScopeNote(){
   if(view.scopeChanged)return guidance('Package type changed to user install','success')
-  const result=wingetFound()
+  // The check that runs with a file scan reports after the scan.
+  const result=winget()?.result||scanned()?.step!=='busy'&&wingetFound()
   return result?.scope==='user'&&rules.systemInstall()?guidance('WinGet lists '+result.id+' as a user install. You have it set to System in Package Information','warning',
     '<button class="outline right" aria-label="Change install behaviour to User" onclick="EZADT.wingetUseUser()">Change</button>'):''
 }
-const scanButton=()=>'<button class="outline" id="scanFile" onclick="EZADT.scanFile()"'+(scanSource()?'':' disabled')+'>Scan Local File</button>'
+const scanButton=()=>'<button class="outline" id="scanFile" title="'+scanNotice+'" onclick="EZADT.scanFile()"'+(scanSource()?'':' disabled')+'>Scan Local File</button>'
 
 function scanStatus(){
   const state=scanned()

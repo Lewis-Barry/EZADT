@@ -9,7 +9,7 @@ import {
   currentProject, projectFiles, method, values, rules, settings, view, sourceFiles, files, draft
 } from '../session.js'
 import {
-  wingetFound, winget, wingetStates, scanSource, scanned, scanTarget, scanStates, scanList,
+  wingetFound, winget, wingetStates, wingetScopes, scanSource, scanned, scanTarget, scanStates, scanList,
   scanArgs, scanKey, scanChecked, scanLocked
 } from '../suggestions.js'
 import { startWorker } from '../workers.js'
@@ -25,6 +25,22 @@ function wingetApply(){
   $('#removeMethod')?.focus?.()
   return true
 }
+// Change removal only where the person can see it, and never under a build.
+const scanApply=()=>[2,3].includes(view.page)&&!view.job&&!view.downloads&&scanned()?.step!=='busy'&&wingetApply()
+// A file scan also checks for a user install and an uninstall key. It reports nothing else, including a failed lookup.
+async function wingetScopeCheck(){
+  const file=sourceFiles[currentProject.primary],path=files[currentProject.primary],app=lookupInputs(),state=winget()
+  if(state?.result||state?.step==='busy')return
+  let result
+  try{
+    const [row]=await wingetMatches(path,app)
+    if(row)result=await wingetResult(row,path,false,app)
+  }catch{return}
+  // Ask WinGet, another target or edited app details make this reply out of date.
+  if(!result||winget()!==state||JSON.stringify(app)!==JSON.stringify(lookupInputs()))return
+  wingetScopes.set(file,result)
+  if(!scanApply())wingetPaint()
+}
 // One lookup serves Installation and Uninstallation. On Installation it fills the field, so the usual case takes one press.
 async function wingetLookup(pick){
   const file=sourceFiles[currentProject.primary],path=files[currentProject.primary],old=winget(),from=view.page
@@ -32,6 +48,7 @@ async function wingetLookup(pick){
   const state={step:'busy',name:values.Name.trim()||path.split('\\').pop(),rows:pick==null?[]:old.rows,pick:pick||0,
     previous:old?.applied?old.previous:draft().args[method()]||''}
   wingetStates.set(file,state)
+  wingetScopes.delete(file)
   wingetPaint()
   try{
     if(pick==null){
@@ -108,11 +125,13 @@ function scanFile(){
   const type=extension(files[scanTarget()]),target=currentProject.primary,revision=projectFiles.revision,edits=currentProject.argumentEdits
   scanStates.set(file,state)
   scanPaint()
+  wingetScopeCheck()
   let worker
   function finish(result){
     worker?.terminate()
     state.step=result.found||result.features?'done':'error'
     state.result=result
+    if(scanApply())return
     if(![2,3].includes(view.page)||scanSource()!==file||!$('#scanFile'))return
     // Only a known installer type fills the field, and only an empty one.
     if(target===currentProject.primary&&revision===projectFiles.revision&&edits===currentProject.argumentEdits&&view.page===from&&scanList()[0]?.standard&&!scanArgs().trim())scanToggle(0,true)
