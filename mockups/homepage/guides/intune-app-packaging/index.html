@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>Win32 app packaging for Intune | EZADT</title>
+  <meta name="description" content="Learn how to package an MSI or EXE for Microsoft Intune with EZADT. Create the .intunewin file, configure detection and test the app on a Windows device.">
+  <link rel="icon" href="../../../../docs/assets/ezadt.svg">
+  <script src="../../theme.js"></script>
+  <link rel="stylesheet" href="../../home.css">
+  <link rel="stylesheet" href="../guide.css">
+  <script src="../../icons.js" defer></script>
+  <script src="../../site.js" defer></script>
+  <script src="../guide.js" defer></script>
+</head>
+<body>
+  <header id="top">
+    <a class="home" href="../../index.html#home">
+      <img src="../../../../docs/assets/ezadt.svg" width="32" height="32" alt="">
+      <b>Easy App Deployment Toolkit</b>
+    </a>
+    <small>PSADT 4.1.8</small>
+    <button class="right theme-control" id="swapTheme" aria-label="Switch to dark mode">
+      <svg aria-hidden="true"><use href="#moon"/></svg>
+    </button>
+    <button class="theme-control" id="systemThemeButton" title="Use system theme" aria-label="Use system theme" hidden>
+      <svg aria-hidden="true"><use href="#desktop"/></svg>
+    </button>
+    <a class="help-link" href="../../index.html#guides" aria-label="View help">
+      <svg aria-hidden="true"><use href="#help"/></svg><span>View help</span>
+    </a>
+    <a class="repo-link" href="https://github.com/Lewis-Barry/EZADT" aria-label="View EZADT on GitHub" title="View EZADT on GitHub">
+      <svg aria-hidden="true"><use href="#github"/></svg>
+    </a>
+  </header>
+  <main>
+    <div class="intro">
+      <div class="wrap guide-intro">
+        <div>
+          <a class="back" href="../../index.html#guides"><svg aria-hidden="true"><use href="#chevron"/></svg>Packaging guides</a>
+          <h1>Win32 app packaging for Intune</h1>
+          <p>Package an MSI or EXE with EZADT, upload the .intunewin file to Microsoft Intune and test the app on one Windows device.</p>
+          <div class="actions">
+            <a class="primary" href="../../../../docs/index.html" target="_blank" rel="noopener" aria-label="Open EZADT in a new tab">
+              <svg aria-hidden="true"><use href="#box"/></svg>Open EZADT
+            </a>
+            <button class="outline" id="watch" aria-haspopup="dialog">
+              <svg aria-hidden="true"><use href="#play"/></svg>Watch demo <span>1:36</span>
+            </button>
+          </div>
+        </div>
+        <img src="../../package.svg" alt="" width="544" height="344">
+      </div>
+    </div>
+
+    <div class="wrap guide-layout">
+      <nav aria-label="On this page" class="contents">
+        <h2>On this page</h2>
+        <a href="#prerequisites">Prerequisites</a>
+        <a href="#files">Installer files</a>
+        <a href="#installation">Installation and detection</a>
+        <a href="#downloads">Package downloads</a>
+        <a href="#upload">Intune upload</a>
+        <a href="#settings">Intune settings</a>
+        <a href="#test">Test deployment</a>
+        <a href="#troubleshooting">Troubleshooting</a>
+      </nav>
+      <article>
+        <section id="prerequisites">
+          <h2>Prerequisites</h2>
+          <ul>
+            <li>An MSI or EXE that can install without prompts.</li>
+            <li>Permission to add and assign apps in Intune.</li>
+            <li>A test group with one <a href="https://learn.microsoft.com/intune/app-management/deployment/win32#prerequisites">supported Windows device enrolled in Intune</a>. Start with a device that doesn’t have the app.</li>
+          </ul>
+        </section>
+
+        <section id="files">
+          <h2>1. Installer files</h2>
+          <div class="with-shot">
+            <ol>
+              <li>Put the installer and its supporting files in a clean folder. Keep the original subfolders.</li>
+              <li>In EZADT, drop the folder into <b>Source files</b>. Select <b>Continue</b>.</li>
+              <li>In <b>Package information</b>, check the name, publisher, version and architecture. Enter any missing details.</li>
+              <li>Set <b>Install behaviour</b> to <b>System</b> for a device-wide installation or <b>User</b> for the signed-in user.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="package-information">
+              <svg aria-hidden="true"><use href="#picture"/></svg>
+              <figcaption>EZADT package information</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section id="installation">
+          <h2>2. Installation and detection</h2>
+          <p>In <b>Installation</b>, select the installer as the target file. In <b>User experience</b>, keep prompts off. <a href="https://learn.microsoft.com/intune/app-management/deployment/add-win32#step-2-program">Intune requires silent installation</a>.</p>
+          <table>
+            <caption>EZADT settings by installer type</caption>
+            <thead><tr><th scope="col">EZADT page</th><th scope="col">MSI</th><th scope="col">EXE</th></tr></thead>
+            <tbody>
+              <tr>
+                <th scope="row">Installation</th>
+                <td data-type="MSI"><span>Enter any required MSI properties. PSAppDeployToolkit adds the quiet options.</span></td>
+                <td data-type="EXE"><span>Enter the publisher’s silent arguments. Test any suggestions from <b>Ask WinGet</b> on Windows.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Uninstallation</th>
+                <td data-type="MSI"><span>Check that the product code matches the MSI you want to remove.</span></td>
+                <td data-type="EXE"><span>Use <b>Installed app</b> if Windows lists a silent uninstaller. Otherwise, enter the publisher’s removal command.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Detection</th>
+                <td data-type="MSI"><span>Choose <b>MSI product code</b> and check the version rule.</span></td>
+                <td data-type="EXE"><span>Choose <b>Installed app</b> and match the name and publisher in Windows. Check the installed version.</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="note"><svg aria-hidden="true"><use href="#search"/></svg><span>If the installer says <b>3.6</b> and Windows lists <b>3.6.1</b> under <b>Installed apps</b>, use <b>3.6.1</b> for detection.</span></p>
+        </section>
+
+        <section id="downloads">
+          <h2>3. Package downloads</h2>
+          <div class="with-shot">
+            <div>
+              <p>In <b>Package review</b>, check the settings and select <b>Create package</b>. EZADT builds the files in your browser. Save them from <b>Download</b>.</p>
+              <dl class="file-list">
+                <div><dt><svg aria-hidden="true"><use href="#package"/></svg>.intunewin</dt><dd>Upload this package to Intune.</dd></div>
+                <div><dt><svg aria-hidden="true"><use href="#script"/></svg>.ps1</dt><dd>Use this script for detection.</dd></div>
+                <div><dt><svg aria-hidden="true"><use href="#source"/></svg>.zip</dt><dd>Keep the PSADT source ZIP to reopen the project in EZADT.</dd></div>
+              </dl>
+            </div>
+            <figure class="screenshot" data-screenshot="downloads">
+              <svg aria-hidden="true"><use href="#picture"/></svg>
+              <figcaption>EZADT downloads and Intune settings</figcaption>
+            </figure>
+          </div>
+          <p>Keep <b>Download</b> open to copy the commands. If you need to close the tab, select <b>Download settings (.txt)</b> first.</p>
+        </section>
+
+        <section id="upload">
+          <h2>4. Intune upload</h2>
+          <div class="with-shot">
+            <ol>
+              <li>Sign in to the <a href="https://intune.microsoft.com/" target="_blank" rel="noopener" aria-label="Intune admin center (opens in a new tab)">Intune admin center</a>. Go to <b>Apps</b> &gt; <b>All Apps</b> &gt; <b>Create</b>.</li>
+              <li>Choose <b>Windows</b>, then <b>Windows app (Win32)</b>. Confirm with <b>Select</b>.</li>
+              <li>Choose <b>Select app package file</b>, browse to the <b>.intunewin</b> file and select <b>OK</b>.</li>
+              <li>Copy the name, description, publisher and version from <b>App information</b> in EZADT. Choose a unique name for the app in Intune.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="app-package-file">
+              <svg aria-hidden="true"><use href="#picture"/></svg>
+              <figcaption>Intune app package file</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section id="settings">
+          <h2>5. Intune settings</h2>
+          <h3>Program</h3>
+          <p>Choose <b>Command line</b> for installation and removal. Copy the install and uninstall commands from <b>Program</b> in EZADT. Both commands run the PSAppDeployToolkit script inside the package.</p>
+          <p>Match <b>Install behavior</b> to the account you chose in EZADT. Copy the installation time, restart behaviour and return codes from the same tab.</p>
+          <h3>Requirements</h3>
+          <p>Choose the Windows architectures and minimum operating system the app supports. Check that your test device meets both requirements.</p>
+          <h3>Detection rules</h3>
+          <div class="with-shot">
+            <ol>
+              <li>Under <b>Rules format</b>, choose <b>Use a custom detection script</b>.</li>
+              <li>Upload the <b>.ps1</b> file from EZADT. It includes the detection rule you chose, even if you selected an MSI product code.</li>
+              <li>For the generated script, set <b>Run script as 32-bit process on 64-bit clients</b> to <b>No</b>.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="detection-rules">
+              <svg aria-hidden="true"><use href="#picture"/></svg>
+              <figcaption>Intune detection rules with the .ps1 file</figcaption>
+            </figure>
+          </div>
+          <p>Skip <b>Dependencies</b> and <b>Supersedence</b> if the app runs on its own and doesn’t replace another app.</p>
+        </section>
+
+        <section id="test">
+          <h2>6. Test deployment</h2>
+          <div class="with-shot">
+            <ol>
+              <li>In <b>Assignments</b>, choose <b>Add group</b> under <b>Required</b>. Select only your test group. Intune installs the app automatically on eligible devices in that group.</li>
+              <li>On <b>Review + create</b>, check the assignment and select <b>Create</b>.</li>
+              <li>After the test device checks in, open the app in Intune. Under <b>Monitor</b>, select <b>Device install status</b>. Check for <b>Installed</b>.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="device-install-status">
+              <svg aria-hidden="true"><use href="#picture"/></svg>
+              <figcaption>Intune status for the test device</figcaption>
+            </figure>
+          </div>
+          <p>Launch the app on the test device and check its version. To test removal, move the test group from <b>Required</b> to <b>Uninstall</b> on the same app. Save the assignment and confirm Windows removes the app.</p>
+          <p>Clear the test group’s <b>Uninstall</b> assignment before you deploy the app more widely.</p>
+        </section>
+
+        <section id="troubleshooting">
+          <h2>Troubleshooting</h2>
+          <h3>Installation failures</h3>
+          <p>Check the command and install account in <b>Program</b>. On the test device, look for the app in <code>AppWorkload.log</code> under <code>C:\ProgramData\Microsoft\IntuneManagementExtension\Logs</code>.</p>
+          <h3>Detection failures</h3>
+          <p>If Windows lists the app but Intune can’t detect it, run the .ps1 file under the account that installed the app. For a match, EZADT’s generated script prints <code>Detected</code> and exits with code <b>0</b>. After removal, it exits with code <b>1</b> without printing a message.</p>
+          <p>Check the product code, name and version against the installed app. Fix any script errors. <a href="https://learn.microsoft.com/intune/app-management/deployment/add-win32#step-4-detection-rules">Intune treats standard error output as a failed detection</a> even when the exit code is <b>0</b>.</p>
+          <h3>Microsoft Learn</h3>
+          <ul class="references">
+            <li><a href="https://learn.microsoft.com/intune/app-management/deployment/create-win32-package">Win32 package preparation with Microsoft’s Content Prep Tool</a></li>
+            <li><a href="https://learn.microsoft.com/intune/app-management/deployment/add-win32">Win32 app configuration and assignments</a></li>
+            <li><a href="https://learn.microsoft.com/intune/app-management/monitor-assignments#device-install-status">Device installation status</a></li>
+            <li><a href="https://learn.microsoft.com/intune/app-management/deployment/troubleshoot-win32">Win32 app troubleshooting and logs</a></li>
+          </ul>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <span>By <a href="https://conditionalaccess.uk/">Lewis Barry</a>, Microsoft MVP for Intune</span>
+      <a href="#top">Back to top</a>
+    </div>
+  </footer>
+
+  <dialog id="demo" aria-labelledby="demo-title">
+    <div class="dialog-title">
+      <h2 id="demo-title">SumatraPDF packaging demo</h2>
+      <button aria-label="Close demo" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
+    <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
+  </dialog>
+
+  <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
+    <symbol id="picture" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+      <rect x="3" y="5" width="26" height="22" rx="3"/>
+      <circle cx="11" cy="12" r="2.4"/>
+      <path d="M3 23l6-6 4.5 4.5L21 14l8 8"/>
+    </symbol>
+  </svg>
+</body>
+</html>
