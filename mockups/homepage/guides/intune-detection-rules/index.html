@@ -123,8 +123,11 @@
               <li>Check <b>Detection summary</b>. The installed version must be at least 26.06.00.0 and the product code must match.</li>
             </ol>
             <figure class="screenshot" data-screenshot="msi-detection">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>7-Zip 26.06 detection summary in EZADT</figcaption>
+              <a href="../screenshots/msi-detection.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/msi-detection.png" width="1638" height="852" loading="lazy" alt="7-Zip product code and minimum version in the detection summary">
+              </a>
+              <figcaption>7-Zip version check in EZADT</figcaption>
             </figure>
           </div>
           <h3>Product codes across releases</h3>
@@ -158,8 +161,11 @@
               <li>Choose <b>System only</b> for the device-wide example. For a per-user app, use <b>User</b> in <b>Package information</b> and <b>User only</b> in <b>Detection</b>.</li>
             </ol>
             <figure class="screenshot" data-screenshot="installed-app">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>SumatraPDF name and scope in EZADT</figcaption>
+              <a href="../screenshots/installed-app.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/installed-app.png" width="1638" height="930" loading="lazy" alt="SumatraPDF name, publisher and installation scope">
+              </a>
+              <figcaption>SumatraPDF detection settings</figcaption>
             </figure>
           </div>
         </section>
@@ -203,8 +209,11 @@ $LASTEXITCODE</code></div>
               <li>Match the 32-bit process option to <b>Download</b> &gt; <b>Detection rules</b> in EZADT. The generated example uses <b>No</b>.</li>
             </ol>
             <figure class="screenshot" data-screenshot="intune-script">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>EZADT detection file in the Intune admin center</figcaption>
+              <a href="../screenshots/intune-script.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/intune-script.png" width="1566" height="772" loading="lazy" alt="Intune script settings for 7-Zip with the 32-bit option set to No">
+              </a>
+              <figcaption>Intune detection script settings</figcaption>
             </figure>
           </div>
           <p>If the app installs but detection fails, check the script version, install account and app entry on the device. Correct the rule in EZADT, rebuild and upload the revised .ps1 file.</p>
@@ -238,6 +247,14 @@ $LASTEXITCODE</code></div>
     </div>
   </footer>
 
+  <dialog id="screenshot-viewer" aria-labelledby="screenshot-title">
+    <div class="dialog-title">
+      <h2 id="screenshot-title"></h2>
+      <button aria-label="Close screenshot" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="screenshot-body"></div>
+  </dialog>
+
   <dialog id="demo" aria-labelledby="demo-title">
     <div class="dialog-title">
       <h2 id="demo-title">SumatraPDF packaging demo</h2>
@@ -246,13 +263,5 @@ $LASTEXITCODE</code></div>
     <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
     <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
   </dialog>
-
-  <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
-    <symbol id="picture" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
-      <rect x="3" y="5" width="26" height="22" rx="3"/>
-      <circle cx="11" cy="12" r="2.4"/>
-      <path d="M3 23l6-6 4.5 4.5L21 14l8 8"/>
-    </symbol>
-  </svg>
 </body>
 </html>

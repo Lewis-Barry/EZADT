@@ -82,8 +82,11 @@
               <li>In <b>Package information</b>, shorten <b>Name</b> to <b>7-Zip</b>. Keep <b>System</b> under <b>Install behaviour</b>.</li>
             </ol>
             <figure class="screenshot" data-screenshot="psadt-source">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>7z2606-x64.msi in EZADT source files</figcaption>
+              <a href="../screenshots/psadt-source.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/psadt-source.png" width="2346" height="1026" loading="lazy" alt="7z2606-x64.msi as the target file in EZADT">
+              </a>
+              <figcaption>7-Zip source files in EZADT</figcaption>
             </figure>
           </div>
         </section>
@@ -99,8 +102,11 @@
               <li>Select <b>Add action</b>. Check the target and shortcut paths under <b>After installation</b>.</li>
             </ol>
             <figure class="screenshot" data-screenshot="psadt-shortcut">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>Create a shortcut under After installation</figcaption>
+              <a href="../screenshots/psadt-shortcut.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/psadt-shortcut.png" width="1150" height="600" loading="lazy" alt="7-Zip File Manager shortcut target and shared desktop path">
+              </a>
+              <figcaption>7-Zip desktop shortcut</figcaption>
             </figure>
           </div>
           <p class="note"><svg aria-hidden="true"><use href="#source"/></svg><span>Choose a shortcut name that only this package uses. The uninstall step below deletes that file from the shared desktop.</span></p>
@@ -126,8 +132,11 @@
               <li>Under <b>Program</b>, copy the generated install and uninstall commands. Intune starts PSADT. PSADT runs setup and the extra steps you chose.</li>
             </ol>
             <figure class="screenshot" data-screenshot="psadt-review">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>New-ADTShortcut in the EZADT deployment script</figcaption>
+              <a href="../screenshots/psadt-review.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/psadt-review.png" width="2222" height="552" loading="lazy" alt="New-ADTShortcut after the MSI installation in the deployment script">
+              </a>
+              <figcaption>New-ADTShortcut in the PSADT script</figcaption>
             </figure>
           </div>
           <div class="example-command"><b>Install command for the silent example</b><code>Invoke-AppDeployToolkit.exe -DeploymentType Install -DeployMode Silent</code></div>
@@ -169,6 +178,14 @@
     </div>
   </footer>
 
+  <dialog id="screenshot-viewer" aria-labelledby="screenshot-title">
+    <div class="dialog-title">
+      <h2 id="screenshot-title"></h2>
+      <button aria-label="Close screenshot" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="screenshot-body"></div>
+  </dialog>
+
   <dialog id="demo" aria-labelledby="demo-title">
     <div class="dialog-title">
       <h2 id="demo-title">SumatraPDF packaging demo</h2>
@@ -177,13 +194,5 @@
     <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
     <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
   </dialog>
-
-  <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
-    <symbol id="picture" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
-      <rect x="3" y="5" width="26" height="22" rx="3"/>
-      <circle cx="11" cy="12" r="2.4"/>
-      <path d="M3 23l6-6 4.5 4.5L21 14l8 8"/>
-    </symbol>
-  </svg>
 </body>
 </html>

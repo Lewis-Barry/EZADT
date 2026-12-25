@@ -12,3 +12,24 @@ function updateContents() {
 addEventListener('scroll', updateContents, {passive: true})
 addEventListener('resize', updateContents)
 updateContents()
+
+// Keep the PNG links usable when JavaScript is off or a reader opens a new tab.
+const viewer = document.querySelector('#screenshot-viewer')
+const picture = viewer.querySelector('.screenshot-body')
+for (const figure of document.querySelectorAll('.screenshot')) {
+  const link = figure.querySelector('a')
+  link.setAttribute('aria-haspopup', 'dialog')
+  link.addEventListener('click', event => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    const image = link.querySelector('img').cloneNode()
+    image.loading = 'eager'
+    // Firefox captured two pixels per CSS pixel on the Retina display.
+    image.style.setProperty('--capture-width', `${image.getAttribute('width') / 2}px`)
+    viewer.querySelector('h2').textContent = figure.querySelector('figcaption').textContent
+    picture.replaceChildren(image)
+    viewer.showModal()
+    picture.scrollTo(0, 0)
+  })
+}
+viewer.addEventListener('close', () => picture.replaceChildren())

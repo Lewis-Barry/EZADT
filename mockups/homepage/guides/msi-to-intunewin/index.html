@@ -83,8 +83,11 @@
               <li>Keep the publisher, version and architecture from the MSI. Choose <b>System</b> under <b>Install behaviour</b>.</li>
             </ol>
             <figure class="screenshot" data-screenshot="msi-information">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>7-Zip MSI details read by EZADT</figcaption>
+              <a href="../screenshots/msi-information.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/msi-information.png" width="1638" height="1004" loading="lazy" alt="7-Zip name, version and publisher from the MSI">
+              </a>
+              <figcaption>7-Zip details from the MSI</figcaption>
             </figure>
           </div>
           <p>Check <b>Package name</b>. For 26.06, it should read <code>7-Zip_26.06.00.0_x64</code>. If your release differs, use its version and codes throughout.</p>
@@ -98,14 +101,18 @@
           <div class="with-shot">
             <ol>
               <li>Expand <b>Advanced installation settings</b> and select <b>Scan Local File</b>.</li>
-              <li>Under <b>Features</b>, look for <b>Program</b>, <b>Complete</b> and <b>LanguageFiles</b>. Under <b>Properties</b>, find <b>ALLUSERS</b> and <b>INSTALLDIR</b>.</li>
-              <li>Leave these boxes unchecked. If you select features, EZADT adds an <code>ADDLOCAL</code> list to the arguments. Check that it includes every feature you need.</li>
+              <li>Under <b>Features</b>, keep <b>Program</b>, <b>Complete</b> and <b>LanguageFiles</b> selected.</li>
+              <li>Under <b>Properties</b>, leave <b>ALLUSERS</b> and <b>INSTALLDIR</b> unchecked.</li>
             </ol>
             <figure class="screenshot" data-screenshot="msi-scan">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>7-Zip features and properties after Scan Local File</figcaption>
+              <a href="../screenshots/msi-scan.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/msi-scan.png" width="1918" height="1102" loading="lazy" alt="7-Zip features and properties found by Scan Local File">
+              </a>
+              <figcaption>7-Zip installation defaults</figcaption>
             </figure>
           </div>
+          <p>If you change the feature selection, check that <code>ADDLOCAL</code> in <b>Installation arguments</b> lists every feature you need.</p>
           <p class="note"><svg aria-hidden="true"><use href="#search"/></svg><span><b>Value required</b> beside <b>INSTALLDIR</b> only applies if you select it. Leave it unchecked to use 7-Zip’s default folder.</span></p>
         </section>
 
@@ -144,8 +151,11 @@
               <li>In <b>Package review</b>, check <b>Detection</b> and <b>Uninstallation</b> together. Select <b>Create package</b>.</li>
             </ol>
             <figure class="screenshot" data-screenshot="msi-family">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>Matching MSI release in EZADT uninstallation</figcaption>
+              <a href="../screenshots/msi-family.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/msi-family.png" width="2342" height="782" loading="lazy" alt="Matching MSI release as the uninstall method">
+              </a>
+              <figcaption>Matching MSI release</figcaption>
             </figure>
           </div>
           <p>If the upgrade code option is missing, check the base MSI. EZADT needs both product and upgrade codes. Changing the target file resets the rule.</p>
@@ -188,6 +198,14 @@
     </div>
   </footer>
 
+  <dialog id="screenshot-viewer" aria-labelledby="screenshot-title">
+    <div class="dialog-title">
+      <h2 id="screenshot-title"></h2>
+      <button aria-label="Close screenshot" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="screenshot-body"></div>
+  </dialog>
+
   <dialog id="demo" aria-labelledby="demo-title">
     <div class="dialog-title">
       <h2 id="demo-title">SumatraPDF packaging demo</h2>
@@ -196,13 +214,5 @@
     <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
     <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
   </dialog>
-
-  <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
-    <symbol id="picture" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
-      <rect x="3" y="5" width="26" height="22" rx="3"/>
-      <circle cx="11" cy="12" r="2.4"/>
-      <path d="M3 23l6-6 4.5 4.5L21 14l8 8"/>
-    </symbol>
-  </svg>
 </body>
 </html>

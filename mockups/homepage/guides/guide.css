@@ -46,16 +46,8 @@
 .contents a:hover {background: var(--soft); text-decoration: none; color: var(--link)}
 .contents a:focus-visible {outline-offset: -2px}
 .contents [aria-current] {background: var(--guide-tint); color: var(--link); border-color: var(--blue); font-weight: 600}
-:root {
-  --guide-tint: #eff6fc;
-  --shot-border: #adc4d9;
-  --shot-bg: #f7fafd;
-}
-:root[data-theme=dark] {
-  --guide-tint: #102e44;
-  --shot-border: #50697c;
-  --shot-bg: #1c2731;
-}
+:root {--guide-tint: #eff6fc}
+:root[data-theme=dark] {--guide-tint: #102e44}
 article {min-width: 0; font-size: 16px; line-height: 1.56; color: var(--copy); overflow-wrap: anywhere}
 article section {scroll-margin-top: 24px}
 article section + section {margin-top: 30px; padding-top: 28px; border-top: 1px solid var(--selection)}
@@ -73,23 +65,46 @@ article li::marker {color: var(--link); font-weight: 600}
 .with-shot {display: grid; grid-template-columns: minmax(0, 1fr) 41%; gap: 28px; align-items: start}
 .with-shot + p {margin-top: 16px}
 article :is(ol, dl) + p {margin-top: 14px}
-.screenshot {
-  display: grid;
-  min-width: 0;
-  align-content: center;
-  justify-items: center;
-  gap: 10px;
-  margin: 3px 0 0;
-  aspect-ratio: 16 / 9;
-  border: 1px dashed var(--shot-border);
+.screenshot {min-width: 0; margin: 3px 0 0; font-size: 14px; line-height: 1.4}
+.screenshot a {display: block; position: relative; cursor: zoom-in}
+.screenshot a span {position: absolute; top: 100%; right: 0; padding-top: 7px}
+.screenshot figcaption {padding: 7px 65px 0 0; color: var(--muted); text-wrap: pretty}
+.screenshot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  color: var(--muted);
-  background: var(--shot-bg);
+  box-shadow: 0 2px 6px #0001;
 }
-.screenshot svg {width: 34px; height: 34px; color: var(--link)}
-.screenshot figcaption {font-size: 14px; text-align: center; padding-inline: 14px; text-wrap: balance}
-.screenshot:has(img) {aspect-ratio: auto; border: none; background: transparent}
-.screenshot img {display: block; width: 100%; height: auto; border: 1px solid var(--line)}
+.screenshot a:is(:hover, :focus-visible) img {border-color: var(--link)}
+#screenshot-viewer {
+  margin: auto;
+  padding: 0;
+  width: fit-content;
+  height: fit-content;
+  max-width: 95vw;
+  max-height: 94dvh;
+  border-radius: 5px;
+  box-shadow: 0 12px 60px #0005;
+}
+#screenshot-viewer::backdrop {background: rgb(8 21 38 / 68%)}
+#screenshot-viewer[open] {display: flex; flex-direction: column}
+#screenshot-viewer .dialog-title {padding: 12px 20px; border-bottom: 1px solid var(--line); flex: none}
+#screenshot-title {font-size: 18px; overflow-wrap: anywhere}
+.screenshot-body {overflow: auto; overscroll-behavior: contain; background: white}
+.screenshot-body img {
+  display: block;
+  margin: auto;
+  width: auto;
+  height: auto;
+  max-width: clamp(720px, var(--capture-width), 95vw);
+  max-height: 80dvh;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #screenshot-viewer[open] {animation: enlarge 160ms ease-out}
+  @keyframes enlarge {from {opacity: 0; transform: scale(.96)}}
+}
 table {border-collapse: collapse; width: 100%; font-size: 15px; text-align: left; margin: 18px 0}
 caption {position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden}
 td, th {padding: 12px 14px; border-bottom: 1px solid var(--selection); vertical-align: top}

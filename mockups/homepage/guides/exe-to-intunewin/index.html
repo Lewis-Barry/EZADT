@@ -82,8 +82,11 @@
               <li>For this example, use <b>SumatraPDF</b>, <b>3.6.1</b> and <b>x64</b>. Set <b>Install behaviour</b> to <b>System</b>.</li>
             </ol>
             <figure class="screenshot" data-screenshot="exe-metadata">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>SumatraPDF in EZADT package information</figcaption>
+              <a href="../screenshots/exe-metadata.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/exe-metadata.png" width="1638" height="1004" loading="lazy" alt="SumatraPDF package information for a system installation">
+              </a>
+              <figcaption>SumatraPDF package information</figcaption>
             </figure>
           </div>
         </section>
@@ -106,8 +109,11 @@
               <li>Check <b>Installation inside the package</b> against the publisher’s documentation. Test the command on Windows before deployment.</li>
             </ol>
             <figure class="screenshot" data-screenshot="exe-arguments">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>EZADT installation arguments and command preview</figcaption>
+              <a href="../screenshots/exe-arguments.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/exe-arguments.png" width="2342" height="946" loading="lazy" alt="Silent SumatraPDF arguments and installation command">
+              </a>
+              <figcaption>SumatraPDF silent install command</figcaption>
             </figure>
           </div>
           <p>These checks can send the package name to GitHub for a WinGet lookup. The installer stays on your device. You can enter the <a href="https://www.sumatrapdfreader.org/docs/Installer-cmd-line-arguments">SumatraPDF arguments</a> manually and skip the lookup.</p>
@@ -130,8 +136,11 @@
               <li>Leave prompts off in <b>User experience</b>. Open <b>Package review</b> and select <b>Create package</b>.</li>
             </ol>
             <figure class="screenshot" data-screenshot="exe-detection">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>SumatraPDF detection summary in EZADT</figcaption>
+              <a href="../screenshots/exe-detection.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/exe-detection.png" width="2342" height="720" loading="lazy" alt="SumatraPDF detection summary for a system installation">
+              </a>
+              <figcaption>SumatraPDF detection summary</figcaption>
             </figure>
           </div>
           <p>With the example values, <b>Download</b> shows these files.</p>
@@ -170,6 +179,14 @@
     </div>
   </footer>
 
+  <dialog id="screenshot-viewer" aria-labelledby="screenshot-title">
+    <div class="dialog-title">
+      <h2 id="screenshot-title"></h2>
+      <button aria-label="Close screenshot" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="screenshot-body"></div>
+  </dialog>
+
   <dialog id="demo" aria-labelledby="demo-title">
     <div class="dialog-title">
       <h2 id="demo-title">SumatraPDF packaging demo</h2>
@@ -178,13 +195,5 @@
     <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
     <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
   </dialog>
-
-  <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
-    <symbol id="picture" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
-      <rect x="3" y="5" width="26" height="22" rx="3"/>
-      <circle cx="11" cy="12" r="2.4"/>
-      <path d="M3 23l6-6 4.5 4.5L21 14l8 8"/>
-    </symbol>
-  </svg>
 </body>
 </html>

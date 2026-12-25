@@ -112,8 +112,11 @@
               <li>Save the <b>Detection script</b> separately. In Intune, select <b>Use a custom detection script</b> and upload that .ps1 file.</li>
             </ol>
             <figure class="screenshot" data-screenshot="comparison-downloads">
-              <svg aria-hidden="true"><use href="#picture"/></svg>
-              <figcaption>EZADT Program tab with both launcher commands</figcaption>
+              <a href="../screenshots/comparison-downloads.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/comparison-downloads.png" width="2342" height="598" loading="lazy" alt="PSADT install and uninstall commands on the Program tab">
+              </a>
+              <figcaption>PSADT commands for Intune</figcaption>
             </figure>
           </div>
           <p>A direct MSI package can use Intune’s built-in product code and version checks. The EZADT script can also apply the publisher, edition and version checks you selected for related MSI releases.</p>
@@ -157,6 +160,14 @@
     </div>
   </footer>
 
+  <dialog id="screenshot-viewer" aria-labelledby="screenshot-title">
+    <div class="dialog-title">
+      <h2 id="screenshot-title"></h2>
+      <button aria-label="Close screenshot" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="screenshot-body"></div>
+  </dialog>
+
   <dialog id="demo" aria-labelledby="demo-title">
     <div class="dialog-title">
       <h2 id="demo-title">SumatraPDF packaging demo</h2>
@@ -165,13 +176,5 @@
     <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
     <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
   </dialog>
-
-  <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
-    <symbol id="picture" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
-      <rect x="3" y="5" width="26" height="22" rx="3"/>
-      <circle cx="11" cy="12" r="2.4"/>
-      <path d="M3 23l6-6 4.5 4.5L21 14l8 8"/>
-    </symbol>
-  </svg>
 </body>
 </html>
