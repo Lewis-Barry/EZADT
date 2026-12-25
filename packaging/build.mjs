@@ -20,13 +20,11 @@ if(!archive)throw Error('Place PSAppDeployToolkit_Template_v4.zip from release 4
 
 const digest=createHash('sha256').update(archive).digest('hex');
 if(!psadt.includes("const PSADT_SHA256 = '"+digest+"'"))throw Error('Unexpected PSADT template checksum.');
-const wordmark=theme=>readFileSync(file(`../docs/assets/psadt-${theme}-navheader.png`),'base64');
 const logo=readFileSync(file('../docs/assets/ezadt.svg'),'base64');
 const wizard=base
   .replace('/*ANALYTICS*/',()=>read('analytics.js'))
   .replaceAll('/*EZADT LOGO*/',()=>logo)
-  .replace('/*PSADT LIGHT*/',()=>wordmark('light'))
-  .replace('/*PSADT DARK*/',()=>wordmark('dark'))
+  .replace('/*INTUNE LOGO*/',()=>readFileSync(file('../docs/assets/intune.svg'),'base64'))
   .replace('<!-- MSI WORKER -->',()=>'<script id="msiWorker" type="text/plain">'+read('msi.js')+'\n'+read('metadata.js')+'</script>')
   .replace('<!-- DEPLOYMENT WORKER -->',()=>'<script id="deploymentWorker" type="text/plain">\n'+
     read('fflate-0.8.3.js')+'\n;\n'+core+'\n'+psadt+'\n'+read('project-zip.js')+'\n'+read('worker.js')+'\n</script>')

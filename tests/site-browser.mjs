@@ -25,7 +25,7 @@ try {
   const guides = await page.locator('#guides a').evaluateAll(links => links.map(link => link.pathname))
   assert.equal(new Set(guides).size, 6)
   let screenshots = 0
-  for (const path of ['/', ...guides]) {
+  for (const path of ['/', '/about/', ...guides]) {
     await page.goto(path)
     assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), 'https://ezadt.app' + path)
     assert.equal(await page.locator('meta[name=robots][content*=noindex]').count(), 0)
@@ -45,6 +45,10 @@ try {
   assert.equal(screenshots, 18)
   const guide = '/guides/intune-app-packaging/'
   await page.goto(guide)
+  await page.locator('footer').getByRole('link', {name: 'About EZADT'}).click()
+  await page.waitForURL('/about/')
+  await page.goBack()
+  await page.waitForURL(guide)
   const [app] = await Promise.all([
     page.waitForEvent('popup'),
     page.getByRole('link', {name: 'Open EZADT in a new tab'}).click()
@@ -54,6 +58,10 @@ try {
   await app.locator('header .home img').click()
   await app.waitForURL('/#home')
   assert.equal(await app.getByLabel('Skip this page next time').isChecked(), true)
+  await app.locator('footer').getByRole('link', {name: 'About EZADT'}).click()
+  await app.waitForURL('/about/')
+  await app.locator('header .home').click()
+  await app.waitForURL('/#home')
   await app.getByRole('link', {name: 'Win32 app packaging for Intune'}).click()
   await app.waitForURL(guide)
   await app.getByRole('heading', {name: 'How to package Win32 apps for Intune with EZADT'}).waitFor()
@@ -72,8 +80,17 @@ try {
   await page.waitForURL('/packager/')
   await page.goto('/')
   assert.equal(await page.getByLabel('Skip this page next time').isChecked(), false)
+  await page.goto('/about/')
+  const [fromAbout] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.getByRole('link', {name: 'Open EZADT in a new tab'}).click()
+  ])
+  await fromAbout.waitForURL('/packager/')
+  await fromAbout.close()
+  await page.goto('/')
+  assert.equal(await page.getByLabel('Skip this page next time').isChecked(), false)
   assert.deepEqual(errors, [])
-  console.log('Homepage, six guides, 18 lightboxes and return visits passed.')
+  console.log('Homepage, About, six guides, 18 lightboxes and return visits passed.')
 } finally {
   server.close()
   await browser.close()

@@ -31,20 +31,27 @@ reset.addEventListener('click', () => changeTheme('system'))
 theme.observe(updateThemeControls)
 updateThemeControls()
 
+// A first visit can start on a guide or About. Keep any choice made on the homepage.
+find('.open-packager')?.addEventListener('click', () => {
+  if (homepageChoice() === null) rememberHomepageChoice(true)
+})
+
 const demo = find('#demo')
-const video = demo.querySelector('video')
-const fallback = demo.querySelector('p')
-find('#watch').addEventListener('click', () => {
-  fallback.hidden = true
-  demo.showModal()
-  video.src = fallback.querySelector('a').href
-  video.play().catch(() => { if (video.error) fallback.hidden = false })
-})
-video.addEventListener('error', () => { if (demo.open) fallback.hidden = false })
-demo.addEventListener('close', () => {
-  video.removeAttribute('src')
-  video.load()
-})
+if (demo) {
+  const video = demo.querySelector('video')
+  const fallback = demo.querySelector('p')
+  find('#watch').addEventListener('click', () => {
+    fallback.hidden = true
+    demo.showModal()
+    video.src = fallback.querySelector('a').href
+    video.play().catch(() => { if (video.error) fallback.hidden = false })
+  })
+  video.addEventListener('error', () => { if (demo.open) fallback.hidden = false })
+  demo.addEventListener('close', () => {
+    video.removeAttribute('src')
+    video.load()
+  })
+}
 
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.querySelector('button').addEventListener('click', () => dialog.close())

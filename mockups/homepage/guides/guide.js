@@ -1,8 +1,3 @@
-// A first visit can start at a guide. Keep any choice made on the homepage.
-document.querySelector('.guide-intro .primary').addEventListener('click', () => {
-  if (homepageChoice() === null) rememberHomepageChoice(true)
-})
-
 // Mark the current section in the sticky contents list.
 const links = [...document.querySelectorAll('.contents a')]
 const sections = links.map(link => document.querySelector(link.hash))

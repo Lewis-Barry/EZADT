@@ -39,10 +39,13 @@ test('every public page is indexable, has a distinct title and uses its own clea
   assert.equal(descriptions.size, pages.length)
 })
 
-test('guides, packager, fragments and all public assets resolve from static HTML', () => {
+test('guides, About, packager, fragments and all public assets resolve from static HTML', () => {
   for (const guide of guides) assert.ok(home.includes(`href="${guide}"`))
-  for (const route of ['/', ...guides]) {
+  for (const route of ['/', '/about/', ...guides]) {
     const page = html(route)
+    const footer = page.match(/<footer>([\s\S]*?)<\/footer>/)[1]
+    assert.ok(footer.includes('By <a href="https://conditionalaccess.uk/">Lewis Barry</a>, Microsoft Intune MVP'))
+    if (route !== '/about/') assert.ok(footer.includes('href="/about/">About EZADT</a>'))
     assert.ok(page.includes('href="/packager/"'))
     assert.equal(page.match(/<h1[ >]/g).length, 1)
     for (const [, link] of page.matchAll(/<(?:a|link|img|script|video)\b[^>]*?\b(?:href|src|poster)="([^"]+)"/g)) {
@@ -55,8 +58,8 @@ test('guides, packager, fragments and all public assets resolve from static HTML
     }
     const data = JSON.parse(page.match(/<script type="application\/ld\+json">(.+)<\/script>/)[1])
     assert.equal(data.url, origin + route)
-    assert.equal(data['@type'], route === '/' ? 'WebSite' : 'Article')
-    if (route !== '/') {
+    assert.equal(data['@type'], route === '/' ? 'WebSite' : route === '/about/' ? 'AboutPage' : 'Article')
+    if (guides.includes(route)) {
       assert.ok(data.image.length)
       assert.ok(page.includes(`<title>${data.headline}</title>`))
       for (const image of data.image) assert.ok(files.has(new URL(image).pathname))
@@ -67,11 +70,16 @@ test('guides, packager, fragments and all public assets resolve from static HTML
   assert.ok(guide.includes(`<title>${title}</title>`) && guide.includes(`<h1>${title}</h1>`))
 })
 
+test('About names the PSADT version bundled with the packager', () => {
+  const version = html('/packager/').match(/const toolkitVersion='([^']+)'/)[1]
+  assert.ok(html('/about/').includes(`<dd>${version}</dd>`))
+})
+
 test('verification is optional and limited to the homepage', () => {
   assert.doesNotMatch(home, /google-site-verification/)
   const verified = siteFiles('sample_123-456')
   assert.ok(verified.get('/index.html').includes('name="google-site-verification" content="sample_123-456"'))
-  for (const route of guides) assert.ok(!verified.get(route + 'index.html').includes('google-site-verification'))
+  for (const route of ['/about/', ...guides]) assert.ok(!verified.get(route + 'index.html').includes('google-site-verification'))
   assert.throws(() => siteFiles('"><script>'), /GOOGLE_SITE_VERIFICATION/)
 })
 

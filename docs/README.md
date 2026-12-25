@@ -95,9 +95,9 @@ Repeat with a previous version and a newer release. Test any MST and MSP on both
 
 ## GitHub Pages
 
-Run `node preview.cjs` and open the local URL it prints. Restart the server after edits. The homepage is at `/`, the standalone wizard is at `/packager/` and each guide has a URL under `/guides/`. Open `/#home` to change the return preference or `/#guides` to see the guides.
+Run `node preview.cjs` and open the local URL it prints. Restart the server after edits. The homepage is at `/`, the About page is at `/about/` and the standalone wizard is at `/packager/`. Each guide has a URL under `/guides/`. Open `/#home` to change the return preference or `/#guides` to see the guides.
 
-Edit the homepage and guides in `mockups/homepage/`. These files use local paths and `noindex` for direct file previews. Run `node packaging/site.cjs` to stage the public site in `_site/`. The build rewrites local links, replaces `noindex` with page metadata and includes the screenshots used by the guides. Add each new guide to the homepage and [sitemap](sitemap.xml). Keep installers and generated packages out of the repository.
+Edit the homepage, About page and guides in `mockups/homepage/`. These files use local paths and `noindex` for direct file previews. Run `node packaging/site.cjs` to stage the public site in `_site/`. The build rewrites local links, replaces `noindex` with page metadata and includes the screenshots used by the guides. Add each new guide to the homepage and [sitemap](sitemap.xml). Keep installers and generated packages out of the repository.
 
 The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git, stages the site and runs the site, packaging, Chromium and Windows PowerShell tests. Only runs on `main` can deploy.
 

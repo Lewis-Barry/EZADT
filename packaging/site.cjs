@@ -21,20 +21,23 @@ function publicLinks(html, route) {
 function metadata(route, html, images, verification) {
   const url = origin + route
   const home = route === '/'
+  const guide = route.startsWith('/guides/')
   const title = html.match(/<title>([^<]+)<\/title>/)[1]
   const description = html.match(/<meta name="description" content="([^"]+)">/)[1]
   const data = home ? {
     '@type': 'WebSite', name: 'EZADT', alternateName: 'Easy App Deployment Toolkit', url
-  } : {
+  } : guide ? {
     '@type': 'Article', headline: title, description, url,
     author: {'@type': 'Person', name: 'Lewis Barry', url: 'https://conditionalaccess.uk/'},
     image: images.map(path => origin + path)
+  } : {
+    '@type': 'AboutPage', name: title, description, url
   }
   const json = JSON.stringify({'@context': 'https://schema.org', ...data}).replaceAll('<', '\\u003c')
   const tags = [
     `<link rel="canonical" href="${url}">`,
     '<meta name="author" content="Lewis Barry, Microsoft MVP for Intune">',
-    `<meta property="og:type" content="${home ? 'website' : 'article'}">`,
+    `<meta property="og:type" content="${guide ? 'article' : 'website'}">`,
     '<meta property="og:site_name" content="EZADT">',
     `<meta property="og:url" content="${url}">`,
     `<meta property="og:title" content="${title.replaceAll('"', '&quot;')}">`,
@@ -66,13 +69,15 @@ function siteFiles(verification = process.env.GOOGLE_SITE_VERIFICATION) {
   }
 
   page('/')
+  page('/about/')
   for (const entry of readdirSync(join(root, source, 'guides'), {withFileTypes: true})) {
     if (entry.isDirectory() && entry.name !== 'screenshots') page('/guides/' + entry.name + '/')
   }
-  for (const asset of ['home.css', 'home.js', 'icons.js', 'package.svg', 'site.js', 'theme.js', 'guides/guide.css', 'guides/guide.js']) {
+  for (const asset of ['home.css', 'home.js', 'icons.js', 'package.svg', 'site.js', 'theme.js', 'about/about.css', 'guides/guide.css', 'guides/guide.js']) {
     files.set('/' + asset, read(source + '/' + asset))
   }
-  for (const asset of ['robots.txt', 'sitemap.xml', 'assets/ezadt.svg', 'assets/ezadt-demo.jpg']) {
+  for (const asset of ['robots.txt', 'sitemap.xml', 'assets/ezadt.svg', 'assets/ezadt-demo.jpg',
+    'assets/intune.svg', 'assets/psadt-light-navheader.png', 'assets/psadt-dark-navheader.png']) {
     files.set('/' + asset, read('docs/' + asset))
   }
   files.set('/social-card.png', read('docs/assets/social-card.png'))
