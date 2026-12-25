@@ -83,21 +83,29 @@
 
     <div class="wrap resources">
       <section id="guides" aria-labelledby="guide-title">
-        <h2 id="guide-title">Packaging guides</h2>
+        <h2 id="guide-title">EZADT guides</h2>
         <a href="guides/intune-app-packaging/index.html">
           <svg aria-hidden="true"><use href="#apps"/></svg>Win32 app packaging for Intune
           <svg aria-hidden="true"><use href="#chevron"/></svg>
         </a>
-        <a href="#exe" aria-haspopup="dialog">
-          <svg aria-hidden="true"><use href="#window"/></svg>EXE installers and silent arguments
+        <a href="guides/exe-to-intunewin/index.html">
+          <svg aria-hidden="true"><use href="#window"/></svg>SumatraPDF EXE and silent arguments
           <svg aria-hidden="true"><use href="#chevron"/></svg>
         </a>
-        <a href="#msi" aria-haspopup="dialog">
-          <svg aria-hidden="true"><use href="#box"/></svg>MSI installers and product codes
+        <a href="guides/msi-to-intunewin/index.html">
+          <svg aria-hidden="true"><use href="#box"/></svg>7-Zip MSI packaging and product codes
           <svg aria-hidden="true"><use href="#chevron"/></svg>
         </a>
-        <a href="#detection" aria-haspopup="dialog">
+        <a href="guides/intune-detection-rules/index.html">
           <svg aria-hidden="true"><use href="#search"/></svg>Intune detection rules
+          <svg aria-hidden="true"><use href="#chevron"/></svg>
+        </a>
+        <a href="guides/psadt-intune/index.html">
+          <svg aria-hidden="true"><use href="#code"/></svg>PSADT actions and desktop shortcuts
+          <svg aria-hidden="true"><use href="#chevron"/></svg>
+        </a>
+        <a href="guides/intunewinapputil-alternative/index.html">
+          <svg aria-hidden="true"><use href="#desktop"/></svg>EZADT and the Win32 Content Prep Tool
           <svg aria-hidden="true"><use href="#chevron"/></svg>
         </a>
       </section>
@@ -105,7 +113,7 @@
         <h2 id="questions-title">Common questions</h2>
         <details>
           <summary>Do I need to sign in to Intune?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
-          <p><b>No.</b> You build the app package here. Sign in to your Intune tenant when you’re ready to upload it.</p>
+          <p><b>No</b>, apps are made here. Sign into the Intune tenant later when you want to upload it.</p>
         </details>
         <details>
           <summary>Do I need to install any tools?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
@@ -118,6 +126,14 @@
         <details>
           <summary>Can I update an existing package?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
           <p><b>Yes</b>, if you saved the PSADT source ZIP. In <b>Source files</b>, select <b>Open project</b> and choose the ZIP. Select <b>Replace</b> beside the installer, then check the version and detection rule.</p>
+        </details>
+        <details>
+          <summary>Do I need IntuneWinAppUtil.exe?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p><b>No.</b> EZADT creates the .intunewin file directly in your browser. Microsoft’s Win32 Content Prep Tool is a separate way to package the same source files.</p>
+        </details>
+        <details>
+          <summary>Do I need to write a PowerShell script?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p><b>No.</b> EZADT writes the PSAppDeployToolkit deployment script and a separate detection script from your choices. You can inspect both on <b>Download</b>.</p>
         </details>
       </section>
     </div>
@@ -146,33 +162,6 @@
     <div class="panel-body"></div>
     <a href="../../docs/index.html" class="primary start">Create a package</a>
   </dialog>
-  <template id="exe">
-    <p>Intune needs a command that runs the installer without asking the user for input.</p>
-    <ol>
-      <li>Add the EXE in <b>Source files</b>. In <b>Installation</b>, select it as the target file.</li>
-      <li>Select <b>Scan Local File</b> to look for silent arguments. Check the suggestions against the publisher’s documentation.</li>
-      <li>In <b>Uninstallation</b>, confirm the app has a silent uninstaller or enter your own command.</li>
-      <li>Test both commands on a Windows device using the account that will run the installation.</li>
-    </ol>
-  </template>
-  <template id="msi">
-    <p>EZADT reads the product code from the MSI. Windows Installer uses this code to identify a specific product.</p>
-    <ol>
-      <li>Add the MSI in <b>Source files</b>. Check the publisher, version and architecture in <b>Package information</b>.</li>
-      <li>In <b>Installation</b>, add any required MSI properties. PSAppDeployToolkit supplies the quiet and restart options.</li>
-      <li>In <b>Detection</b>, choose <b>MSI product code</b> for this product. To match related releases, choose <b>MSI upgrade code</b> and check the version rule.</li>
-      <li>Check which versions the package removes in <b>Package review</b>.</li>
-    </ol>
-  </template>
-  <template id="detection">
-    <p>Intune uses a detection rule to decide whether a device already has the app.</p>
-    <ol>
-      <li>In <b>Detection</b>, choose a rule that matches the installed app, such as an MSI product code or a registry value.</li>
-      <li>Build the package and save the .ps1 file. Run it on a Windows test device under the same account that installed the app.</li>
-      <li>After installation, check that the generated script prints <b>Detected</b> and exits with code 0. After removal, check for exit code 1 with no output.</li>
-      <li>In Intune, open <b>Detection rules</b>, select <b>Use a custom detection script</b> and upload the .ps1 file.</li>
-    </ol>
-  </template>
   <template id="about">
     <p>Lewis Barry, Microsoft MVP for Intune, created the Easy App Deployment Toolkit (EZADT).</p>
     <p>EZADT uses <a href="https://psappdeploytoolkit.com/">PSAppDeployToolkit</a> to install and remove apps on Windows. The project is independent of Microsoft and PSAppDeployToolkit.</p>

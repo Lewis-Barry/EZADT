@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>Intune detection rules with EZADT | PowerShell detection scripts</title>
+  <meta name="description" content="Learn how Intune detection rules work and why EZADT creates a PowerShell detection script for every package. Test the rule with 7-Zip or SumatraPDF.">
+  <link rel="icon" href="../../../../docs/assets/ezadt.svg">
+  <script src="../../theme.js"></script>
+  <link rel="stylesheet" href="../../home.css">
+  <link rel="stylesheet" href="../guide.css">
+  <script src="../../icons.js" defer></script>
+  <script src="../../site.js" defer></script>
+  <script src="../guide.js" defer></script>
+</head>
+<body>
+  <header id="top">
+    <a class="home" href="../../index.html#home">
+      <img src="../../../../docs/assets/ezadt.svg" width="32" height="32" alt="">
+      <b>Easy App Deployment Toolkit</b>
+    </a>
+    <small>PSADT 4.1.8</small>
+    <button class="right theme-control" id="swapTheme" aria-label="Switch to dark mode">
+      <svg aria-hidden="true"><use href="#moon"/></svg>
+    </button>
+    <button class="theme-control" id="systemThemeButton" title="Use system theme" aria-label="Use system theme" hidden>
+      <svg aria-hidden="true"><use href="#desktop"/></svg>
+    </button>
+    <a class="help-link" href="../../index.html#guides" aria-label="View help">
+      <svg aria-hidden="true"><use href="#help"/></svg><span>View help</span>
+    </a>
+    <a class="repo-link" href="https://github.com/Lewis-Barry/EZADT" aria-label="View EZADT on GitHub" title="View EZADT on GitHub">
+      <svg aria-hidden="true"><use href="#github"/></svg>
+    </a>
+  </header>
+  <main>
+    <div class="intro">
+      <div class="wrap guide-intro">
+        <div>
+          <a class="back" href="../../index.html#guides"><svg aria-hidden="true"><use href="#chevron"/></svg>EZADT guides</a>
+          <h1>Intune detection rules with EZADT</h1>
+          <p>A detection rule tells Intune how to check whether an app is installed. EZADT creates a PowerShell detection script for every package so you can specify exactly which versions and editions count.</p>
+          <div class="actions">
+            <a class="primary" href="../../../../docs/index.html" target="_blank" rel="noopener" aria-label="Open EZADT in a new tab">
+              <svg aria-hidden="true"><use href="#box"/></svg>Open EZADT
+            </a>
+            <button class="outline" id="watch" aria-haspopup="dialog">
+              <svg aria-hidden="true"><use href="#play"/></svg>Watch demo <span>1:36</span>
+            </button>
+          </div>
+        </div>
+        <div class="sample">
+          <div class="sample-title"><svg aria-hidden="true"><use href="#script"/></svg>7-Zip detection in EZADT</div>
+          <dl>
+            <div><dt>Detection method</dt><dd>MSI upgrade code</dd></div>
+            <div><dt>Installed publisher</dt><dd>Igor Pavlov</dd></div>
+            <div><dt>Edition text</dt><dd>x64 edition</dd></div>
+            <div><dt>Version comparison</dt><dd>This version or newer</dd></div>
+            <div><dt>Detection version</dt><dd>26.06.00.0</dd></div>
+          </dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap guide-layout">
+      <nav aria-label="On this page" class="contents">
+        <h2>On this page</h2>
+        <a href="#scripts">Detection scripts in EZADT</a>
+        <a href="#rule">Detection method</a>
+        <a href="#msi-example">7-Zip version check</a>
+        <a href="#exe-example">SumatraPDF name and scope</a>
+        <a href="#test">Script test</a>
+        <a href="#upload">Detection rules in Intune</a>
+      </nav>
+      <article>
+        <section id="scripts">
+          <h2>Detection scripts in EZADT</h2>
+          <p>Intune checks the rule before it downloads the app. If the device already meets the rule, Intune skips installation. If setup runs, Intune checks again to confirm the app is installed.</p>
+          <p>Intune has built-in rules for MSI packages, files and registry entries. EZADT uses a script so you can combine more specific checks without writing PowerShell.</p>
+          <p>For example, a check for <code>7zFM.exe</code> alone could accept an old copy of 7-Zip. With <b>MSI upgrade code</b> in EZADT, you can require the x64 edition from Igor Pavlov, version 26.06 or newer, even if the product code changes.</p>
+        </section>
+
+        <section id="rule">
+          <h2>1. Detection method</h2>
+          <p>In <b>Source files</b>, add the installer or select <b>Open project</b> to load a saved PSADT source ZIP. Check <b>Install behaviour</b> in <b>Package information</b>, then open <b>Detection</b>.</p>
+          <table>
+            <caption>Detection choices in EZADT</caption>
+            <thead><tr><th scope="col">On the device</th><th scope="col">Detection method</th><th scope="col">Values to check</th></tr></thead>
+            <tbody>
+              <tr>
+                <th scope="row">MSI registration</th>
+                <td data-type="Detection method"><span>MSI product code</span></td>
+                <td data-type="Values to check"><span>Product code and installed version. Choose <b>MSI upgrade code</b> for related releases.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Windows app entry</th>
+                <td data-type="Detection method"><span>Installed app</span></td>
+                <td data-type="Values to check"><span>Display name, installed publisher, version and scope. An uninstall key can replace the name fields.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Versioned executable</th>
+                <td data-type="Detection method"><span>File version</span></td>
+                <td data-type="Values to check"><span>Full path to the installed file and the version Windows reports for it.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Configuration value</th>
+                <td data-type="Detection method"><span>Registry value</span></td>
+                <td data-type="Values to check"><span>Registry key, value name, expected data and registry view.</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="note"><svg aria-hidden="true"><use href="#search"/></svg><span>Choose the rule in EZADT. Even for a simple MSI check, you’ll select <b>Use a custom detection script</b> in Intune and upload the .ps1 file.</span></p>
+        </section>
+
+        <section id="msi-example">
+          <h2>2. 7-Zip version check</h2>
+          <div class="with-shot">
+            <ol>
+              <li>Start with the <a href="../msi-to-intunewin/index.html#files">7-Zip 26.06 x64 MSI</a>. To target this product, choose <b>MSI product code</b> in <b>Detection</b>.</li>
+              <li>Set <b>Version comparison</b> to <b>This version or newer</b> and <b>Detection version</b> to <b>26.06.00.0</b>.</li>
+              <li>Check <b>Detection summary</b>. The installed version must be at least 26.06.00.0 and the product code must match.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="msi-detection">
+              <svg aria-hidden="true"><use href="#picture"/></svg>
+              <figcaption>7-Zip 26.06 detection summary in EZADT</figcaption>
+            </figure>
+          </div>
+          <h3>Product codes across releases</h3>
+          <p>Suppose you deployed 23.01 and a device now has 26.06. The old product code rule misses the update even with <b>This version or newer</b>. Compare the codes EZADT reads from the two x64 installers.</p>
+          <table class="product-codes">
+            <caption>7-Zip x64 MSI product codes and results for a 23.01 product code rule</caption>
+            <thead><tr><th scope="col">Installed MSI</th><th scope="col">Product code</th><th scope="col">23.01 product code rule</th></tr></thead>
+            <tbody>
+              <tr>
+                <th scope="row">7-Zip 23.01</th>
+                <td data-type="Product code"><code>{23170F69-40C1-2702-2301-000001000000}</code></td>
+                <td data-type="23.01 product code rule"><span>Detected</span></td>
+              </tr>
+              <tr>
+                <th scope="row">7-Zip 26.06</th>
+                <td data-type="Product code"><code>{23170F69-40C1-2702-2606-000001000000}</code></td>
+                <td data-type="23.01 product code rule"><span>No match</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <p>To recognise related releases, review the <a href="../msi-to-intunewin/index.html#codes">MSI upgrade code option</a>. Both installers share an upgrade code. With a minimum of <b>26.06.00.0</b>, the older release still fails the version check.</p>
+        </section>
+
+        <section id="exe-example">
+          <h2>3. SumatraPDF name and scope</h2>
+          <p>For the <a href="../exe-to-intunewin/index.html">SumatraPDF EXE example</a>, open <b>Detection</b> and choose <b>Installed app</b>. Check the installed name and publisher on a Windows test device.</p>
+          <div class="with-shot">
+            <ol>
+              <li>If <b>Name match</b> is available, choose <b>Name with version</b>. Enter <b>SumatraPDF</b> in <b>Display name</b> and put the version in <b>Detection version</b>.</li>
+              <li>Set <b>Installed publisher</b> to the Windows entry. If EZADT shows a read-only <b>Uninstall key</b> instead, verify that key in <b>Uninstallation</b>.</li>
+              <li>Choose <b>System only</b> for the device-wide example. For a per-user app, use <b>User</b> in <b>Package information</b> and <b>User only</b> in <b>Detection</b>.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="installed-app">
+              <svg aria-hidden="true"><use href="#picture"/></svg>
+              <figcaption>SumatraPDF name and scope in EZADT</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section id="test">
+          <h2>4. Script test</h2>
+          <p>Select <b>Download .ps1</b> in <b>Detection</b> to test your rule before building. EZADT displays the script in your browser. Run it on a Windows test device in the same account context as the installation.</p>
+          <p>For 7-Zip, open Windows PowerShell in the folder containing the downloaded script. Review the script, then run these lines.</p>
+          <div class="example-command"><b>Windows PowerShell</b><code>powershell.exe -NoProfile -File ".\Detect-7-Zip_26.06.00.0_x64.ps1"
+$LASTEXITCODE</code></div>
+          <table>
+            <caption>Expected behaviour of the generated detection script</caption>
+            <thead><tr><th scope="col">Test point</th><th scope="col">Script output</th><th scope="col">Exit code</th></tr></thead>
+            <tbody>
+              <tr>
+                <th scope="row">Before installation</th>
+                <td data-type="Script output"><span>No output</span></td>
+                <td data-type="Exit code"><span>1</span></td>
+              </tr>
+              <tr>
+                <th scope="row">After installation</th>
+                <td data-type="Script output"><span><code>Detected</code></span></td>
+                <td data-type="Exit code"><span>0</span></td>
+              </tr>
+              <tr>
+                <th scope="row">After removal</th>
+                <td data-type="Script output"><span>No output</span></td>
+                <td data-type="Exit code"><span>1</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <p>Intune needs exit code <b>0</b> and text on standard output for a match. Any standard error output prevents detection. If you chose <b>Custom PowerShell</b>, your script can use a different success message.</p>
+        </section>
+
+        <section id="upload">
+          <h2>5. Detection rules in Intune</h2>
+          <div class="with-shot">
+            <ol>
+              <li>Open <b>Package review</b>, select <b>Create package</b> and save the .ps1 from the final build. For 7-Zip, the file is <code>Detect-7-Zip_26.06.00.0_x64.ps1</code>.</li>
+              <li>In Intune, open <b>Detection rules</b>. Set <b>Rules format</b> to <b>Use a custom detection script</b> and select the .ps1 file.</li>
+              <li>Match the 32-bit process option to <b>Download</b> &gt; <b>Detection rules</b> in EZADT. The generated example uses <b>No</b>.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="intune-script">
+              <svg aria-hidden="true"><use href="#picture"/></svg>
+              <figcaption>EZADT detection file in the Intune admin center</figcaption>
+            </figure>
+          </div>
+          <p>If the app installs but detection fails, check the script version, install account and app entry on the device. Correct the rule in EZADT, rebuild and upload the revised .ps1 file.</p>
+        </section>
+
+        <div class="further-reading">
+          <nav aria-label="More EZADT guides">
+            <h2>More EZADT guides</h2>
+            <ul>
+              <li><a href="../msi-to-intunewin/index.html">7-Zip MSI packaging and product codes</a></li>
+              <li><a href="../exe-to-intunewin/index.html">SumatraPDF EXE and silent arguments</a></li>
+              <li><a href="../intune-app-packaging/index.html">Win32 app packaging for Intune</a></li>
+            </ul>
+          </nav>
+          <div>
+            <h2>References</h2>
+            <ul>
+              <li><a href="https://learn.microsoft.com/intune/app-management/deployment/add-win32#step-4-detection-rules">Microsoft Learn · Detection rules</a></li>
+              <li><a href="https://learn.microsoft.com/troubleshoot/mem/intune/app-management/develop-deliver-working-win32-app-via-intune">Microsoft Learn · Checks before and after installation</a></li>
+              <li><a href="https://learn.microsoft.com/intune/app-management/deployment/troubleshoot-win32">Microsoft Learn · Win32 troubleshooting</a></li>
+            </ul>
+          </div>
+        </div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <span>By <a href="https://conditionalaccess.uk/">Lewis Barry</a>, Microsoft MVP for Intune</span>
+      <a href="#top">Back to top</a>
+    </div>
+  </footer>
+
+  <dialog id="demo" aria-labelledby="demo-title">
+    <div class="dialog-title">
+      <h2 id="demo-title">SumatraPDF packaging demo</h2>
+      <button aria-label="Close demo" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
+    <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
+  </dialog>
+
+  <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
+    <symbol id="picture" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+      <rect x="3" y="5" width="26" height="22" rx="3"/>
+      <circle cx="11" cy="12" r="2.4"/>
+      <path d="M3 23l6-6 4.5 4.5L21 14l8 8"/>
+    </symbol>
+  </svg>
+</body>
+</html>

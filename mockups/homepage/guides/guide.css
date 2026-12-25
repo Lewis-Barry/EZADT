@@ -6,6 +6,24 @@
   padding-block: 30px 34px;
 }
 .guide-intro img {width: 100%; height: auto}
+.guide-intro:has(.sample) {grid-template-columns: minmax(0, 1fr) 38%; gap: 4%}
+.sample {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  box-shadow: 0 4px 16px #07396012, 0 1px 3px #07396014;
+  padding: 16px 20px;
+  overflow-wrap: anywhere;
+}
+.sample-title {display: flex; gap: 10px; align-items: center; font-size: 17px; font-weight: 600}
+.sample-title svg {width: 26px; height: 26px; color: var(--link)}
+.sample dl {margin: 10px 0 0}
+.sample dl > div {padding: 10px 0; border-top: 1px solid var(--line)}
+.sample dl > div:last-child {padding-bottom: 2px}
+.sample dl:not(.file-list) > div {display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 12px}
+.sample dl:not(.file-list) dt {color: var(--muted)}
+.sample dd {margin: 0; font-weight: 600}
+.sample code {font-size: 13px; background: none; padding: 0}
 .guide-intro h1 {font-size: clamp(32px, 3vw, 40px); letter-spacing: -1px; text-wrap: balance}
 .guide-intro p {font-size: 17px; line-height: 1.5; max-width: 620px; margin: 12px 0 21px; text-wrap: pretty}
 .back {display: inline-flex; align-items: center; gap: 6px; margin: 0 0 16px -3px}
@@ -54,6 +72,7 @@ article li + li {margin-top: 8px}
 article li::marker {color: var(--link); font-weight: 600}
 .with-shot {display: grid; grid-template-columns: minmax(0, 1fr) 41%; gap: 28px; align-items: start}
 .with-shot + p {margin-top: 16px}
+article :is(ol, dl) + p {margin-top: 14px}
 .screenshot {
   display: grid;
   min-width: 0;
@@ -81,17 +100,32 @@ td {width: 40.5%}
 .note {display: flex; align-items: start; gap: 12px; padding: 14px 16px; font-size: 15px; background: var(--guide-tint)}
 .note svg {width: 20px; height: 20px; margin-top: 1px; color: var(--link)}
 .file-list {margin: 0}
-.file-list div {display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 10px; align-items: start}
-.file-list div + div {margin-top: 10px}
+.file-list div {display: grid; grid-template-columns: 156px minmax(0, 1fr); gap: 10px; align-items: center}
+article .file-list div + div {margin-top: 10px}
+.sample .file-list div {grid-template-columns: minmax(0, 1fr); gap: 2px}
+.sample .file-list dd {padding-left: 32px}
 .file-list dt {display: flex; align-items: center; gap: 9px; font-weight: 600; color: var(--text)}
 .file-list svg {width: 23px; height: 23px; align-self: center}
 .file-list dd {margin: 0}
 code {font: .9em/1.6 Consolas, Menlo, monospace; background: var(--soft); color: var(--text); padding: 2px 5px}
+article :is(p, li) > code {display: inline-block; max-width: 100%; padding-block: 0}
+.example-command {margin: 16px 0; border: 1px solid var(--selection); border-radius: 3px; background: var(--soft)}
+.example-command b {display: block; font-size: 14px; padding: 11px 15px 0}
+.example-command code {display: block; white-space: pre-wrap; padding: 5px 15px 12px; user-select: all; color: var(--link)}
+.further-reading {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; margin-top: 32px; padding-top: 26px; border-top: 1px solid var(--selection); font-size: 15px}
+.further-reading h2 {font-size: 19px; margin-bottom: 12px}
+.further-reading ul {padding: 0; list-style: none}
+.further-reading li {padding: 0}
+.with-shot + .note {margin-top: 16px}
+article .note + p {margin-top: 14px}
+@media (min-width: 601px) {
+  .product-codes td:nth-child(2) {width: 50%}
+  .product-codes td:last-child {width: 31%}
+}
 @media (max-width: 1120px) {
   .guide-layout {grid-template-columns: 196px minmax(0, 1fr); gap: 28px}
   .contents a {padding-inline: 10px}
   .with-shot {gap: 18px; grid-template-columns: minmax(0, 1fr) 38%}
-  .file-list div {grid-template-columns: 120px minmax(0, 1fr)}
 }
 @media (max-width: 950px) {
   .guide-layout {display: block; padding-block: 28px 38px}
@@ -106,7 +140,7 @@ code {font: .9em/1.6 Consolas, Menlo, monospace; background: var(--soft); color:
   .guide-intro p {font-size: 16px}
   .with-shot {display: block}
   .screenshot {margin-top: 18px}
-  .file-list div {grid-template-columns: 110px minmax(0, 1fr)}
+  .sample {margin-top: 22px; padding: 14px 16px}
   article h2 {font-size: 22px}
   article section + section {margin-top: 24px; padding-top: 24px}
   article section {scroll-margin-top: 12px}
@@ -119,8 +153,11 @@ code {font: .9em/1.6 Consolas, Menlo, monospace; background: var(--soft); color:
   thead {position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden}
   td, th:first-child {width: 100%; border: none}
   th:first-child {background: var(--soft); padding: 7px 10px}
-  td {display: grid; grid-template-columns: 44px 1fr; padding: 9px 10px; align-items: baseline}
+  td {display: grid; gap: 3px; padding: 9px 10px}
   td::before {content: attr(data-type); font-weight: 600; color: var(--link)}
   td + td {padding-top: 0}
   .guide-intro .actions > * {padding-inline: 10px}
+  .file-list div, .further-reading {grid-template-columns: minmax(0, 1fr)}
+  .file-list div {gap: 3px}
+  .file-list dd {padding-left: 32px}
 }
