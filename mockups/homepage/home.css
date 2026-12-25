@@ -51,7 +51,7 @@ input[type=checkbox] {accent-color: var(--link)}
 .outline, .primary {border: 1px solid var(--border); padding: 4px 16px; font-weight: 600; background: var(--surface)}
 .primary {background: var(--blue); border-color: var(--blue); color: var(--on-blue)}
 .primary:hover {background: var(--blue-hover)}
-dialog {margin: 0 0 0 auto; height: 100%; max-height: 100%; width: 450px; padding: 24px; border: 0; box-shadow: -4px 0 18px #0002}
+dialog {border: 0}
 
 header {display: flex; align-items: center; gap: 14px; height: 48px; background: var(--header); color: white; padding: 0 20px; font-size: 16px}
 header small {font-size: 13px; border-left: 1px solid #ffffff80; padding-left: 14px}
@@ -149,10 +149,6 @@ footer {color: var(--muted); background: var(--soft); border-top: 1px solid var(
 .dialog-title {display: flex; align-items: center; justify-content: space-between; gap: 15px}
 .dialog-title h2 {font-size: 21px; margin: 0; line-height: 1.3}
 .dialog-title button {padding: 9px; margin-right: -8px}
-.panel-body {font-size: 15px; margin: 20px 0 30px; line-height: 1.55}
-.panel-body ol {padding-left: 20px}
-.panel-body li {margin-bottom: 16px; padding-left: 6px}
-.panel-body li::marker {font-weight: 600}
 dialog::backdrop {background: rgb(8 21 38 / 42%)}
 #demo {border-radius: 5px; margin: auto; padding: 0; width: min(940px, 94vw); height: fit-content; max-height: 92dvh; box-shadow: 0 12px 60px #0005}
 #demo video {display: block; aspect-ratio: 16 / 9; width: 100%; max-height: calc(92dvh - 70px); background: #000}
