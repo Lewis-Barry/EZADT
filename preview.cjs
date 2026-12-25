@@ -1,22 +1,31 @@
 const http=require('node:http')
-const fs=require('node:fs')
-const project='/EZADT/'
-const routes=new Map([['','index.html'],['index.html','index.html']])
+const {extname}=require('node:path')
+const siteFiles=require('./packaging/site.cjs')
+const types={
+  '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
+  '.css':'text/css; charset=utf-8', '.png':'image/png', '.jpg':'image/jpeg',
+  '.svg':'image/svg+xml', '.xml':'application/xml', '.txt':'text/plain; charset=utf-8'
+}
 
 function preview(){
+  const files=siteFiles()
   return http.createServer((req,res)=>{
-    const path=req.url.split('?')[0]
-    if(path===project.slice(0,-1)){
-      res.writeHead(301,{Location:project})
+    const [path,query]=req.url.split(/\?(.*)/)
+    if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);res.end();return}
+    // Keep bookmarks to the old local wizard preview working.
+    if(path==='/EZADT'||path==='/EZADT/'||path==='/EZADT/index.html'){
+      res.writeHead(302,{Location:'/packager/'})
       return res.end()
     }
-    const file=routes.get(path.slice(path.startsWith(project)?project.length:1))
-    if(!['GET','HEAD'].includes(req.method)||!file){res.writeHead(404);res.end();return}
-    fs.readFile(__dirname+'/docs/'+file,(err,body)=>{
-      if(err){res.writeHead(503);res.end('Run node packaging/build.mjs first.');return}
-      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Length':body.length})
-      res.end(body)
-    })
+    if(files.has(path+'/index.html')){
+      res.writeHead(301,{Location:path+'/'+(query?'?'+query:'')})
+      return res.end()
+    }
+    const file=path.endsWith('/')?path+'index.html':path
+    const body=files.get(file)
+    if(!body){res.writeHead(404);res.end();return}
+    res.writeHead(200,{'Content-Type':types[extname(file)],'Cache-Control':'no-store','Content-Length':body.length})
+    res.end(body)
   })
 }
 module.exports=preview
@@ -26,6 +35,6 @@ if(require.main===module){
     if(error.code!=='EADDRINUSE'||process.argv[2])throw error
     server.listen(0,'127.0.0.1')
   })
-  server.on('listening',()=>console.log('http://127.0.0.1:'+server.address().port+project))
+  server.on('listening',()=>console.log('http://127.0.0.1:'+server.address().port+'/'))
   server.listen(Number(process.argv[2]??4173),'127.0.0.1')
 }

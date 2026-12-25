@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>How to package Win32 apps for Intune with EZADT</title>
+  <meta name="description" content="Follow the EZADT wizard to package the 7-Zip MSI for Microsoft Intune. See which file to upload, which PSADT commands to copy and how to test detection.">
+  <link rel="icon" href="../../../../docs/assets/ezadt.svg">
+  <script src="../../theme.js"></script>
+  <link rel="stylesheet" href="../../home.css">
+  <link rel="stylesheet" href="../guide.css">
+  <script src="../../icons.js" defer></script>
+  <script src="../../site.js" defer></script>
+  <script src="../guide.js" defer></script>
+</head>
+<body>
+  <header id="top">
+    <a class="home" href="../../index.html#home">
+      <img src="../../../../docs/assets/ezadt.svg" width="32" height="32" alt="">
+      <b>Easy App Deployment Toolkit</b>
+    </a>
+    <small>PSADT 4.1.8</small>
+    <button class="right theme-control" id="swapTheme" aria-label="Switch to dark mode">
+      <svg aria-hidden="true"><use href="#moon"/></svg>
+    </button>
+    <button class="theme-control" id="systemThemeButton" title="Use system theme" aria-label="Use system theme" hidden>
+      <svg aria-hidden="true"><use href="#desktop"/></svg>
+    </button>
+    <a class="help-link" href="../../index.html#guides" aria-label="View help">
+      <svg aria-hidden="true"><use href="#help"/></svg><span>View help</span>
+    </a>
+    <a class="repo-link" href="https://github.com/Lewis-Barry/EZADT" aria-label="View EZADT on GitHub" title="View EZADT on GitHub">
+      <svg aria-hidden="true"><use href="#github"/></svg>
+    </a>
+  </header>
+  <main>
+    <div class="intro">
+      <div class="wrap guide-intro">
+        <div>
+          <a class="back" href="../../index.html#guides"><svg aria-hidden="true"><use href="#chevron"/></svg>EZADT guides</a>
+          <h1>How to package Win32 apps for Intune with EZADT</h1>
+          <p>Package 7-Zip for Microsoft Intune in EZADT. Build the .intunewin file, copy the commands into Intune and test the app on one Windows device.</p>
+          <div class="actions">
+            <a class="primary" href="../../../../docs/index.html" target="_blank" rel="noopener" aria-label="Open EZADT in a new tab">
+              <svg aria-hidden="true"><use href="#box"/></svg>Open EZADT
+            </a>
+            <button class="outline" id="watch" aria-haspopup="dialog">
+              <svg aria-hidden="true"><use href="#play"/></svg>Watch demo <span>1:36</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap guide-layout">
+      <nav aria-label="On this page" class="contents">
+        <h2>On this page</h2>
+        <a href="#prerequisites">The EZADT workflow</a>
+        <a href="#files">Source files</a>
+        <a href="#installation">Installation and detection</a>
+        <a href="#downloads">Package downloads</a>
+        <a href="#upload">Intune upload</a>
+        <a href="#settings">Intune settings</a>
+        <a href="#test">Test deployment</a>
+        <a href="#troubleshooting">Troubleshooting</a>
+      </nav>
+      <article>
+        <section id="prerequisites">
+          <h2>The EZADT workflow</h2>
+          <p>Microsoft’s Win32 Content Prep Tool turns a folder into an <code>.intunewin</code> file. EZADT also writes the PowerShell deployment script, includes PSAppDeployToolkit (PSADT) and creates a separate detection script. <a href="../intunewinapputil-alternative/index.html">Compare the packaging options</a>.</p>
+          <p>On the <a href="https://www.7-zip.org/download.html">7-Zip download page</a>, choose the <b>.msi</b> for <b>64-bit Windows x64</b>. This guide uses 26.06. If you have a different release, keep the version and codes EZADT reads from your file. For an EXE, follow the <a href="../exe-to-intunewin/index.html">SumatraPDF walkthrough</a>.</p>
+          <p>You can build the package without signing in. For the test deployment, you’ll need permission to add and assign apps in Intune and a group with one <a href="https://learn.microsoft.com/intune/app-management/deployment/win32#prerequisites">enrolled Windows device</a> without the app.</p>
+        </section>
+
+        <section id="files">
+          <h2>1. Source files</h2>
+          <div class="with-shot">
+            <ol>
+              <li>In <b>Source files</b>, select <b>Add files</b>. Open <code>7z2606-x64.msi</code> and select <b>Continue</b>.</li>
+              <li>In <b>Package information</b>, shorten <b>Name</b> to <b>7-Zip</b>. Keep <b>Igor Pavlov</b>, <b>26.06.00.0</b> and <b>x64</b> in the publisher, version and architecture fields.</li>
+              <li>Keep <b>System</b> under <b>Install behaviour</b>. Check that <b>Package name</b> shows <code>7-Zip_26.06.00.0_x64</code>.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="package-information">
+              <a href="../screenshots/package-information.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/package-information.png" width="1638" height="1004" loading="lazy" alt="7-Zip package name after shortening the app name">
+              </a>
+              <figcaption>7-Zip 26.06 package name</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section id="installation">
+          <h2>2. Installation and detection</h2>
+          <ol>
+            <li>In <b>Installation</b>, choose <code>7z2606-x64.msi</code> as the target file and <b>Windows Installer</b> as the method. Leave the advanced settings at their defaults.</li>
+            <li>In <b>Uninstallation</b>, check that <b>MSI product code</b> identifies the same product.</li>
+            <li>In <b>Detection</b>, keep <b>MSI product code</b> and <b>This version or newer</b>. The <b>Detection summary</b> should accept version 26.06.00.0 or later with that code.</li>
+            <li>In <b>User experience</b>, keep prompts off. Intune requires a silent installation.</li>
+          </ol>
+          <div class="example-command"><b>Installation inside the package</b><code>msiexec /i "7z2606-x64.msi" REBOOT=ReallySuppress /QN</code></div>
+          <p class="note"><svg aria-hidden="true"><use href="#box"/></svg><span>PSADT runs this command on the device. For the command Intune needs, go to <b>Download</b> &gt; <b>Program</b> after you build the package.</span></p>
+          <p>If a newer MSI changes product code, check the <a href="../msi-to-intunewin/index.html#codes">MSI detection and removal options</a> before you build.</p>
+        </section>
+
+        <section id="downloads">
+          <h2>3. Package downloads</h2>
+          <div class="with-shot">
+            <ol>
+              <li>Open <b>Package review</b>. Check the installer, removal method and detection rule. Use <b>Edit</b> beside any setting you need to change.</li>
+              <li>Select <b>Create package</b>. On <b>Download</b>, save the .intunewin file for Intune and the .ps1 file for detection.</li>
+              <li>Select <b>Download .zip</b> under <b>PSADT source</b>. Keep this ZIP to reopen the project and replace the installer later.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="downloads">
+              <a href="../screenshots/downloads.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/downloads.png" width="2342" height="1086" loading="lazy" alt="7-Zip package, detection script and PSADT source ZIP in EZADT">
+              </a>
+              <figcaption>7-Zip downloads in EZADT</figcaption>
+            </figure>
+          </div>
+          <p>Leave <b>Download</b> open. The tabs under <b>Intune settings</b> contain the values for the next steps. If you need to close the tab, save a copy with <b>Download settings (.txt)</b>.</p>
+        </section>
+
+        <section id="upload">
+          <h2>4. Intune upload</h2>
+          <div class="with-shot">
+            <ol>
+              <li>Sign in to the <a href="https://intune.microsoft.com/" target="_blank" rel="noopener" aria-label="Intune admin center (opens in a new tab)">Intune admin center</a>. Go to <b>Apps</b> &gt; <b>Windows</b> &gt; <b>Windows apps</b> and select <b>Create</b>.</li>
+              <li>Under <b>App type</b>, choose <b>Windows app (Win32)</b>. Confirm with <b>Select</b>.</li>
+              <li>Choose <b>Select app package file</b>. Upload <code>7-Zip_26.06.00.0_x64.intunewin</code> and select <b>OK</b>.</li>
+              <li>In EZADT, open <b>Download</b> &gt; <b>App information</b>. Use <b>Copy</b> beside each value to fill in the name, description, publisher and version in Intune.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="app-package-file">
+              <a href="../screenshots/app-package-file.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/app-package-file.png" width="1166" height="624" loading="lazy" alt="7-Zip package selected in Intune">
+              </a>
+              <figcaption>7-Zip package in Intune</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section id="settings">
+          <h2>5. Intune settings</h2>
+          <h3>Program</h3>
+          <p>In Intune, check that <b>Installer type</b> and <b>Uninstaller type</b> both show <b>Command line</b>. In EZADT, open <b>Download</b> &gt; <b>Program</b>. Copy each command into the matching Intune field.</p>
+          <div class="example-command"><b>Install command</b><code>Invoke-AppDeployToolkit.exe -DeploymentType Install -DeployMode Silent</code></div>
+          <div class="example-command"><b>Uninstall command</b><code>Invoke-AppDeployToolkit.exe -DeploymentType Uninstall -DeployMode Silent</code></div>
+          <p>Match the installation time, restart behaviour and return codes to the same tab. Set <b>Install behavior</b> to <b>System</b> for 7-Zip.</p>
+          <h3>Requirements</h3>
+          <p>Set <b>Check operating system architecture</b> to <b>Yes</b>. Select <b>Install on x64 system</b> for this MSI. Choose the <b>Minimum operating system</b> for your app. Check that your test device meets both requirements.</p>
+          <h3>Detection rules</h3>
+          <div class="with-shot">
+            <ol>
+              <li>In EZADT, open the <b>Detection rules</b> tab. In Intune, set <b>Rules format</b> to <b>Use a custom detection script</b>.</li>
+              <li>Upload <code>Detect-7-Zip_26.06.00.0_x64.ps1</code>. This script checks the MSI product code and version you chose in EZADT.</li>
+              <li>Set <b>Run script as 32-bit process on 64-bit clients</b> to <b>No</b>, as shown in EZADT.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="detection-rules">
+              <a href="../screenshots/detection-rules.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/detection-rules.png" width="2254" height="1048" loading="lazy" alt="7-Zip detection script in the Intune Win32 app wizard">
+              </a>
+              <figcaption>7-Zip detection script in Intune</figcaption>
+            </figure>
+          </div>
+          <p>For a clean test device, leave <b>Dependencies</b> and <b>Supersedence</b> empty.</p>
+        </section>
+
+        <section id="test">
+          <h2>6. Test deployment</h2>
+          <div class="with-shot">
+            <ol>
+              <li>On <b>Assignments</b>, select <b>Add group</b> under <b>Required</b>. Choose only your test group. Intune installs the app automatically on eligible devices in that group.</li>
+              <li>Check the assignment on <b>Review + create</b> and select <b>Create</b>.</li>
+              <li>After the device checks in, open 7-Zip in Intune. On <b>Overview</b>, check the <b>Installed</b> count under <b>Device status</b>.</li>
+              <li>Under <b>Monitor</b>, choose <b>Device install status</b>. Look for <b>Installed</b> next to your test device.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="device-install-status">
+              <a href="../screenshots/device-install-status.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/device-install-status.png" width="1002" height="642" loading="lazy" alt="Intune device status showing one installation and no failures">
+              </a>
+              <figcaption>7-Zip device status in Intune</figcaption>
+            </figure>
+          </div>
+          <p>Open 7-Zip File Manager on the test device and check the version under <b>Help</b> &gt; <b>About 7-Zip</b>. To test removal, move the group from <b>Required</b> to <b>Uninstall</b> on the same Intune app. Save the change and confirm Windows removes 7-Zip. Clear the test uninstall assignment before wider deployment.</p>
+        </section>
+
+        <section id="troubleshooting">
+          <h2>Troubleshooting</h2>
+          <h3>Installation failures</h3>
+          <p>Compare the Intune install command with <b>Download</b> &gt; <b>Program</b>. For this package it starts with <code>Invoke-AppDeployToolkit.exe</code>. Check <code>AppWorkload.log</code> in <code>C:\ProgramData\Microsoft\IntuneManagementExtension\Logs</code> on the test device.</p>
+          <h3>Detection failures</h3>
+          <p>If Windows lists 7-Zip but Intune can’t detect it, check the uploaded .ps1 filename against the package version. <a href="../intune-detection-rules/index.html#test">Test the generated script</a> under the installation account.</p>
+        </section>
+
+        <div class="further-reading">
+          <nav aria-label="More EZADT guides">
+            <h2>More EZADT guides</h2>
+            <ul>
+              <li><a href="../exe-to-intunewin/index.html">SumatraPDF EXE and silent arguments</a></li>
+              <li><a href="../msi-to-intunewin/index.html">7-Zip MSI packaging and product codes</a></li>
+              <li><a href="../intune-detection-rules/index.html">Intune detection rules</a></li>
+              <li><a href="../psadt-intune/index.html">PSADT actions and desktop shortcuts</a></li>
+              <li><a href="../intunewinapputil-alternative/index.html">EZADT and the Win32 Content Prep Tool</a></li>
+            </ul>
+          </nav>
+          <div>
+            <h2>References</h2>
+            <ul>
+              <li><a href="https://learn.microsoft.com/intune/app-management/deployment/add-win32">Microsoft Learn · Win32 app setup</a></li>
+              <li><a href="https://learn.microsoft.com/intune/app-management/monitor-assignments#device-install-status">Microsoft Learn · Device install status</a></li>
+              <li><a href="https://learn.microsoft.com/intune/app-management/deployment/troubleshoot-win32">Microsoft Learn · Troubleshooting logs</a></li>
+            </ul>
+          </div>
+        </div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <span>By <a href="https://conditionalaccess.uk/">Lewis Barry</a>, Microsoft MVP for Intune</span>
+      <a href="#top">Back to top</a>
+    </div>
+  </footer>
+
+  <dialog id="screenshot-viewer" aria-labelledby="screenshot-title">
+    <div class="dialog-title">
+      <h2 id="screenshot-title"></h2>
+      <button aria-label="Close screenshot" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="screenshot-body"></div>
+  </dialog>
+
+  <dialog id="demo" aria-labelledby="demo-title">
+    <div class="dialog-title">
+      <h2 id="demo-title">SumatraPDF packaging demo</h2>
+      <button aria-label="Close demo" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
+    <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
+  </dialog>
+</body>
+</html>

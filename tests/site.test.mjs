@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {test} from 'node:test'
+import {runInNewContext} from 'node:vm'
+import siteFiles from '../packaging/site.cjs'
+
+const origin = 'https://ezadt.app'
+const files = siteFiles('')
+const pages = [...files.keys()].filter(path => path.endsWith('/index.html')).map(path => path.slice(0, -'index.html'.length))
+const html = route => files.get(route + 'index.html').toString()
+const home = html('/')
+const guides = pages.filter(path => path.startsWith('/guides/'))
+
+test('every public page is indexable, has a distinct title and uses its own clean URL', () => {
+  const titles = new Set()
+  const descriptions = new Set()
+  const sitemap = files.get('/sitemap.xml').toString()
+  const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1])
+  assert.deepEqual(urls.sort(), pages.map(path => origin + path).sort())
+  assert.match(files.get('/robots.txt').toString(), /Allow: \/\s+Sitemap: https:\/\/ezadt\.app\/sitemap\.xml/)
+  assert.ok(files.has('/social-card.png'))
+  assert.equal(guides.length, 6)
+  assert.deepEqual(files.get('/packager/index.html'), readFileSync(new URL('../docs/index.html', import.meta.url)))
+  for (const route of pages) {
+    const page = html(route)
+    assert.doesNotMatch(page, /noindex|nofollow/i)
+    assert.equal(page.match(/rel="canonical"/g).length, 1)
+    assert.ok(page.includes(`rel="canonical" href="${origin}${route}"`))
+    assert.ok(page.includes(`property="og:url" content="${origin}${route}"`))
+    const title = page.match(/<title>([^<]+)<\/title>/)[1]
+    const description = page.match(/name="description" content="([^"]+)"/)[1]
+    assert.ok(title && description)
+    assert.ok(page.includes(`property="og:title" content="${title}"`))
+    assert.ok(page.includes(`property="og:description" content="${description}"`))
+    titles.add(title)
+    descriptions.add(description)
+  }
+  assert.equal(titles.size, pages.length)
+  assert.equal(descriptions.size, pages.length)
+})
+
+test('guides, packager, fragments and all public assets resolve from static HTML', () => {
+  for (const guide of guides) assert.ok(home.includes(`href="${guide}"`))
+  for (const route of ['/', ...guides]) {
+    const page = html(route)
+    assert.ok(page.includes('href="/packager/"'))
+    assert.equal(page.match(/<h1[ >]/g).length, 1)
+    for (const [, link] of page.matchAll(/<(?:a|link|img|script|video)\b[^>]*?\b(?:href|src|poster)="([^"]+)"/g)) {
+      const url = new URL(link, origin + route)
+      if (url.origin !== origin) continue
+      assert.doesNotMatch(url.pathname, /\/docs\/|\/mockups\/|index\.html/)
+      const target = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname
+      assert.ok(files.has(target), route + ' links to missing ' + link)
+      if (url.hash) assert.ok(files.get(target).includes(`id="${url.hash.slice(1)}"`), route + ' links to missing ' + link)
+    }
+    const data = JSON.parse(page.match(/<script type="application\/ld\+json">(.+)<\/script>/)[1])
+    assert.equal(data.url, origin + route)
+    assert.equal(data['@type'], route === '/' ? 'WebSite' : 'Article')
+    if (route !== '/') {
+      assert.ok(data.image.length)
+      assert.ok(page.includes(`<title>${data.headline}</title>`))
+      for (const image of data.image) assert.ok(files.has(new URL(image).pathname))
+    }
+  }
+  const title = 'How to package Win32 apps for Intune with EZADT'
+  const guide = html('/guides/intune-app-packaging/')
+  assert.ok(guide.includes(`<title>${title}</title>`) && guide.includes(`<h1>${title}</h1>`))
+})
+
+test('verification is optional and limited to the homepage', () => {
+  assert.doesNotMatch(home, /google-site-verification/)
+  const verified = siteFiles('sample_123-456')
+  assert.ok(verified.get('/index.html').includes('name="google-site-verification" content="sample_123-456"'))
+  for (const route of guides) assert.ok(!verified.get(route + 'index.html').includes('google-site-verification'))
+  assert.throws(() => siteFiles('"><script>'), /GOOGLE_SITE_VERIFICATION/)
+})
+
+test('Matomo counts the live page once and skips previews and automatic redirects', () => {
+  const script = files.get('/analytics.js').toString()
+  const load = (hostname, redirecting = false) => {
+    const window = {}
+    const scripts = []
+    const document = {
+      documentElement: {hasAttribute: name => name === 'data-redirecting' && redirecting},
+      createElement: () => ({}), head: {append: tag => scripts.push(tag.src)}
+    }
+    runInNewContext(script, {window, document, location: {hostname}})
+    return {scripts, views: window._paq?.filter(([key]) => key === 'trackPageView').length || 0}
+  }
+  for (const host of ['', '127.0.0.1', 'localhost']) assert.deepEqual(load(host), {scripts: [], views: 0})
+  assert.deepEqual(load('ezadt.app', true), {scripts: [], views: 0})
+  assert.deepEqual(load('ezadt.app'), {scripts: ['https://stats.conditionalaccess.uk/matomo.js'], views: 1})
+})

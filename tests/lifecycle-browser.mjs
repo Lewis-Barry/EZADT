@@ -12,7 +12,7 @@ const browser=await chromium.launch()
 const server=process.env.PREVIEW_URL?null:preview().listen(0,'127.0.0.1')
 try{
   if(server)await once(server,'listening')
-  const url=process.env.PREVIEW_URL||'http://127.0.0.1:'+server.address().port+'/EZADT/index.html'
+  const url=process.env.PREVIEW_URL||'http://127.0.0.1:'+server.address().port+'/packager/'
   assert.equal(new URL(url).hostname,'127.0.0.1')
   const page=await browser.newPage({viewport:{width:1366,height:768}})
   page.setDefaultTimeout(10000)

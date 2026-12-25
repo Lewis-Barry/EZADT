@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>EXE to .intunewin with EZADT | Microsoft Intune</title>
+  <meta name="description" content="Package an EXE for Microsoft Intune in EZADT. Use SumatraPDF to check silent arguments, removal, device scope and the generated PSADT commands.">
+  <link rel="icon" href="../../../../docs/assets/ezadt.svg">
+  <script src="../../theme.js"></script>
+  <link rel="stylesheet" href="../../home.css">
+  <link rel="stylesheet" href="../guide.css">
+  <script src="../../icons.js" defer></script>
+  <script src="../../site.js" defer></script>
+  <script src="../guide.js" defer></script>
+</head>
+<body>
+  <header id="top">
+    <a class="home" href="../../index.html#home">
+      <img src="../../../../docs/assets/ezadt.svg" width="32" height="32" alt="">
+      <b>Easy App Deployment Toolkit</b>
+    </a>
+    <small>PSADT 4.1.8</small>
+    <button class="right theme-control" id="swapTheme" aria-label="Switch to dark mode">
+      <svg aria-hidden="true"><use href="#moon"/></svg>
+    </button>
+    <button class="theme-control" id="systemThemeButton" title="Use system theme" aria-label="Use system theme" hidden>
+      <svg aria-hidden="true"><use href="#desktop"/></svg>
+    </button>
+    <a class="help-link" href="../../index.html#guides" aria-label="View help">
+      <svg aria-hidden="true"><use href="#help"/></svg><span>View help</span>
+    </a>
+    <a class="repo-link" href="https://github.com/Lewis-Barry/EZADT" aria-label="View EZADT on GitHub" title="View EZADT on GitHub">
+      <svg aria-hidden="true"><use href="#github"/></svg>
+    </a>
+  </header>
+  <main>
+    <div class="intro">
+      <div class="wrap guide-intro">
+        <div>
+          <a class="back" href="../../index.html#guides"><svg aria-hidden="true"><use href="#chevron"/></svg>EZADT guides</a>
+          <h1>EXE packaging with EZADT</h1>
+          <p>Use the SumatraPDF example from the demo to set silent arguments in EZADT and build a device-wide .intunewin package.</p>
+          <div class="actions">
+            <a class="primary" href="../../../../docs/index.html" target="_blank" rel="noopener" aria-label="Open EZADT in a new tab">
+              <svg aria-hidden="true"><use href="#box"/></svg>Open EZADT
+            </a>
+            <button class="outline" id="watch" aria-haspopup="dialog">
+              <svg aria-hidden="true"><use href="#play"/></svg>Watch demo <span>1:36</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap guide-layout">
+      <nav aria-label="On this page" class="contents">
+        <h2>On this page</h2>
+        <a href="#files">SumatraPDF installer</a>
+        <a href="#arguments">Silent arguments</a>
+        <a href="#suggestions">Argument suggestions</a>
+        <a href="#removal">Uninstallation</a>
+        <a href="#detection">Detection and download</a>
+      </nav>
+      <article>
+        <section id="files">
+          <h2>1. SumatraPDF installer</h2>
+          <p>Start with the <a href="https://www.sumatrapdfreader.org/download-free-pdf-viewer">SumatraPDF Windows installer</a>. The example uses the 64-bit installer for version 3.6.1. Use your release’s filename and version throughout.</p>
+          <div class="with-shot">
+            <ol>
+              <li>In EZADT, select <b>Add files</b> under <b>Source files</b>. Choose the installer EXE and select <b>Continue</b>.</li>
+              <li>In <b>Package information</b>, check <b>Name</b>, <b>Publisher</b> and <b>Version</b> against a test installation. An EXE may report details about the setup program.</li>
+              <li>For this example, use <b>SumatraPDF</b>, <b>3.6.1</b> and <b>x64</b>. Set <b>Install behaviour</b> to <b>System</b>.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="exe-metadata">
+              <a href="../screenshots/exe-metadata.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/exe-metadata.png" width="1638" height="1004" loading="lazy" alt="SumatraPDF package information for a system installation">
+              </a>
+              <figcaption>SumatraPDF package information</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section id="arguments">
+          <h2>2. Silent arguments</h2>
+          <p>In <b>Installation</b>, check the <b>Target file</b> and choose <b>Run a program</b>. Type only the switches into <b>Installation arguments</b>. EZADT adds the filename.</p>
+          <div class="example-command"><b>Installation arguments</b><code>-install -silent -all-users</code></div>
+          <p><code>-install</code> starts setup and <code>-silent</code> hides the installer. <b>System</b> sets the account that runs setup. The <code>-all-users</code> switch tells SumatraPDF to install under Program Files for everyone on the device.</p>
+          <div class="example-command"><b>Installation inside the package</b><code>"SumatraPDF-3.6.1-64-install.exe" -install -silent -all-users</code></div>
+          <p class="note"><svg aria-hidden="true"><use href="#box"/></svg><span>Microsoft’s Content Prep Tool can package this EXE directly. For an EZADT package, PSADT runs the command above. Copy the launcher from <b>Download</b> &gt; <b>Program</b> into Intune.</span></p>
+        </section>
+
+        <section id="suggestions">
+          <h2>3. Argument suggestions</h2>
+          <div class="with-shot">
+            <ol>
+              <li>For an unfamiliar installer, select <b>Scan Local File</b>. EZADT looks for a known installer type and switches embedded in the file.</li>
+              <li>Use <b>Ask WinGet</b> to look up silent arguments. Choose <b>Undo</b> to restore your previous text if the suggestion changes it.</li>
+              <li>Check <b>Installation inside the package</b> against the publisher’s documentation. Test the command on Windows before deployment.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="exe-arguments">
+              <a href="../screenshots/exe-arguments.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/exe-arguments.png" width="2342" height="946" loading="lazy" alt="Silent SumatraPDF arguments and installation command">
+              </a>
+              <figcaption>SumatraPDF silent install command</figcaption>
+            </figure>
+          </div>
+          <p>These checks can send the package name to GitHub for a WinGet lookup. The installer stays on your device. You can enter the <a href="https://www.sumatrapdfreader.org/docs/Installer-cmd-line-arguments">SumatraPDF arguments</a> manually and skip the lookup.</p>
+        </section>
+
+        <section id="removal">
+          <h2>4. Uninstallation</h2>
+          <p>For a SumatraPDF installer that supports <code>-uninstall</code>, open <b>Uninstallation</b> and set <b>Uninstall method</b> to <b>Executable</b>. Select the same EXE under <b>Uninstaller</b>.</p>
+          <div class="example-command"><b>Uninstallation arguments</b><code>-uninstall -silent</code></div>
+          <p>Check <b>Removal inside the package</b> and test removal under the same account as installation. If your release needs a separate uninstaller, add it to <b>Source files</b> and select that file here.</p>
+          <p>For an app that registers a quiet uninstall command in Windows, choose <b>Installed app</b> and verify the uninstall key or exact name and publisher.</p>
+        </section>
+
+        <section id="detection">
+          <h2>5. Detection and download</h2>
+          <div class="with-shot">
+            <ol>
+              <li>Open <b>Detection</b> and choose <b>Installed app</b>. Choose <b>Name with version</b> and set <b>Display name</b> to <b>SumatraPDF</b>.</li>
+              <li>Check <b>Installed publisher</b> against Windows. Choose <b>System only</b> and <b>This version or newer</b>. Confirm the <b>Detection summary</b> accepts your installed version.</li>
+              <li>Leave prompts off in <b>User experience</b>. Open <b>Package review</b> and select <b>Create package</b>.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="exe-detection">
+              <a href="../screenshots/exe-detection.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/exe-detection.png" width="2342" height="720" loading="lazy" alt="SumatraPDF detection summary for a system installation">
+              </a>
+              <figcaption>SumatraPDF detection summary</figcaption>
+            </figure>
+          </div>
+          <p>With the example values, <b>Download</b> shows these files.</p>
+          <dl class="file-list">
+            <div><dt><svg aria-hidden="true"><use href="#package"/></svg>Intune package</dt><dd><code>SumatraPDF_3.6.1_x64.intunewin</code></dd></div>
+            <div><dt><svg aria-hidden="true"><use href="#script"/></svg>Detection script</dt><dd><code>Detect-SumatraPDF_3.6.1_x64.ps1</code></dd></div>
+            <div><dt><svg aria-hidden="true"><use href="#source"/></svg>PSADT source</dt><dd><code>SumatraPDF_3.6.1_x64.zip</code></dd></div>
+          </dl>
+          <p>Keep the ZIP for updates. Use the <b>.intunewin</b> file, <b>.ps1</b> file and the commands on the <b>Program</b> tab for the <a href="../intune-app-packaging/index.html#upload">Intune upload and test deployment</a>.</p>
+        </section>
+
+        <div class="further-reading">
+          <nav aria-label="More EZADT guides">
+            <h2>More EZADT guides</h2>
+            <ul>
+              <li><a href="../intune-detection-rules/index.html">Intune detection rules</a></li>
+              <li><a href="../intune-app-packaging/index.html">Win32 app packaging for Intune</a></li>
+              <li><a href="../intunewinapputil-alternative/index.html">EZADT and the Win32 Content Prep Tool</a></li>
+            </ul>
+          </nav>
+          <div>
+            <h2>References</h2>
+            <ul>
+              <li><a href="https://www.sumatrapdfreader.org/docs/Installer-cmd-line-arguments">SumatraPDF · Installer switches</a></li>
+              <li><a href="https://learn.microsoft.com/intune/app-management/deployment/add-win32#step-2-program">Microsoft Learn · Program settings</a></li>
+            </ul>
+          </div>
+        </div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <span>By <a href="https://conditionalaccess.uk/">Lewis Barry</a>, Microsoft MVP for Intune</span>
+      <a href="#top">Back to top</a>
+    </div>
+  </footer>
+
+  <dialog id="screenshot-viewer" aria-labelledby="screenshot-title">
+    <div class="dialog-title">
+      <h2 id="screenshot-title"></h2>
+      <button aria-label="Close screenshot" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="screenshot-body"></div>
+  </dialog>
+
+  <dialog id="demo" aria-labelledby="demo-title">
+    <div class="dialog-title">
+      <h2 id="demo-title">SumatraPDF packaging demo</h2>
+      <button aria-label="Close demo" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
+    <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
+  </dialog>
+</body>
+</html>

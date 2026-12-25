@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>EZADT, PSADT and IntuneWinAppUtil | Win32 app packaging</title>
+  <meta name="description" content="Compare native Win32 app packaging with IntuneWinAppUtil, a manual PSADT deployment and the EZADT wizard. See what Intune runs in each case.">
+  <link rel="icon" href="../../../../docs/assets/ezadt.svg">
+  <script src="../../theme.js"></script>
+  <link rel="stylesheet" href="../../home.css">
+  <link rel="stylesheet" href="../guide.css">
+  <script src="../../icons.js" defer></script>
+  <script src="../../site.js" defer></script>
+  <script src="../guide.js" defer></script>
+</head>
+<body>
+  <header id="top">
+    <a class="home" href="../../index.html#home">
+      <img src="../../../../docs/assets/ezadt.svg" width="32" height="32" alt="">
+      <b>Easy App Deployment Toolkit</b>
+    </a>
+    <small>PSADT 4.1.8</small>
+    <button class="right theme-control" id="swapTheme" aria-label="Switch to dark mode">
+      <svg aria-hidden="true"><use href="#moon"/></svg>
+    </button>
+    <button class="theme-control" id="systemThemeButton" title="Use system theme" aria-label="Use system theme" hidden>
+      <svg aria-hidden="true"><use href="#desktop"/></svg>
+    </button>
+    <a class="help-link" href="../../index.html#guides" aria-label="View help">
+      <svg aria-hidden="true"><use href="#help"/></svg><span>View help</span>
+    </a>
+    <a class="repo-link" href="https://github.com/Lewis-Barry/EZADT" aria-label="View EZADT on GitHub" title="View EZADT on GitHub">
+      <svg aria-hidden="true"><use href="#github"/></svg>
+    </a>
+  </header>
+  <main>
+    <div class="intro">
+      <div class="wrap guide-intro">
+        <div>
+          <a class="back" href="../../index.html#guides"><svg aria-hidden="true"><use href="#chevron"/></svg>EZADT guides</a>
+          <h1>EZADT and the Win32 Content Prep Tool</h1>
+          <p>Microsoft’s tool packages the files you give it. EZADT also writes a PSADT deployment script and a separate Intune detection script from your wizard settings.</p>
+          <div class="actions">
+            <a class="primary" href="../../../../docs/index.html" target="_blank" rel="noopener" aria-label="Open EZADT in a new tab">
+              <svg aria-hidden="true"><use href="#box"/></svg>Open EZADT
+            </a>
+            <button class="outline" id="watch" aria-haspopup="dialog">
+              <svg aria-hidden="true"><use href="#play"/></svg>Watch demo <span>1:36</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap guide-layout">
+      <nav aria-label="On this page" class="contents">
+        <h2>On this page</h2>
+        <a href="#options">Packaging options</a>
+        <a href="#commands">7-Zip install commands</a>
+        <a href="#files">EZADT downloads</a>
+        <a href="#choice">Tool choice</a>
+      </nav>
+      <article>
+        <section id="options">
+          <h2>Packaging options</h2>
+          <p>For native Win32 packaging, use the <a href="https://learn.microsoft.com/intune/app-management/deployment/create-win32-package">Microsoft Win32 Content Prep Tool</a> (<code>IntuneWinAppUtil.exe</code>). It creates the .intunewin file. Intune handles assignment, runs the command you supply and evaluates detection.</p>
+          <table>
+            <caption>Three ways to package a Win32 app</caption>
+            <thead><tr><th scope="col">Workflow</th><th scope="col">Package preparation</th><th scope="col">On the Windows device</th></tr></thead>
+            <tbody>
+              <tr>
+                <th scope="row">Native Win32 packaging</th>
+                <td data-type="Package preparation"><span>Give IntuneWinAppUtil the source folder and setup file. It packages the folder and can read MSI metadata.</span></td>
+                <td data-type="On the Windows device"><span>Intune runs the install and uninstall commands you configure. Use built-in detection rules or supply a script.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Manual PSADT project</th>
+                <td data-type="Package preparation"><span>Write or customise a PSAppDeployToolkit deployment, add your installer and package the project with IntuneWinAppUtil.</span></td>
+                <td data-type="On the Windows device"><span>Intune starts the PSADT launcher. Your script controls setup, removal and any before or after actions.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">EZADT wizard</th>
+                <td data-type="Package preparation"><span>Choose the installer, actions and detection in EZADT. Your browser builds the PSADT project and .intunewin file directly.</span></td>
+                <td data-type="On the Windows device"><span>Intune starts the same PSADT launcher. The generated script runs your steps. Intune runs the separate detection script you upload.</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="note"><svg aria-hidden="true"><use href="#box"/></svg><span>PSAppDeployToolkit (PSADT) runs the deployment on Windows. EZADT builds it in your browser. You can also use PSADT with Microsoft’s packaging tool.</span></p>
+          <p>All three workflows end with a <b>Windows app (Win32)</b> in Intune. EZADT doesn’t connect to your tenant or assign the app.</p>
+        </section>
+
+        <section id="commands">
+          <h2>7-Zip install commands</h2>
+          <p>With Microsoft’s tool, choose <code>7z2606-x64.msi</code> as the setup file. In Intune, you can run Windows Installer directly to install 7-Zip silently.</p>
+          <div class="example-command"><b>Direct MSI install command</b><code>msiexec /i "7z2606-x64.msi" REBOOT=ReallySuppress /QN</code></div>
+          <p>In EZADT, select <b>Add files</b>, choose the same MSI and select <b>Continue</b>. Open <b>Installation</b>. You’ll see the same command under <b>Installation inside the package</b>. PSADT runs it on the device.</p>
+          <p>For the EZADT package, Intune starts PSADT. After you build the package, copy these commands from <b>Download</b> &gt; <b>Program</b>.</p>
+          <div class="example-command"><b>Install command</b><code>Invoke-AppDeployToolkit.exe -DeploymentType Install -DeployMode Silent</code></div>
+          <div class="example-command"><b>Uninstall command</b><code>Invoke-AppDeployToolkit.exe -DeploymentType Uninstall -DeployMode Silent</code></div>
+          <p>For example, add a <a href="../psadt-intune/index.html#shortcut">7-Zip desktop shortcut</a> under <b>After installation</b>. Starting the MSI directly would skip the step that creates the shortcut.</p>
+        </section>
+
+        <section id="files">
+          <h2>EZADT downloads</h2>
+          <div class="with-shot">
+            <ol>
+              <li>In EZADT, select <b>Package review</b> &gt; <b>Create package</b>. Save the <b>Intune package</b> for upload.</li>
+              <li>Open <b>View deployment script</b> to inspect the steps inside the package. The <b>PSADT source</b> ZIP contains the project, original files and deployment script.</li>
+              <li>Save the <b>Detection script</b> separately. In Intune, select <b>Use a custom detection script</b> and upload that .ps1 file.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="comparison-downloads">
+              <a href="../screenshots/comparison-downloads.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/comparison-downloads.png" width="2342" height="598" loading="lazy" alt="PSADT install and uninstall commands on the Program tab">
+              </a>
+              <figcaption>PSADT commands for Intune</figcaption>
+            </figure>
+          </div>
+          <p>A direct MSI package can use Intune’s built-in product code and version checks. The EZADT script can also apply the publisher, edition and version checks you selected for related MSI releases.</p>
+        </section>
+
+        <section id="choice">
+          <h2>Tool choice</h2>
+          <ul>
+            <li><b>Microsoft’s tool</b> suits a silent installer when you already know its install and uninstall commands and a built-in Intune rule covers detection.</li>
+            <li><b>A manual PSADT project</b> suits a team that maintains its own deployment scripts and wants direct control over the toolkit template.</li>
+            <li><b>EZADT</b> suits a package that needs <a href="../psadt-intune/index.html">extra installation steps</a>, generated <a href="../intune-detection-rules/index.html">detection logic</a> or a saved project you can reopen for the next release.</li>
+          </ul>
+          <p>For a first package, follow the <a href="../msi-to-intunewin/index.html">7-Zip MSI walkthrough</a> or the <a href="../exe-to-intunewin/index.html">SumatraPDF EXE walkthrough</a>.</p>
+        </section>
+
+        <div class="further-reading">
+          <nav aria-label="More EZADT guides">
+            <h2>More EZADT guides</h2>
+            <ul>
+              <li><a href="../intune-app-packaging/index.html">Win32 app packaging for Intune</a></li>
+              <li><a href="../psadt-intune/index.html">PSADT actions and desktop shortcuts</a></li>
+              <li><a href="../intune-detection-rules/index.html">Intune detection rules</a></li>
+            </ul>
+          </nav>
+          <div>
+            <h2>References</h2>
+            <ul>
+              <li><a href="https://learn.microsoft.com/intune/app-management/deployment/create-win32-package">Microsoft Learn · Win32 Content Prep Tool</a></li>
+              <li><a href="https://learn.microsoft.com/intune/app-management/deployment/add-win32">Microsoft Learn · Win32 apps and detection</a></li>
+              <li><a href="https://psappdeploytoolkit.com/docs/how-to/deploy-with-intune">PSAppDeployToolkit · Packaging with IntuneWinAppUtil</a></li>
+            </ul>
+          </div>
+        </div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <span>By <a href="https://conditionalaccess.uk/">Lewis Barry</a>, Microsoft MVP for Intune</span>
+      <a href="#top">Back to top</a>
+    </div>
+  </footer>
+
+  <dialog id="screenshot-viewer" aria-labelledby="screenshot-title">
+    <div class="dialog-title">
+      <h2 id="screenshot-title"></h2>
+      <button aria-label="Close screenshot" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="screenshot-body"></div>
+  </dialog>
+
+  <dialog id="demo" aria-labelledby="demo-title">
+    <div class="dialog-title">
+      <h2 id="demo-title">SumatraPDF packaging demo</h2>
+      <button aria-label="Close demo" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
+    <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
+  </dialog>
+</body>
+</html>

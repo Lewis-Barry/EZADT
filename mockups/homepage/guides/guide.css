@@ -1,0 +1,148 @@
+.guide-intro {padding-block: 30px 34px}
+.guide-intro h1 {font-size: clamp(32px, 3vw, 40px); letter-spacing: -1px; text-wrap: balance}
+.guide-intro p {font-size: 17px; line-height: 1.5; max-width: 720px; margin: 12px 0 21px; text-wrap: pretty}
+.back {display: inline-flex; align-items: center; gap: 6px; margin: 0 0 16px -3px}
+.back svg {width: 16px; height: 16px; transform: rotate(180deg)}
+.guide-layout {
+  display: grid;
+  grid-template-columns: 222px minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(32px, 4vw, 64px);
+  padding-block: 36px 54px;
+}
+.contents {position: sticky; top: 24px; max-height: calc(100dvh - 48px); overflow: auto}
+.contents h2 {font-size: 16px; margin: 3px 0 14px}
+.contents a {
+  display: block;
+  border-left: 2px solid var(--selection);
+  padding: 9px 14px;
+  color: var(--copy);
+}
+.contents a:hover {background: var(--soft); text-decoration: none; color: var(--link)}
+.contents a:focus-visible {outline-offset: -2px}
+.contents [aria-current] {background: var(--guide-tint); color: var(--link); border-color: var(--blue); font-weight: 600}
+:root {--guide-tint: #eff6fc}
+:root[data-theme=dark] {--guide-tint: #102e44}
+article {min-width: 0; font-size: 16px; line-height: 1.56; color: var(--copy); overflow-wrap: anywhere}
+article section {scroll-margin-top: 24px}
+article section + section {margin-top: 30px; padding-top: 28px; border-top: 1px solid var(--selection)}
+article h2, article h3, article b {color: var(--text)}
+article h2 {font-size: 24px; line-height: 1.25; letter-spacing: -.4px; margin: 0 0 16px}
+article h3 {font-size: 18px; margin: 22px 0 6px; line-height: 1.4}
+article p {margin: 0 0 13px}
+article :is(p, ul, ol):last-child {margin-bottom: 0}
+article a {text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px}
+article a:hover {text-decoration-thickness: 2px}
+article ol, article ul {padding-left: 20px; margin: 0}
+article li {padding-left: 4px}
+article li + li {margin-top: 8px}
+article li::marker {color: var(--link); font-weight: 600}
+.with-shot {display: grid; grid-template-columns: minmax(0, 1fr) 41%; gap: 28px; align-items: start}
+.with-shot + p {margin-top: 16px}
+article :is(ol, dl) + p {margin-top: 14px}
+.screenshot {min-width: 0; margin: 3px 0 0; font-size: 14px; line-height: 1.4}
+.screenshot a {display: block; position: relative; cursor: zoom-in}
+.screenshot a span {position: absolute; top: 100%; right: 0; padding-top: 7px}
+.screenshot figcaption {padding: 7px 65px 0 0; color: var(--muted); text-wrap: pretty}
+.screenshot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 2px 6px #0001;
+}
+.screenshot a:is(:hover, :focus-visible) img {border-color: var(--link)}
+#screenshot-viewer {
+  margin: auto;
+  padding: 0;
+  width: fit-content;
+  height: fit-content;
+  max-width: 95vw;
+  max-height: 94dvh;
+  border-radius: 5px;
+  box-shadow: 0 12px 60px #0005;
+}
+#screenshot-viewer::backdrop {background: rgb(8 21 38 / 68%)}
+#screenshot-viewer[open] {display: flex; flex-direction: column}
+#screenshot-viewer .dialog-title {padding: 12px 20px; border-bottom: 1px solid var(--line); flex: none}
+#screenshot-title {font-size: 18px; overflow-wrap: anywhere}
+.screenshot-body {overflow: auto; overscroll-behavior: contain; background: white}
+.screenshot-body img {
+  display: block;
+  margin: auto;
+  width: auto;
+  height: auto;
+  max-width: clamp(720px, var(--capture-width), 95vw);
+  max-height: 80dvh;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #screenshot-viewer[open] {animation: enlarge 160ms ease-out}
+  @keyframes enlarge {from {opacity: 0; transform: scale(.96)}}
+}
+table {border-collapse: collapse; width: 100%; font-size: 15px; text-align: left; margin: 18px 0}
+caption {position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden}
+td, th {padding: 12px 14px; border-bottom: 1px solid var(--selection); vertical-align: top}
+th {font-weight: 600; color: var(--text)}
+thead {background: var(--soft)}
+th:first-child {width: 19%}
+td {width: 40.5%}
+.note {display: flex; align-items: start; gap: 12px; padding: 14px 16px; font-size: 15px; background: var(--guide-tint)}
+.note svg {width: 20px; height: 20px; margin-top: 1px; color: var(--link)}
+.file-list {margin: 0}
+.file-list div {display: grid; grid-template-columns: 156px minmax(0, 1fr); gap: 10px; align-items: center}
+article .file-list div + div {margin-top: 10px}
+.file-list dt {display: flex; align-items: center; gap: 9px; font-weight: 600; color: var(--text)}
+.file-list svg {width: 23px; height: 23px; align-self: center}
+.file-list dd {margin: 0}
+code {font: .9em/1.6 Consolas, Menlo, monospace; background: var(--soft); color: var(--text); padding: 2px 5px}
+article :is(p, li) > code {display: inline-block; max-width: 100%; padding-block: 0}
+.example-command {margin: 16px 0; border: 1px solid var(--selection); border-radius: 3px; background: var(--soft)}
+.example-command b {display: block; font-size: 14px; padding: 11px 15px 0}
+.example-command code {display: block; white-space: pre-wrap; padding: 5px 15px 12px; user-select: all; color: var(--link)}
+.further-reading {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; margin-top: 32px; padding-top: 26px; border-top: 1px solid var(--selection); font-size: 15px}
+.further-reading h2 {font-size: 19px; margin-bottom: 12px}
+.further-reading ul {padding: 0; list-style: none}
+.further-reading li {padding: 0}
+.with-shot + .note {margin-top: 16px}
+article .note + p {margin-top: 14px}
+@media (min-width: 601px) {
+  .product-codes td:nth-child(2) {width: 50%}
+  .product-codes td:last-child {width: 31%}
+}
+@media (max-width: 1120px) {
+  .guide-layout {grid-template-columns: 196px minmax(0, 1fr); gap: 28px}
+  .contents a {padding-inline: 10px}
+  .with-shot {gap: 18px; grid-template-columns: minmax(0, 1fr) 38%}
+}
+@media (max-width: 950px) {
+  .guide-layout {display: block; padding-block: 28px 38px}
+  .contents {position: static; max-height: none; display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 28px}
+  .contents h2 {grid-column: 1 / -1; margin: 0 0 6px}
+  .contents a, .contents [aria-current] {border: none; color: var(--link); font-weight: 400; background: transparent; padding: 7px 8px 7px 0}
+}
+@media (max-width: 750px) {
+  .guide-intro {padding-block: 25px 28px}
+  .guide-intro p {font-size: 16px}
+  .with-shot {display: block}
+  .screenshot {margin-top: 18px}
+  article h2 {font-size: 22px}
+  article section + section {margin-top: 24px; padding-top: 24px}
+  article section {scroll-margin-top: 12px}
+  td, th {padding: 10px}
+}
+@media (max-width: 600px) {
+  .contents {column-gap: 12px}
+  .contents a {display: flex; align-items: center; min-height: 44px; padding: 6px 0}
+  table, tbody, tr, th, td {display: block}
+  thead {position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden}
+  td, th:first-child {width: 100%; border: none}
+  th:first-child {background: var(--soft); padding: 7px 10px}
+  td {display: grid; gap: 3px; padding: 9px 10px}
+  td::before {content: attr(data-type); font-weight: 600; color: var(--link)}
+  td + td {padding-top: 0}
+  .guide-intro .actions > * {padding-inline: 10px}
+  .file-list div, .further-reading {grid-template-columns: minmax(0, 1fr)}
+  .file-list div {gap: 3px}
+  .file-list dd {padding-left: 32px}
+}

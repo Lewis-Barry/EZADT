@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>Intune app packaging tool | EZADT</title>
+  <meta name="description" content="Package MSI and EXE installers for Microsoft Intune in your browser. Get an .intunewin file, a PowerShell detection script and install commands.">
+  <link rel="icon" href="../../docs/assets/ezadt.svg">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="home.css">
+  <script src="icons.js" defer></script>
+  <script src="site.js" defer></script>
+  <script src="home.js" defer></script>
+</head>
+<body>
+  <header id="home">
+    <a class="home" href="#home">
+      <img src="../../docs/assets/ezadt.svg" width="32" height="32" alt="">
+      <b>Easy App Deployment Toolkit</b>
+    </a>
+    <small>PSADT 4.1.8</small>
+    <button class="right theme-control" id="swapTheme" aria-label="Switch to dark mode">
+      <svg aria-hidden="true"><use href="#moon"/></svg>
+    </button>
+    <button class="theme-control" id="systemThemeButton" title="Use system theme" aria-label="Use system theme" hidden>
+      <svg aria-hidden="true"><use href="#desktop"/></svg>
+    </button>
+    <a class="help-link" href="#guides" aria-label="View help">
+      <svg aria-hidden="true"><use href="#help"/></svg><span>View help</span>
+    </a>
+    <a class="repo-link" href="https://github.com/Lewis-Barry/EZADT" aria-label="View EZADT on GitHub" title="View EZADT on GitHub">
+      <svg aria-hidden="true"><use href="#github"/></svg>
+    </a>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div class="wrap hero">
+        <div class="hero-copy">
+          <h1 id="page-title">Intune app packaging</h1>
+          <p>Turn an MSI or EXE into a Win32 app for Microsoft&nbsp;Intune. EZADT builds the package in your browser with PSAppDeployToolkit.</p>
+          <div class="actions">
+            <a class="primary start" href="../../docs/index.html">
+              <svg aria-hidden="true"><use href="#add"/></svg>Create a package
+            </a>
+            <button class="outline" id="watch" aria-haspopup="dialog">
+              <svg aria-hidden="true"><use href="#play"/></svg>Watch demo <span>1:36</span>
+            </button>
+          </div>
+          <div class="assurances">
+            <span><svg aria-hidden="true"><use href="#shield"/></svg>Files stay on your device</span>
+            <span><svg aria-hidden="true"><use href="#code"/></svg>Free and open source</span>
+          </div>
+        </div>
+        <img class="illustration" src="package.svg" alt="" width="544" height="344">
+      </div>
+    </section>
+
+    <section class="wrap outputs" aria-label="Package downloads">
+      <article>
+        <svg class="file-icon" aria-hidden="true"><use href="#package"/></svg>
+        <div>
+          <h2>Intune package</h2>
+          <p>Get the .intunewin file and the install and uninstall commands.</p>
+        </div>
+      </article>
+      <article>
+        <svg class="file-icon" aria-hidden="true"><use href="#script"/></svg>
+        <div>
+          <h2>Detection script</h2>
+          <p>Intune runs the PowerShell script to check whether the app is installed.</p>
+        </div>
+      </article>
+      <article>
+        <svg class="file-icon" aria-hidden="true"><use href="#source"/></svg>
+        <div>
+          <h2>PSADT source</h2>
+          <p>Reopen the ZIP in EZADT to update the installer and keep your settings.</p>
+        </div>
+      </article>
+    </section>
+
+    <div class="wrap resources">
+      <section id="guides" aria-labelledby="guide-title">
+        <h2 id="guide-title">EZADT guides</h2>
+        <a href="guides/intune-app-packaging/index.html">
+          <svg aria-hidden="true"><use href="#apps"/></svg>Win32 app packaging for Intune
+          <svg aria-hidden="true"><use href="#chevron"/></svg>
+        </a>
+        <a href="guides/exe-to-intunewin/index.html">
+          <svg aria-hidden="true"><use href="#window"/></svg>SumatraPDF EXE and silent arguments
+          <svg aria-hidden="true"><use href="#chevron"/></svg>
+        </a>
+        <a href="guides/msi-to-intunewin/index.html">
+          <svg aria-hidden="true"><use href="#box"/></svg>7-Zip MSI packaging and product codes
+          <svg aria-hidden="true"><use href="#chevron"/></svg>
+        </a>
+        <a href="guides/intune-detection-rules/index.html">
+          <svg aria-hidden="true"><use href="#search"/></svg>Intune detection rules
+          <svg aria-hidden="true"><use href="#chevron"/></svg>
+        </a>
+        <a href="guides/psadt-intune/index.html">
+          <svg aria-hidden="true"><use href="#code"/></svg>PSADT actions and desktop shortcuts
+          <svg aria-hidden="true"><use href="#chevron"/></svg>
+        </a>
+        <a href="guides/intunewinapputil-alternative/index.html">
+          <svg aria-hidden="true"><use href="#desktop"/></svg>EZADT and the Win32 Content Prep Tool
+          <svg aria-hidden="true"><use href="#chevron"/></svg>
+        </a>
+      </section>
+      <section id="questions" aria-labelledby="questions-title">
+        <h2 id="questions-title">Common questions</h2>
+        <details>
+          <summary>Do I need to sign in to Intune?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p><b>No</b>, apps are made here. Sign into the Intune tenant later when you want to upload it.</p>
+        </details>
+        <details>
+          <summary>Do I need to install any tools?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p><b>No</b>, everything you need is included in EZADT and runs directly in your browser.</p>
+        </details>
+        <details>
+          <summary>Which files can I package?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p>MSI and EXE installers, PowerShell scripts and batch files. Keep supporting files in the folders your installer expects.</p>
+        </details>
+        <details>
+          <summary>Can I update an existing package?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p><b>Yes</b>, if you saved the PSADT source ZIP. In <b>Source files</b>, select <b>Open project</b> and choose the ZIP. Select <b>Replace</b> beside the installer, then check the version and detection rule.</p>
+        </details>
+        <details>
+          <summary>Do I need IntuneWinAppUtil.exe?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p><b>No.</b> EZADT creates the .intunewin file directly in your browser. Microsoft’s Win32 Content Prep Tool is a separate way to package the same source files.</p>
+        </details>
+        <details>
+          <summary>Do I need to write a PowerShell script?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p><b>No.</b> EZADT writes the PSAppDeployToolkit deployment script and a separate detection script from your choices. You can inspect both on <b>Download</b>.</p>
+        </details>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <span>By <a href="https://conditionalaccess.uk/">Lewis Barry</a>, Microsoft MVP for Intune</span>
+      <a href="#about" aria-haspopup="dialog">About EZADT</a>
+      <label><input type="checkbox" id="skip" checked>Skip this page next time</label>
+    </div>
+  </footer>
+
+  <dialog id="demo" aria-labelledby="demo-title">
+    <div class="dialog-title">
+      <h2 id="demo-title">SumatraPDF packaging demo</h2>
+      <button aria-label="Close demo" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" poster="../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
+    <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a> or <a href="guides/intune-app-packaging/index.html">read the packaging guide</a>.</p>
+  </dialog>
+  <dialog id="panel" aria-labelledby="panel-title">
+    <div class="dialog-title">
+      <h2 id="panel-title"></h2>
+      <button aria-label="Close panel" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="panel-body"></div>
+    <a href="../../docs/index.html" class="primary start">Create a package</a>
+  </dialog>
+  <template id="about">
+    <p>Lewis Barry, Microsoft MVP for Intune, created the Easy App Deployment Toolkit (EZADT).</p>
+    <p>EZADT uses <a href="https://psappdeploytoolkit.com/">PSAppDeployToolkit</a> to install and remove apps on Windows. The project is independent of Microsoft and PSAppDeployToolkit.</p>
+    <p><a href="https://github.com/Lewis-Barry/EZADT">View source code on GitHub</a></p>
+    <p><a href="https://github.com/Lewis-Barry/EZADT/blob/main/LICENSE">Read the licence</a></p>
+  </template>
+</body>
+</html>

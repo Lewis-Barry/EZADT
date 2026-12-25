@@ -13,7 +13,7 @@ const browser=await chromium.launch()
 const server=preview().listen(0,'127.0.0.1')
 try{
   await once(server,'listening')
-  const base='http://127.0.0.1:'+server.address().port+'/EZADT/'
+  const base='http://127.0.0.1:'+server.address().port+'/packager/'
   const page=await browser.newPage()
   page.setDefaultTimeout(15000)
   const errors=[]
@@ -47,6 +47,7 @@ try{
   assert.equal(await page.locator('main h1').innerText(),'Help')
   const helpText=await page.locator('main').innerText()
   assert.match(helpText,/Logs and troubleshooting/)
+  assert.equal(await page.getByRole('link',{name:/EZADT packaging guides/}).getAttribute('href'),'/#guides')
   assert.doesNotMatch(helpText,/files stay on your device|EZADT uses/i)
   await click('About')
   assert.equal(await page.title(),'About | EZADT')
@@ -78,7 +79,7 @@ try{
   await wordmark.evaluate(img=>img.decode())
   assert.equal(await page.locator('.about-logos').evaluate(el=>getComputedStyle(el).backgroundImage),'none')
   await page.locator('#swapTheme').click()
-  await click('Easy App Deployment Toolkit home')
+  await click('Return to package')
   assert.equal(await page.locator('main h1').innerText(),'Source files')
   async function addInstaller(file){
     const choice=page.waitForEvent('filechooser')
@@ -114,7 +115,15 @@ try{
   assert.equal(await page.locator('#app-Name').inputValue(),'Editor')
   assert.equal(await page.locator('#app-Version').inputValue(),'2.1')
   assert.equal(await page.locator('#packageName').inputValue(),'Editor_2.1_x64')
-  await click('Easy App Deployment Toolkit home')
+  // A cancelled trip to the homepage must leave the current package intact.
+  const home = page.getByRole('link',{name:'Easy App Deployment Toolkit home'})
+  assert.equal(await home.getAttribute('href'),'/#home')
+  let warning
+  page.once('dialog',dialog=>{warning=dialog.type();return dialog.dismiss()})
+  await home.click()
+  assert.equal(warning,'beforeunload')
+  assert.equal(await page.locator('main h1').innerText(),'Package information')
+  await click('Source files')
   await page.getByText('Setup.msi',{exact:true}).waitFor()
   await click('Continue')
   assert.equal(await publisher.inputValue(),'Éditeur')

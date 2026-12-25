@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>PSAppDeployToolkit for Intune with EZADT | 7-Zip desktop shortcut</title>
+  <meta name="description" content="Use EZADT to install 7-Zip, create a shared desktop shortcut and remove it on uninstall. Check the generated PSAppDeployToolkit script before uploading to Intune.">
+  <link rel="icon" href="../../../../docs/assets/ezadt.svg">
+  <script src="../../theme.js"></script>
+  <link rel="stylesheet" href="../../home.css">
+  <link rel="stylesheet" href="../guide.css">
+  <script src="../../icons.js" defer></script>
+  <script src="../../site.js" defer></script>
+  <script src="../guide.js" defer></script>
+</head>
+<body>
+  <header id="top">
+    <a class="home" href="../../index.html#home">
+      <img src="../../../../docs/assets/ezadt.svg" width="32" height="32" alt="">
+      <b>Easy App Deployment Toolkit</b>
+    </a>
+    <small>PSADT 4.1.8</small>
+    <button class="right theme-control" id="swapTheme" aria-label="Switch to dark mode">
+      <svg aria-hidden="true"><use href="#moon"/></svg>
+    </button>
+    <button class="theme-control" id="systemThemeButton" title="Use system theme" aria-label="Use system theme" hidden>
+      <svg aria-hidden="true"><use href="#desktop"/></svg>
+    </button>
+    <a class="help-link" href="../../index.html#guides" aria-label="View help">
+      <svg aria-hidden="true"><use href="#help"/></svg><span>View help</span>
+    </a>
+    <a class="repo-link" href="https://github.com/Lewis-Barry/EZADT" aria-label="View EZADT on GitHub" title="View EZADT on GitHub">
+      <svg aria-hidden="true"><use href="#github"/></svg>
+    </a>
+  </header>
+  <main>
+    <div class="intro">
+      <div class="wrap guide-intro">
+        <div>
+          <a class="back" href="../../index.html#guides"><svg aria-hidden="true"><use href="#chevron"/></svg>EZADT guides</a>
+          <h1>PSADT actions in EZADT</h1>
+          <p>Install 7-Zip and add a File Manager shortcut to the desktop for everyone on the device. EZADT writes the PSAppDeployToolkit (PSADT) script for both steps.</p>
+          <div class="actions">
+            <a class="primary" href="../../../../docs/index.html" target="_blank" rel="noopener" aria-label="Open EZADT in a new tab">
+              <svg aria-hidden="true"><use href="#box"/></svg>Open EZADT
+            </a>
+            <button class="outline" id="watch" aria-haspopup="dialog">
+              <svg aria-hidden="true"><use href="#play"/></svg>Watch demo <span>1:36</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap guide-layout">
+      <nav aria-label="On this page" class="contents">
+        <h2>On this page</h2>
+        <a href="#files">7-Zip installer</a>
+        <a href="#shortcut">Shared desktop shortcut</a>
+        <a href="#removal">Removal and detection</a>
+        <a href="#script-review">Generated deployment script</a>
+        <a href="#update">Test and update</a>
+      </nav>
+      <article>
+        <section id="files">
+          <h2>1. 7-Zip installer</h2>
+          <p>Microsoft’s Win32 Content Prep Tool can package the MSI on its own. To add a desktop shortcut, you need a deployment step after setup. In EZADT, you add that step under <b>After installation</b>.</p>
+          <div class="with-shot">
+            <ol>
+              <li>Get the x64 MSI from <a href="https://www.7-zip.org/download.html">7-Zip</a>. This example uses 26.06 and the default installation folder.</li>
+              <li>In <b>Source files</b>, select <b>Add files</b>, choose <code>7z2606-x64.msi</code> and select <b>Continue</b>.</li>
+              <li>In <b>Package information</b>, shorten <b>Name</b> to <b>7-Zip</b>. Keep <b>System</b> under <b>Install behaviour</b>.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="psadt-source">
+              <a href="../screenshots/psadt-source.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/psadt-source.png" width="2346" height="1026" loading="lazy" alt="7z2606-x64.msi as the target file in EZADT">
+              </a>
+              <figcaption>7-Zip source files in EZADT</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section id="shortcut">
+          <h2>2. Shared desktop shortcut</h2>
+          <div class="with-shot">
+            <ol>
+              <li>In <b>Installation</b>, set <b>Target file</b> to <code>7z2606-x64.msi</code>. Keep <b>Windows Installer</b> as the installation method.</li>
+              <li>Under <b>After installation</b>, select <b>Add action</b> &gt; <b>Create a shortcut</b>.</li>
+              <li>In <b>Shortcut target</b>, enter <code>%ProgramFiles%\7-Zip\7zFM.exe</code>. Check this path against your installation.</li>
+              <li>In <b>Shortcut path</b>, enter <code>%PUBLIC%\Desktop\7-Zip File Manager.lnk</code>.</li>
+              <li>Select <b>Add action</b>. Check the target and shortcut paths under <b>After installation</b>.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="psadt-shortcut">
+              <a href="../screenshots/psadt-shortcut.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/psadt-shortcut.png" width="1150" height="600" loading="lazy" alt="7-Zip File Manager shortcut target and shared desktop path">
+              </a>
+              <figcaption>7-Zip desktop shortcut</figcaption>
+            </figure>
+          </div>
+          <p class="note"><svg aria-hidden="true"><use href="#source"/></svg><span>Choose a shortcut name that only this package uses. The uninstall step below deletes that file from the shared desktop.</span></p>
+        </section>
+
+        <section id="removal">
+          <h2>3. Removal and detection</h2>
+          <p>In <b>Uninstallation</b>, keep <b>MSI product code</b>. The MSI removes 7-Zip. Add a separate action for the shortcut you created.</p>
+          <ol>
+            <li>Under <b>After uninstallation</b>, select <b>Add action</b> &gt; <b>Delete a file</b>.</li>
+            <li>In <b>File to delete</b>, enter <code>%PUBLIC%\Desktop\7-Zip File Manager.lnk</code>. Select <b>Add action</b>.</li>
+            <li>Open <b>Detection</b>. Keep <b>MSI product code</b> and check the version in <b>Detection summary</b>.</li>
+          </ol>
+          <p>EZADT also offers the shortcut as a detection rule. Keep the MSI rule so Intune checks the installed app even if someone deletes the shortcut.</p>
+        </section>
+
+        <section id="script-review">
+          <h2>4. Generated deployment script</h2>
+          <div class="with-shot">
+            <ol>
+              <li>In <b>Package review</b>, check that the shortcut appears after installation and its deletion appears after uninstallation. Select <b>Create package</b>.</li>
+              <li>On <b>Download</b>, expand <b>View deployment script</b>. Find <code>New-ADTShortcut</code> and <code>Remove-ADTFile</code>. Check that both use the same .lnk path.</li>
+              <li>Under <b>Program</b>, copy the generated install and uninstall commands. Intune starts PSADT. PSADT runs setup and the extra steps you chose.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="psadt-review">
+              <a href="../screenshots/psadt-review.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/psadt-review.png" width="2222" height="552" loading="lazy" alt="New-ADTShortcut after the MSI installation in the deployment script">
+              </a>
+              <figcaption>New-ADTShortcut in the PSADT script</figcaption>
+            </figure>
+          </div>
+          <div class="example-command"><b>Install command for the silent example</b><code>Invoke-AppDeployToolkit.exe -DeploymentType Install -DeployMode Silent</code></div>
+          <p>The <b>Detection script</b> download is a separate file that Intune runs to check the result. The deployment script travels inside the .intunewin package.</p>
+        </section>
+
+        <section id="update">
+          <h2>5. Test and update</h2>
+          <p>Follow the <a href="../intune-app-packaging/index.html#upload">Intune upload and test deployment steps</a> on a device without 7-Zip. Sign in as a standard user and open the shortcut. Check that 7-Zip File Manager starts. After uninstallation, check that the app and shortcut are gone.</p>
+          <p>Keep the <b>PSADT source</b> ZIP. For the next release, select <b>Open project</b> in an empty <b>Source files</b> list. Open the ZIP and select <b>Replace</b> beside the MSI. Check the version, product code and shortcut paths before rebuilding.</p>
+          <p class="note"><svg aria-hidden="true"><use href="#search"/></svg><span>If 7-Zip already meets the MSI rule, Intune can report it as installed and skip the new shortcut action.</span></p>
+          <p>EZADT rebuilds the deployment script from your project. It won’t keep changes you make directly to the exported PowerShell file.</p>
+        </section>
+
+        <div class="further-reading">
+          <nav aria-label="More EZADT guides">
+            <h2>More EZADT guides</h2>
+            <ul>
+              <li><a href="../intunewinapputil-alternative/index.html">EZADT and the Win32 Content Prep Tool</a></li>
+              <li><a href="../msi-to-intunewin/index.html">7-Zip MSI packaging and product codes</a></li>
+              <li><a href="../intune-detection-rules/index.html">Intune detection rules</a></li>
+            </ul>
+          </nav>
+          <div>
+            <h2>References</h2>
+            <ul>
+              <li><a href="https://psappdeploytoolkit.com/docs/how-to/deploy-with-intune">PSAppDeployToolkit · Intune deployment</a></li>
+              <li><a href="https://learn.microsoft.com/intune/app-management/deployment/add-win32#step-2-program">Microsoft Learn · Install and uninstall commands</a></li>
+            </ul>
+          </div>
+        </div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <span>By <a href="https://conditionalaccess.uk/">Lewis Barry</a>, Microsoft MVP for Intune</span>
+      <a href="#top">Back to top</a>
+    </div>
+  </footer>
+
+  <dialog id="screenshot-viewer" aria-labelledby="screenshot-title">
+    <div class="dialog-title">
+      <h2 id="screenshot-title"></h2>
+      <button aria-label="Close screenshot" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="screenshot-body"></div>
+  </dialog>
+
+  <dialog id="demo" aria-labelledby="demo-title">
+    <div class="dialog-title">
+      <h2 id="demo-title">SumatraPDF packaging demo</h2>
+      <button aria-label="Close demo" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
+    <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
+  </dialog>
+</body>
+</html>

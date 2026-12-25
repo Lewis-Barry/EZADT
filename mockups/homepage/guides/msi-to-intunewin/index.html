@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>7-Zip MSI to .intunewin with EZADT | Microsoft Intune</title>
+  <meta name="description" content="Package the 7-Zip x64 MSI for Intune in EZADT. Check the MSI properties, choose a detection rule and see which release PSADT will remove.">
+  <link rel="icon" href="../../../../docs/assets/ezadt.svg">
+  <script src="../../theme.js"></script>
+  <link rel="stylesheet" href="../../home.css">
+  <link rel="stylesheet" href="../guide.css">
+  <script src="../../icons.js" defer></script>
+  <script src="../../site.js" defer></script>
+  <script src="../guide.js" defer></script>
+</head>
+<body>
+  <header id="top">
+    <a class="home" href="../../index.html#home">
+      <img src="../../../../docs/assets/ezadt.svg" width="32" height="32" alt="">
+      <b>Easy App Deployment Toolkit</b>
+    </a>
+    <small>PSADT 4.1.8</small>
+    <button class="right theme-control" id="swapTheme" aria-label="Switch to dark mode">
+      <svg aria-hidden="true"><use href="#moon"/></svg>
+    </button>
+    <button class="theme-control" id="systemThemeButton" title="Use system theme" aria-label="Use system theme" hidden>
+      <svg aria-hidden="true"><use href="#desktop"/></svg>
+    </button>
+    <a class="help-link" href="../../index.html#guides" aria-label="View help">
+      <svg aria-hidden="true"><use href="#help"/></svg><span>View help</span>
+    </a>
+    <a class="repo-link" href="https://github.com/Lewis-Barry/EZADT" aria-label="View EZADT on GitHub" title="View EZADT on GitHub">
+      <svg aria-hidden="true"><use href="#github"/></svg>
+    </a>
+  </header>
+  <main>
+    <div class="intro">
+      <div class="wrap guide-intro">
+        <div>
+          <a class="back" href="../../index.html#guides"><svg aria-hidden="true"><use href="#chevron"/></svg>EZADT guides</a>
+          <h1>7-Zip MSI packaging with EZADT</h1>
+          <p>Build an .intunewin file from the 7-Zip installer. Check the MSI options and choose which releases Intune detects and PSADT can remove.</p>
+          <div class="actions">
+            <a class="primary" href="../../../../docs/index.html" target="_blank" rel="noopener" aria-label="Open EZADT in a new tab">
+              <svg aria-hidden="true"><use href="#box"/></svg>Open EZADT
+            </a>
+            <button class="outline" id="watch" aria-haspopup="dialog">
+              <svg aria-hidden="true"><use href="#play"/></svg>Watch demo <span>1:36</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap guide-layout">
+      <nav aria-label="On this page" class="contents">
+        <h2>On this page</h2>
+        <a href="#files">7-Zip MSI details</a>
+        <a href="#properties">Installation properties</a>
+        <a href="#codes">Product and upgrade codes</a>
+        <a href="#review">Removal and package review</a>
+        <a href="#intune">Intune commands</a>
+      </nav>
+      <article>
+        <section id="files">
+          <h2>1. 7-Zip MSI details</h2>
+          <div class="with-shot">
+            <ol>
+              <li>On the <a href="https://www.7-zip.org/download.html">7-Zip download page</a>, choose the <b>.msi</b> for <b>64-bit Windows x64</b>. This guide uses 26.06.</li>
+              <li>In <b>Source files</b>, select <b>Add files</b>. Choose <code>7z2606-x64.msi</code> and select <b>Continue</b>.</li>
+              <li>In <b>Package information</b>, shorten <b>Name</b> from <b>7-Zip 26.06 (x64 edition)</b> to <b>7-Zip</b>. EZADT adds the version and architecture to the filename for you.</li>
+              <li>Keep the publisher, version and architecture from the MSI. Choose <b>System</b> under <b>Install behaviour</b>.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="msi-information">
+              <a href="../screenshots/msi-information.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/msi-information.png" width="1638" height="1004" loading="lazy" alt="7-Zip name, version and publisher from the MSI">
+              </a>
+              <figcaption>7-Zip details from the MSI</figcaption>
+            </figure>
+          </div>
+          <p>Check <b>Package name</b>. For 26.06, it should read <code>7-Zip_26.06.00.0_x64</code>. If your release differs, use its version and codes throughout.</p>
+        </section>
+
+        <section id="properties">
+          <h2>2. Installation properties</h2>
+          <p>In <b>Installation</b>, keep <b>Windows Installer</b>. Check the filename in the command preview.</p>
+          <div class="example-command"><b>Installation inside the package</b><code>msiexec /i "7z2606-x64.msi" REBOOT=ReallySuppress /QN</code></div>
+          <p>PSAppDeployToolkit (PSADT) supplies the quiet and restart options. Leave <b>Installation arguments</b> empty for the default 7-Zip installation.</p>
+          <div class="with-shot">
+            <ol>
+              <li>Expand <b>Advanced installation settings</b> and select <b>Scan Local File</b>.</li>
+              <li>Under <b>Features</b>, keep <b>Program</b>, <b>Complete</b> and <b>LanguageFiles</b> selected.</li>
+              <li>Under <b>Properties</b>, leave <b>ALLUSERS</b> and <b>INSTALLDIR</b> unchecked.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="msi-scan">
+              <a href="../screenshots/msi-scan.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/msi-scan.png" width="1918" height="1102" loading="lazy" alt="7-Zip features and properties found by Scan Local File">
+              </a>
+              <figcaption>7-Zip installation defaults</figcaption>
+            </figure>
+          </div>
+          <p>If you change the feature selection, check that <code>ADDLOCAL</code> in <b>Installation arguments</b> lists every feature you need.</p>
+          <p class="note"><svg aria-hidden="true"><use href="#search"/></svg><span><b>Value required</b> beside <b>INSTALLDIR</b> only applies if you select it. Leave it unchecked to use 7-Zip’s default folder.</span></p>
+        </section>
+
+        <section id="codes">
+          <h2>3. Product and upgrade codes</h2>
+          <p>Open <b>Detection</b>. Keep <b>MSI product code</b> for this package and check the code EZADT read from <code>7z2606-x64.msi</code>.</p>
+          <div class="example-command"><b>7-Zip 26.06 x64 product code</b><code>{23170F69-40C1-2702-2606-000001000000}</code></div>
+          <table>
+            <caption>MSI identity in EZADT</caption>
+            <thead><tr><th scope="col">EZADT setting</th><th scope="col">MSI product code</th><th scope="col">MSI upgrade code</th></tr></thead>
+            <tbody>
+              <tr>
+                <th scope="row">Detection</th>
+                <td data-type="MSI product code"><span>Checks one product code and the version rule. A new product code won’t match.</span></td>
+                <td data-type="MSI upgrade code"><span>Looks for a related release with the same upgrade code. Check publisher, edition, account, registry view and version.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Uninstallation</th>
+                <td data-type="MSI product code"><span>PSADT targets the selected product code.</span></td>
+                <td data-type="MSI upgrade code"><span>With <b>Matching MSI release</b>, PSADT finds one matching release. It stops if more than one qualifies.</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <p>The <a href="../intune-detection-rules/index.html#msi-example">7-Zip 23.01 and 26.06 x64 MSIs</a> have different product codes. Both use the same upgrade code.</p>
+          <div class="example-command"><b>Shared x64 upgrade code</b><code>{23170F69-40C1-2702-0000-000004000000}</code></div>
+          <p>To include future releases that keep this upgrade code, choose <b>MSI upgrade code</b>. Check that <b>Installed publisher</b> shows <b>Igor Pavlov</b>. Set <b>Version comparison</b> to <b>This version or newer</b> and keep <b>26.06.00.0</b> as the minimum.</p>
+          <p class="note"><svg aria-hidden="true"><use href="#box"/></svg><span>With <b>Matching MSI release</b>, PSADT can remove a newer 7-Zip release. Keep <b>MSI product code</b> if you only want to remove the product above.</span></p>
+        </section>
+
+        <section id="review">
+          <h2>4. Removal and package review</h2>
+          <div class="with-shot">
+            <ol>
+              <li>Read the <b>Detection summary</b>. If you chose the upgrade code, use <b>Edition text</b> to narrow the match to a phrase in the installed name, such as <b>x64 edition</b>.</li>
+              <li>Return to <b>Uninstallation</b>. Check whether <b>Uninstall method</b> shows <b>MSI product code</b> or <b>Matching MSI release</b>.</li>
+              <li>In <b>Package review</b>, check <b>Detection</b> and <b>Uninstallation</b> together. Select <b>Create package</b>.</li>
+            </ol>
+            <figure class="screenshot" data-screenshot="msi-family">
+              <a href="../screenshots/msi-family.png">
+                <span>Enlarge</span>
+                <img src="../screenshots/msi-family.png" width="2342" height="782" loading="lazy" alt="Matching MSI release as the uninstall method">
+              </a>
+              <figcaption>Matching MSI release</figcaption>
+            </figure>
+          </div>
+          <p>If the upgrade code option is missing, check the base MSI. EZADT needs both product and upgrade codes. Changing the target file resets the rule.</p>
+        </section>
+
+        <section id="intune">
+          <h2>5. Intune commands</h2>
+          <p>With <a href="../intunewinapputil-alternative/index.html#commands">Microsoft’s Win32 Content Prep Tool</a>, you can package the MSI directly. In an EZADT package, Intune starts PSADT and PSADT runs the MSI. Copy both commands from <b>Download</b> &gt; <b>Program</b>.</p>
+          <div class="example-command"><b>Install command</b><code>Invoke-AppDeployToolkit.exe -DeploymentType Install -DeployMode Silent</code></div>
+          <div class="example-command"><b>Uninstall command</b><code>Invoke-AppDeployToolkit.exe -DeploymentType Uninstall -DeployMode Silent</code></div>
+          <p>Upload <code>7-Zip_26.06.00.0_x64.intunewin</code> to Intune. Under <b>Detection rules</b>, choose <b>Use a custom detection script</b> and upload <code>Detect-7-Zip_26.06.00.0_x64.ps1</code>. Follow the <a href="../intune-app-packaging/index.html#upload">Intune upload and test deployment steps</a>.</p>
+          <p>Keep the PSADT source ZIP. For the next release, select <b>Open project</b> in an empty <b>Source files</b> list and use <b>Replace</b> beside the MSI. Check the codes, version and any transforms before rebuilding.</p>
+        </section>
+
+        <div class="further-reading">
+          <nav aria-label="More EZADT guides">
+            <h2>More EZADT guides</h2>
+            <ul>
+              <li><a href="../intune-detection-rules/index.html">Intune detection rules</a></li>
+              <li><a href="../psadt-intune/index.html">PSADT actions and desktop shortcuts</a></li>
+              <li><a href="../intune-app-packaging/index.html">Win32 app packaging for Intune</a></li>
+            </ul>
+          </nav>
+          <div>
+            <h2>References</h2>
+            <ul>
+              <li><a href="https://learn.microsoft.com/windows/win32/msi/productcode">Microsoft Learn · ProductCode</a></li>
+              <li><a href="https://learn.microsoft.com/windows/win32/msi/using-an-upgradecode">Microsoft Learn · UpgradeCode</a></li>
+              <li><a href="https://learn.microsoft.com/intune/app-management/deployment/create-win32-package">Microsoft Learn · Win32 Content Prep Tool</a></li>
+            </ul>
+          </div>
+        </div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <span>By <a href="https://conditionalaccess.uk/">Lewis Barry</a>, Microsoft MVP for Intune</span>
+      <a href="#top">Back to top</a>
+    </div>
+  </footer>
+
+  <dialog id="screenshot-viewer" aria-labelledby="screenshot-title">
+    <div class="dialog-title">
+      <h2 id="screenshot-title"></h2>
+      <button aria-label="Close screenshot" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="screenshot-body"></div>
+  </dialog>
+
+  <dialog id="demo" aria-labelledby="demo-title">
+    <div class="dialog-title">
+      <h2 id="demo-title">SumatraPDF packaging demo</h2>
+      <button aria-label="Close demo" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" poster="../../../../docs/assets/ezadt-demo.jpg" aria-label="SumatraPDF packaging in EZADT"></video>
+    <p hidden role="alert">The video couldn’t load. <a href="https://images.conditionalaccess.uk/ezadt-demo.mp4">Open the demo in your browser</a>.</p>
+  </dialog>
+</body>
+</html>

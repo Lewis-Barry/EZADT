@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://ezadt.app/</loc></url>
+  <url><loc>https://ezadt.app/packager/</loc></url>
+  <url><loc>https://ezadt.app/guides/intune-app-packaging/</loc></url>
+  <url><loc>https://ezadt.app/guides/exe-to-intunewin/</loc></url>
+  <url><loc>https://ezadt.app/guides/msi-to-intunewin/</loc></url>
+  <url><loc>https://ezadt.app/guides/intune-detection-rules/</loc></url>
+  <url><loc>https://ezadt.app/guides/psadt-intune/</loc></url>
+  <url><loc>https://ezadt.app/guides/intunewinapputil-alternative/</loc></url>
 </urlset>

@@ -95,13 +95,21 @@ Repeat with a previous version and a newer release. Test any MST and MSP on both
 
 ## GitHub Pages
 
-Run `node preview.cjs` and open the URL it prints. The server uses port 4173 when available. The wizard includes its assets and workers. The project path matches GitHub Pages.
+Run `node preview.cjs` and open the local URL it prints. Restart the server after edits. The homepage is at `/`, the standalone wizard is at `/packager/` and each guide has a URL under `/guides/`. Open `/#home` to change the return preference or `/#guides` to see the guides.
 
-The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git and runs the packaging, Chromium and Windows PowerShell tests on pull requests and pushes to `main` that affect the app, tests or workflow. A push to `main` that changes those files publishes the site as soon as the checks pass. The workflow stages `index.html`, which includes the app assets, with `robots.txt`, `sitemap.xml` and the link preview image. Keep installers and generated packages out of the repository.
+Edit the homepage and guides in `mockups/homepage/`. These files use local paths and `noindex` for direct file previews. Run `node packaging/site.cjs` to stage the public site in `_site/`. The build rewrites local links, replaces `noindex` with page metadata and includes the screenshots used by the guides. Add each new guide to the homepage and [sitemap](sitemap.xml). Keep installers and generated packages out of the repository.
+
+The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git, stages the site and runs the site, packaging, Chromium and Windows PowerShell tests. Only runs on `main` can deploy.
 
 1. Once the workflow is on `main`, open **Settings > Pages** and choose **GitHub Actions** as the source. A branch source has its own automatic publishing rules.
 2. Push to `main`. To publish without a new commit, open **Actions > GitHub Pages** and select **Run workflow** on `main`.
 3. Open the deployment URL. Build a test package and compare the package SHA-256 with the settings download.
+
+### Search and analytics
+
+Matomo uses site 6 on `ezadt.app`. Local previews, saved copies and automatic homepage redirects skip tracking.
+
+For an existing verified Search Console property, keep the current verification method. For HTML tag verification of `https://ezadt.app/`, set the GitHub Actions repository variable `GOOGLE_SITE_VERIFICATION` to the tag’s `content` value. The build adds the tag to the homepage. After deployment, verify ownership if needed, submit `https://ezadt.app/sitemap.xml` and inspect the homepage and Win32 guide in Search Console. Use the **Performance** report to compare queries and landing pages.
 
 ## Development
 
@@ -109,17 +117,18 @@ Edit `packaging/wizard.html` and `packaging/wizard.js` for the wizard. Shared de
 
 ```sh
 node packaging/build.mjs
-node --test tests/package.test.mjs
+node --test tests/*.test.mjs
 LARGE=1 node --test tests/package.test.mjs
 ```
 
 The PowerShell test runs when `pwsh` is on PATH or `PWSH` points to a PowerShell executable. It parses the generated scripts, checks file detection and uses stand-ins for installation and removal. On Windows it also queries the Windows Installer COM API. It never runs an installer.
 
-The Chromium tests start a local server, open the wizard and check the downloads. Run them from the repository root.
+The Chromium tests start a local server and check the public pages, wizard and downloads. Run them from the repository root.
 
 ```sh
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
+node tests/site-browser.mjs
 node tests/browser.mjs
 node tests/lifecycle-browser.mjs
 node tests/scan-browser.mjs
