@@ -105,6 +105,7 @@ main {flex: 1}
 .hero-copy {padding-block: 40px; z-index: 1}
 h1 {margin: 0; font-size: clamp(36px, 3.3vw, 46px); line-height: 1.18; letter-spacing: -1.45px; color: #1b2838}
 [data-theme=dark] h1 {color: var(--text)}
+.hero-copy h1 {font-size: clamp(32px, 3.1vw, 42px); text-wrap: pretty}
 .hero-copy p {font-size: 18px; line-height: 1.55; margin: 14px 0 24px; max-width: 520px; text-wrap: pretty}
 .illustration {width: 106%; margin-left: -2%; height: auto; display: block}
 .actions, .assurances, .assurances span, a.primary {display: flex; align-items: center}
@@ -189,6 +190,7 @@ dialog::backdrop {background: rgb(8 21 38 / 42%)}
   .help-link span {display: none}
   .help-link {padding: 6px}
   h1 {font-size: 33px; letter-spacing: -1px}
+  .hero-copy h1 {font-size: 31px}
   .actions {gap: 10px}
   .actions > * {padding: 6px 12px}
   .assurances {gap: 8px 14px; margin-top: 20px}
