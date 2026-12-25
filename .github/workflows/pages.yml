@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/pages.yml'
       - 'packaging/**'
+      - 'mockups/homepage/**'
       - 'tests/**'
       - 'preview.cjs'
       - 'docs/index.html'
@@ -33,19 +34,20 @@ jobs:
         run: |
           node packaging/build.mjs
           git diff --exit-code -- docs/index.html
-      - name: Test the wizard
+      - name: Stage the homepage, guides and packager
+        env:
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
+        run: node packaging/site.cjs
+      - name: Test the public site and wizard
         run: node --test tests/*.test.mjs
       - name: Verify the wizard and downloads in Chromium
         run: |
           npm install --no-save --package-lock=false playwright@1.66.1
           npx playwright install --with-deps chromium
+          node tests/site-browser.mjs
           node tests/browser.mjs
           node tests/lifecycle-browser.mjs
           node tests/scan-browser.mjs
-      - name: Stage the standalone app
-        run: |
-          mkdir _site
-          cp docs/index.html docs/robots.txt docs/sitemap.xml docs/assets/social-card.png _site/
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main'
         with:

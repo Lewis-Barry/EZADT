@@ -4,6 +4,17 @@ const toggle = find('#swapTheme')
 const reset = find('#systemThemeButton')
 const dark = () => document.documentElement.dataset.theme === 'dark'
 
+const storageKey = 'ezadt.skipHomepage'
+function homepageChoice() {
+  try { return localStorage.getItem(storageKey) }
+  catch { find('#skip')?.closest('label').setAttribute('hidden', '') }
+}
+
+function rememberHomepageChoice(value) {
+  try { localStorage.setItem(storageKey, String(value)) }
+  catch { find('#skip')?.closest('label').setAttribute('hidden', '') }
+}
+
 function updateThemeControls() {
   toggle.title = dark() ? 'Switch to light mode' : 'Switch to dark mode'
   toggle.setAttribute('aria-label', toggle.title)

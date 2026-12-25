@@ -13,7 +13,7 @@ const browser=await chromium.launch()
 const server=preview().listen(0,'127.0.0.1')
 try{
   await once(server,'listening')
-  const base='http://127.0.0.1:'+server.address().port+'/EZADT/'
+  const base='http://127.0.0.1:'+server.address().port+'/packager/'
   const page=await browser.newPage()
   page.setDefaultTimeout(15000)
   const errors=[]
@@ -47,6 +47,7 @@ try{
   assert.equal(await page.locator('main h1').innerText(),'Help')
   const helpText=await page.locator('main').innerText()
   assert.match(helpText,/Logs and troubleshooting/)
+  assert.equal(await page.getByRole('link',{name:/EZADT packaging guides/}).getAttribute('href'),'/#guides')
   assert.doesNotMatch(helpText,/files stay on your device|EZADT uses/i)
   await click('About')
   assert.equal(await page.title(),'About | EZADT')

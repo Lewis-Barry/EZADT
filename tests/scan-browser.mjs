@@ -17,7 +17,7 @@ const browser=await chromium.launch()
 const server=preview().listen(0,'127.0.0.1')
 try{
   await once(server,'listening')
-  const url='http://127.0.0.1:'+server.address().port+'/EZADT/index.html'
+  const url='http://127.0.0.1:'+server.address().port+'/packager/'
   const page=await browser.newPage({viewport:{width:1366,height:768}})
   page.setDefaultTimeout(10000)
   const errors=[]

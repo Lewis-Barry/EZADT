@@ -23,6 +23,7 @@ if(!psadt.includes("const PSADT_SHA256 = '"+digest+"'"))throw Error('Unexpected 
 const wordmark=theme=>readFileSync(file(`../docs/assets/psadt-${theme}-navheader.png`),'base64');
 const logo=readFileSync(file('../docs/assets/ezadt.svg'),'base64');
 const wizard=base
+  .replace('/*ANALYTICS*/',()=>read('analytics.js'))
   .replaceAll('/*EZADT LOGO*/',()=>logo)
   .replace('/*PSADT LIGHT*/',()=>wordmark('light'))
   .replace('/*PSADT DARK*/',()=>wordmark('dark'))
