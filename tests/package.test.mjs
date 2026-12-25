@@ -131,7 +131,7 @@ function runWizard(setup,source=s=>s){
     querySelector(key){if(!nodes.has(key))nodes.set(key,{remove(){nodes.delete(key)}});return nodes.get(key);}
   };
   return runInNewContext(source(wizardSource)+fixtureSetup+'\n'+setup,
-    {...shared,clearTimeout,setTimeout,document,item,sampleEntries,preference:'system',systemTheme:{addEventListener(){}}});
+    {...shared,clearTimeout,setTimeout,document,location:{protocol:'https:'},item,sampleEntries,preference:'system',systemTheme:{addEventListener(){}}});
 }
 function wizard(setup='loadFixture()'){
   return runWizard(setup+'\n;({entries:sourceEntries(),settings:deploymentOptions(),issues:downloadIssues(),detection:scriptText(),name:packageName(),report:downloadIssues().length?null:settingsText("checksum")})')
