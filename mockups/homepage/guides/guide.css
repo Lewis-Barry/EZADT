@@ -1,31 +1,12 @@
 .guide-intro {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 30%;
+  display: flex;
   align-items: center;
   gap: 5%;
   padding-block: 30px 34px;
 }
-.guide-intro img {width: 100%; height: auto}
-.guide-intro:has(.sample) {grid-template-columns: minmax(0, 1fr) 38%; gap: 4%}
-.sample {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  box-shadow: 0 4px 16px #07396012, 0 1px 3px #07396014;
-  padding: 16px 20px;
-  overflow-wrap: anywhere;
-}
-.sample-title {display: flex; gap: 10px; align-items: center; font-size: 17px; font-weight: 600}
-.sample-title svg {width: 26px; height: 26px; color: var(--link)}
-.sample dl {margin: 10px 0 0}
-.sample dl > div {padding: 10px 0; border-top: 1px solid var(--line)}
-.sample dl > div:last-child {padding-bottom: 2px}
-.sample dl:not(.file-list) > div {display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 12px}
-.sample dl:not(.file-list) dt {color: var(--muted)}
-.sample dd {margin: 0; font-weight: 600}
-.sample code {font-size: 13px; background: none; padding: 0}
+.guide-intro img {flex: none; width: 30%; height: auto}
 .guide-intro h1 {font-size: clamp(32px, 3vw, 40px); letter-spacing: -1px; text-wrap: balance}
-.guide-intro p {font-size: 17px; line-height: 1.5; max-width: 620px; margin: 12px 0 21px; text-wrap: pretty}
+.guide-intro p {font-size: 17px; line-height: 1.5; max-width: 720px; margin: 12px 0 21px; text-wrap: pretty}
 .back {display: inline-flex; align-items: center; gap: 6px; margin: 0 0 16px -3px}
 .back svg {width: 16px; height: 16px; transform: rotate(180deg)}
 .guide-layout {
@@ -117,8 +98,6 @@ td {width: 40.5%}
 .file-list {margin: 0}
 .file-list div {display: grid; grid-template-columns: 156px minmax(0, 1fr); gap: 10px; align-items: center}
 article .file-list div + div {margin-top: 10px}
-.sample .file-list div {grid-template-columns: minmax(0, 1fr); gap: 2px}
-.sample .file-list dd {padding-left: 32px}
 .file-list dt {display: flex; align-items: center; gap: 9px; font-weight: 600; color: var(--text)}
 .file-list svg {width: 23px; height: 23px; align-self: center}
 .file-list dd {margin: 0}
@@ -147,7 +126,8 @@ article .note + p {margin-top: 14px}
   .contents {position: static; max-height: none; display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 28px}
   .contents h2 {grid-column: 1 / -1; margin: 0 0 6px}
   .contents a, .contents [aria-current] {border: none; color: var(--link); font-weight: 400; background: transparent; padding: 7px 8px 7px 0}
-  .guide-intro {grid-template-columns: minmax(0, 1fr) 27%; gap: 2%}
+  .guide-intro {gap: 2%}
+  .guide-intro img {width: 27%}
 }
 @media (max-width: 750px) {
   .guide-intro {display: block; padding-block: 25px 28px}
@@ -155,7 +135,6 @@ article .note + p {margin-top: 14px}
   .guide-intro p {font-size: 16px}
   .with-shot {display: block}
   .screenshot {margin-top: 18px}
-  .sample {margin-top: 22px; padding: 14px 16px}
   article h2 {font-size: 22px}
   article section + section {margin-top: 24px; padding-top: 24px}
   article section {scroll-margin-top: 12px}
