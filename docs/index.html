@@ -1006,16 +1006,24 @@ function validSegment(segment) {
     !/[\\\/:*?"<>|\x00-\x1f\ufffe\uffff]|[. ]$|[\ud800-\udfff]/u.test(segment) &&
     !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:[ .]|$)/i.test(segment);
 }
+// NTFS compares one character at a time, so ß and SS stay separate.
+const windowsKey = path => path.normalize('NFC').replace(/./gs, c => {
+  const lower = c.toLowerCase();
+  return lower.toUpperCase() === c.toUpperCase() ? lower : c;
+});
+// The package stores source files under Files/, which takes six characters of the path.
 function checkFiles(entries,wrapped=false) {
   if (!entries.length) throw Error('Add a file or choose a folder.');
   if (entries.length > MAX_FILES + (wrapped?256:0)) throw Error('Choose up to 4,000 files.');
   const paths = new Set(), folders = new Set();
   let size = 0;
   for (const {path, file} of entries) {
-    if (!path.split('/').every(validSegment) || path.length > 1024)
+    if (!path.split('/').every(validSegment) || path.length > (wrapped?1024:1018))
       throw Error('Rename this file or shorten its Windows path. ' + path);
     if (!(file instanceof Blob)) throw Error('Choose the source files again.');
-    const key = path.normalize('NFC').toUpperCase();
+    // ZIP32 stores each size in 32 bits. A larger file would record the wrong size.
+    if (file.size > 0xffffffff) throw Error('This file is over 4 GB. Remove it or use the Microsoft Win32 Content Prep Tool. ' + path);
+    const key = windowsKey(path);
     if (paths.has(key) || folders.has(key)) throw Error('Two items share a Windows path. Rename one of them. ' + path);
     for (let i = key.indexOf('/'); i >= 0; i = key.indexOf('/', i + 1)) {
       const parent = key.slice(0, i);
@@ -1033,9 +1041,10 @@ function checkSetup(entries, setup) {
   if (!entry.file.size) throw Error('The setup file is empty. Choose a different file.');
   return entry;
 }
+// Detect-<name>.ps1 and <name>-Intune.txt add 11 characters, and Windows allows 255.
 function outputName(name) {
   const base = name.trim().replace(/(?:\.intunewin)+$/i, '');
-  if (!validSegment(base) || base.length > 245) throw Error('Enter a valid Windows filename without a folder path.');
+  if (!validSegment(base) || base.length > 244) throw Error('Enter a valid Windows filename without a folder path.');
   return base + '.intunewin';
 }
 function chooseSetup(entries) {
@@ -1438,7 +1447,8 @@ async function readArchive(file){
 // fflate is included locally in the worker. All encryption uses Web Crypto.
 'use strict';
 const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
-const xmlEscape = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+// XML 1.0 forbids most control characters, even when escaped.
+const xmlEscape = value => value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
   .replaceAll('"','&quot;').replaceAll("'",'&apos;');
 function packageXml(setup, size, fields, appName) {
   const name = xmlEscape(appName?.trim() || setup.split('/').pop());
@@ -1560,16 +1570,24 @@ function validSegment(segment) {
     !/[\\\/:*?"<>|\x00-\x1f\ufffe\uffff]|[. ]$|[\ud800-\udfff]/u.test(segment) &&
     !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:[ .]|$)/i.test(segment);
 }
+// NTFS compares one character at a time, so ß and SS stay separate.
+const windowsKey = path => path.normalize('NFC').replace(/./gs, c => {
+  const lower = c.toLowerCase();
+  return lower.toUpperCase() === c.toUpperCase() ? lower : c;
+});
+// The package stores source files under Files/, which takes six characters of the path.
 function checkFiles(entries,wrapped=false) {
   if (!entries.length) throw Error('Add a file or choose a folder.');
   if (entries.length > MAX_FILES + (wrapped?256:0)) throw Error('Choose up to 4,000 files.');
   const paths = new Set(), folders = new Set();
   let size = 0;
   for (const {path, file} of entries) {
-    if (!path.split('/').every(validSegment) || path.length > 1024)
+    if (!path.split('/').every(validSegment) || path.length > (wrapped?1024:1018))
       throw Error('Rename this file or shorten its Windows path. ' + path);
     if (!(file instanceof Blob)) throw Error('Choose the source files again.');
-    const key = path.normalize('NFC').toUpperCase();
+    // ZIP32 stores each size in 32 bits. A larger file would record the wrong size.
+    if (file.size > 0xffffffff) throw Error('This file is over 4 GB. Remove it or use the Microsoft Win32 Content Prep Tool. ' + path);
+    const key = windowsKey(path);
     if (paths.has(key) || folders.has(key)) throw Error('Two items share a Windows path. Rename one of them. ' + path);
     for (let i = key.indexOf('/'); i >= 0; i = key.indexOf('/', i + 1)) {
       const parent = key.slice(0, i);
@@ -1587,9 +1605,10 @@ function checkSetup(entries, setup) {
   if (!entry.file.size) throw Error('The setup file is empty. Choose a different file.');
   return entry;
 }
+// Detect-<name>.ps1 and <name>-Intune.txt add 11 characters, and Windows allows 255.
 function outputName(name) {
   const base = name.trim().replace(/(?:\.intunewin)+$/i, '');
-  if (!validSegment(base) || base.length > 245) throw Error('Enter a valid Windows filename without a folder path.');
+  if (!validSegment(base) || base.length > 244) throw Error('Enter a valid Windows filename without a folder path.');
   return base + '.intunewin';
 }
 function chooseSetup(entries) {
@@ -1888,6 +1907,9 @@ function scriptIssue(source){
   const text=source.trim(),open=[]
   const comment=/<#[\s\S]*?#>|(?<![^\s;(){}|&,])#[^\r\n]*/y
   const literal=/@['\u2018-\u201b][ \t]*\r?\n(?:[\s\S]*?\n)?['\u2018-\u201b]@|@["\u201c-\u201e][ \t]*\r?\n(?:[\s\S]*?\n)?["\u201c-\u201e]@|['\u2018-\u201b](?:[^'\u2018-\u201b]|['\u2018-\u201b]{2})*['\u2018-\u201b]|\$\{[^}]*\}|`[\s\S]|(?<=\s)--%[^\r\n]*/y
+  const unclosed=/@['"\u2018-\u201b\u201c-\u201e][ \t]*\r?\n/y
+  // Elsewhere, such as in C:\a[1, a square bracket is ordinary text.
+  const index=/(?<=(?:^|[=({[;,|\n])\s*|\$\w+(?:[:.]\w+)*|[)\]])\[/y
   const quoted=/(?:[^"\u201c-\u201e`$]|`[\s\S]|["\u201c-\u201e]{2}|\$(?!\())*/y
   let i=0,last=''
   const skip=pattern=>{
@@ -1906,11 +1928,14 @@ function scriptIssue(source){
     }
     if(skip(comment))continue
     if(skip(literal)){last='';continue}
+    if(skip(unclosed))return scriptError
+    if(skip(index)){open.push(']');last='[';continue}
     const c=text[i]
     if(/['\u2018-\u201b]/.test(c)||text.startsWith('<#',i)||/[)}]/.test(c)&&open.pop()!==c)return scriptError
     if(/["\u201c-\u201e]/.test(c))open.push('"')
     else if(c==='(')open.push(')')
     else if(c==='{')open.push('}')
+    else if(c===']'&&open.at(-1)===c)open.pop()
     if(c.trim())last=c
     i++
   }
@@ -1978,17 +2003,20 @@ function buildSignature(){
   return JSON.stringify([sourceRevision,primary,projectSettings(),deploymentOptions(),scriptText(),intuneSettings(),returnCodeRows()])
 }
 
+// Windows ignores case in registry names and paths, and HKLM:\ means HKLM\.
+const markerKey=s=>s.replace(':\\','\\').toLowerCase()
 function detectedMarker(){
   if(!draft()||patched())return
-  const key=s=>s.replace(':\\','\\').toLowerCase()
+  const key=markerKey
   return draft().stages[1].items.findLast(a=>
     (values['Detection method']===methods[5]&&a.kind==='set'&&key(a.key)===key(values['Registry key'].trim())&&
       a.name.toLowerCase()===values['Value name'].toLowerCase()&&registryView()==='Native')||
     (values['Detection method']===methods[3]&&a.kind==='shortcut'&&key(a.path)===key(values['File or folder path'])))
 }
 function needsCleanup(marker){
+  const same=(a,b)=>markerKey(a)===markerKey(b)
   return !draft().stages[3].items.some(a=>marker.kind==='set'?
-    a.kind==='unset'&&a.key===marker.key&&a.name===marker.name:a.kind==='delete'&&a.path===marker.path)
+    a.kind==='unset'&&same(a.key,marker.key)&&same(a.name,marker.name):a.kind==='delete'&&same(a.path,marker.path))
 }
 // A package-owned marker must not mask an app that was removed separately.
 function markerOwner(){
@@ -2343,6 +2371,11 @@ function mapProjectFiles(d,map){
     delete r.previousExecutable
   }
 }
+// A transform or patch replaced with another file type is no longer one.
+function dropReplaced(d,path){
+  if(d.transform!=null&&extension(path(d.transform))!=='mst')d.transform=null
+  if(d.patch!=null&&extension(path(d.patch))!=='msp')d.patch=null
+}
 // Projects store the names and choices shown on screen. Raise the format whenever a
 // saved setting is added, removed or reworded, and list renames and removals below.
 // The default for a new setting must build the same package as before it existed.
@@ -2443,6 +2476,8 @@ function validateProject(p,items){
     check(paths.has(path))
     return paths.get(path)
   })
+  // Only the MSI method uses these. Earlier versions could save another file type under a different method.
+  if(d.method!=='msi')dropReplaced(d,i=>items[i].path)
   check(d.transform===null||extension(items[d.transform].path)==='mst')
   check(d.patch===null||extension(items[d.patch].path)==='msp')
   check(record(p.ux)&&Object.keys(p.ux).length===Object.keys(defaultUX).length)
@@ -2587,6 +2622,7 @@ function replaceSource(i,file){
     files[i]=path
     sizes[i]=fileSize(file)
     sourceFiles[i]=file
+    for(const other of drafts.values())dropReplaced(other,n=>files[n])
     sourceRevision++
     if(i===primary){
       delete d.digest
@@ -4151,7 +4187,7 @@ function powerShellCommand(){
   const join=' `\n    '
   return ['Start-ADTProcess -FilePath "'+launch.executable+'"',
     '-WorkingDirectory '+launch.workingDirectory,
-    "-ArgumentList '"+launch.arguments.replaceAll("'","''")+"'"].join(join)
+    '-ArgumentList '+psLiteral(launch.arguments)].join(join)
 }
 function powerShellSummary(){
   const ps=draft().ps
@@ -4389,7 +4425,7 @@ function removeCommand(options){
     return Object.values(installedAppUninstall({scope:values['Install behaviour'],key:removeKey(),name:removeName(),vendor:removeVendor(),nsis:nsisApp()})).join('\n')
   }
   if(choice===4)return expandFileTemplate(removalTemplate().trim())
-  if(choice===5)return "Remove-ADTFile -LiteralPath '"+(r.path??copiedPath()).replaceAll("'","''")+"'"
+  if(choice===5)return 'Remove-ADTFile -LiteralPath '+psLiteral(r.path??copiedPath())
   if(choice===2)return executableRemoval(r.files[2],r.args[2]||'')
   const path='".\\'+files[r.files[choice]]+'"'
   const ps=powerShellRemoval()
@@ -4420,7 +4456,6 @@ function removalPreview(){
 }
 function uninstallation(){
   if(!draft())return go('Choose target file',2,'link')
-  syncRemoval()
   const r=removal(),choice=r.choice
   let html=targetSelect('removeMethod',removalMethods.map((x,i)=>[i,i===0&&familyRule()?'Matching MSI release':x]),choice)
   if(choice===0){
@@ -5276,6 +5311,8 @@ function show(n){
   if(job)clearBuild()
   if(n<8)packageStep=n
   syncSuggestedRule()
+  // Refresh the removal fields before comparing builds, or opening Uninstallation would change the package.
+  if(draft())syncRemoval()
   if(method()==='copy'&&[2,3,4,6,7].includes(n))readCopyHash()
   if(downloads&&(!draft()||downloadIssues().length||buildSignature()!==downloads.signature))clearBuild()
   page=n

@@ -150,6 +150,9 @@ function scriptIssue(source){
   const text=source.trim(),open=[]
   const comment=/<#[\s\S]*?#>|(?<![^\s;(){}|&,])#[^\r\n]*/y
   const literal=/@['\u2018-\u201b][ \t]*\r?\n(?:[\s\S]*?\n)?['\u2018-\u201b]@|@["\u201c-\u201e][ \t]*\r?\n(?:[\s\S]*?\n)?["\u201c-\u201e]@|['\u2018-\u201b](?:[^'\u2018-\u201b]|['\u2018-\u201b]{2})*['\u2018-\u201b]|\$\{[^}]*\}|`[\s\S]|(?<=\s)--%[^\r\n]*/y
+  const unclosed=/@['"\u2018-\u201b\u201c-\u201e][ \t]*\r?\n/y
+  // Elsewhere, such as in C:\a[1, a square bracket is ordinary text.
+  const index=/(?<=(?:^|[=({[;,|\n])\s*|\$\w+(?:[:.]\w+)*|[)\]])\[/y
   const quoted=/(?:[^"\u201c-\u201e`$]|`[\s\S]|["\u201c-\u201e]{2}|\$(?!\())*/y
   let i=0,last=''
   const skip=pattern=>{
@@ -168,11 +171,14 @@ function scriptIssue(source){
     }
     if(skip(comment))continue
     if(skip(literal)){last='';continue}
+    if(skip(unclosed))return scriptError
+    if(skip(index)){open.push(']');last='[';continue}
     const c=text[i]
     if(/['\u2018-\u201b]/.test(c)||text.startsWith('<#',i)||/[)}]/.test(c)&&open.pop()!==c)return scriptError
     if(/["\u201c-\u201e]/.test(c))open.push('"')
     else if(c==='(')open.push(')')
     else if(c==='{')open.push('}')
+    else if(c===']'&&open.at(-1)===c)open.pop()
     if(c.trim())last=c
     i++
   }
@@ -240,17 +246,20 @@ function buildSignature(){
   return JSON.stringify([sourceRevision,primary,projectSettings(),deploymentOptions(),scriptText(),intuneSettings(),returnCodeRows()])
 }
 
+// Windows ignores case in registry names and paths, and HKLM:\ means HKLM\.
+const markerKey=s=>s.replace(':\\','\\').toLowerCase()
 function detectedMarker(){
   if(!draft()||patched())return
-  const key=s=>s.replace(':\\','\\').toLowerCase()
+  const key=markerKey
   return draft().stages[1].items.findLast(a=>
     (values['Detection method']===methods[5]&&a.kind==='set'&&key(a.key)===key(values['Registry key'].trim())&&
       a.name.toLowerCase()===values['Value name'].toLowerCase()&&registryView()==='Native')||
     (values['Detection method']===methods[3]&&a.kind==='shortcut'&&key(a.path)===key(values['File or folder path'])))
 }
 function needsCleanup(marker){
+  const same=(a,b)=>markerKey(a)===markerKey(b)
   return !draft().stages[3].items.some(a=>marker.kind==='set'?
-    a.kind==='unset'&&a.key===marker.key&&a.name===marker.name:a.kind==='delete'&&a.path===marker.path)
+    a.kind==='unset'&&same(a.key,marker.key)&&same(a.name,marker.name):a.kind==='delete'&&same(a.path,marker.path))
 }
 // A package-owned marker must not mask an app that was removed separately.
 function markerOwner(){

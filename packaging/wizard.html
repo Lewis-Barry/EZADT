@@ -1646,7 +1646,7 @@ function powerShellCommand(){
   const join=' `\n    '
   return ['Start-ADTProcess -FilePath "'+launch.executable+'"',
     '-WorkingDirectory '+launch.workingDirectory,
-    "-ArgumentList '"+launch.arguments.replaceAll("'","''")+"'"].join(join)
+    '-ArgumentList '+psLiteral(launch.arguments)].join(join)
 }
 function powerShellSummary(){
   const ps=draft().ps
@@ -1884,7 +1884,7 @@ function removeCommand(options){
     return Object.values(installedAppUninstall({scope:values['Install behaviour'],key:removeKey(),name:removeName(),vendor:removeVendor(),nsis:nsisApp()})).join('\n')
   }
   if(choice===4)return expandFileTemplate(removalTemplate().trim())
-  if(choice===5)return "Remove-ADTFile -LiteralPath '"+(r.path??copiedPath()).replaceAll("'","''")+"'"
+  if(choice===5)return 'Remove-ADTFile -LiteralPath '+psLiteral(r.path??copiedPath())
   if(choice===2)return executableRemoval(r.files[2],r.args[2]||'')
   const path='".\\'+files[r.files[choice]]+'"'
   const ps=powerShellRemoval()
@@ -1915,7 +1915,6 @@ function removalPreview(){
 }
 function uninstallation(){
   if(!draft())return go('Choose target file',2,'link')
-  syncRemoval()
   const r=removal(),choice=r.choice
   let html=targetSelect('removeMethod',removalMethods.map((x,i)=>[i,i===0&&familyRule()?'Matching MSI release':x]),choice)
   if(choice===0){
@@ -2771,6 +2770,8 @@ function show(n){
   if(job)clearBuild()
   if(n<8)packageStep=n
   syncSuggestedRule()
+  // Refresh the removal fields before comparing builds, or opening Uninstallation would change the package.
+  if(draft())syncRemoval()
   if(method()==='copy'&&[2,3,4,6,7].includes(n))readCopyHash()
   if(downloads&&(!draft()||downloadIssues().length||buildSignature()!==downloads.signature))clearBuild()
   page=n

@@ -10,16 +10,24 @@ function validSegment(segment) {
     !/[\\\/:*?"<>|\x00-\x1f\ufffe\uffff]|[. ]$|[\ud800-\udfff]/u.test(segment) &&
     !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:[ .]|$)/i.test(segment);
 }
+// NTFS compares one character at a time, so ß and SS stay separate.
+const windowsKey = path => path.normalize('NFC').replace(/./gs, c => {
+  const lower = c.toLowerCase();
+  return lower.toUpperCase() === c.toUpperCase() ? lower : c;
+});
+// The package stores source files under Files/, which takes six characters of the path.
 function checkFiles(entries,wrapped=false) {
   if (!entries.length) throw Error('Add a file or choose a folder.');
   if (entries.length > MAX_FILES + (wrapped?256:0)) throw Error('Choose up to 4,000 files.');
   const paths = new Set(), folders = new Set();
   let size = 0;
   for (const {path, file} of entries) {
-    if (!path.split('/').every(validSegment) || path.length > 1024)
+    if (!path.split('/').every(validSegment) || path.length > (wrapped?1024:1018))
       throw Error('Rename this file or shorten its Windows path. ' + path);
     if (!(file instanceof Blob)) throw Error('Choose the source files again.');
-    const key = path.normalize('NFC').toUpperCase();
+    // ZIP32 stores each size in 32 bits. A larger file would record the wrong size.
+    if (file.size > 0xffffffff) throw Error('This file is over 4 GB. Remove it or use the Microsoft Win32 Content Prep Tool. ' + path);
+    const key = windowsKey(path);
     if (paths.has(key) || folders.has(key)) throw Error('Two items share a Windows path. Rename one of them. ' + path);
     for (let i = key.indexOf('/'); i >= 0; i = key.indexOf('/', i + 1)) {
       const parent = key.slice(0, i);
@@ -37,9 +45,10 @@ function checkSetup(entries, setup) {
   if (!entry.file.size) throw Error('The setup file is empty. Choose a different file.');
   return entry;
 }
+// Detect-<name>.ps1 and <name>-Intune.txt add 11 characters, and Windows allows 255.
 function outputName(name) {
   const base = name.trim().replace(/(?:\.intunewin)+$/i, '');
-  if (!validSegment(base) || base.length > 245) throw Error('Enter a valid Windows filename without a folder path.');
+  if (!validSegment(base) || base.length > 244) throw Error('Enter a valid Windows filename without a folder path.');
   return base + '.intunewin';
 }
 function chooseSetup(entries) {

@@ -86,7 +86,7 @@ Repeat with a previous version and a newer release. Test any MST and MSP on both
 
 ## Packaging limits
 
-- Add up to 4,000 source files. The toolkit files do not count towards this limit. The compressed files must fit within 2 GB. Available browser memory may impose a smaller limit. Peak memory can be several times the input size. Empty folders, links and file permissions are omitted.
+- Add up to 4,000 source files. The toolkit files do not count towards this limit. Each file must be 4 GB or smaller, and the compressed files must fit within 2 GB. Available browser memory may impose a smaller limit. Peak memory can be several times the input size. Empty folders, links and file permissions are omitted.
 - Check the app metadata, detection paths, installer arguments and process names yourself. The MSI reader skips transforms and patches. Enter missing details manually if the database or its text encoding is unsupported. The browser does not sign your generated script or run Windows installers. Test custom code, user-context installs, exit codes, prompts and restart behaviour on Windows before assigning the app.
 - Treat both downloads as sensitive. The Intune package includes its content keys. Keep credentials, private keys, logs and unrelated files out of the source folder.
 - The site uses the ProfileVersion1 format with the 1.8.7.0 metadata layout. It runs independently of Microsoft's Content Prep Tool.

@@ -9,6 +9,11 @@ function mapProjectFiles(d,map){
     delete r.previousExecutable
   }
 }
+// A transform or patch replaced with another file type is no longer one.
+function dropReplaced(d,path){
+  if(d.transform!=null&&extension(path(d.transform))!=='mst')d.transform=null
+  if(d.patch!=null&&extension(path(d.patch))!=='msp')d.patch=null
+}
 // Projects store the names and choices shown on screen. Raise the format whenever a
 // saved setting is added, removed or reworded, and list renames and removals below.
 // The default for a new setting must build the same package as before it existed.
@@ -109,6 +114,8 @@ function validateProject(p,items){
     check(paths.has(path))
     return paths.get(path)
   })
+  // Only the MSI method uses these. Earlier versions could save another file type under a different method.
+  if(d.method!=='msi')dropReplaced(d,i=>items[i].path)
   check(d.transform===null||extension(items[d.transform].path)==='mst')
   check(d.patch===null||extension(items[d.patch].path)==='msp')
   check(record(p.ux)&&Object.keys(p.ux).length===Object.keys(defaultUX).length)
@@ -253,6 +260,7 @@ function replaceSource(i,file){
     files[i]=path
     sizes[i]=fileSize(file)
     sourceFiles[i]=file
+    for(const other of drafts.values())dropReplaced(other,n=>files[n])
     sourceRevision++
     if(i===primary){
       delete d.digest

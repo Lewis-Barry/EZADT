@@ -1,7 +1,8 @@
 // fflate is included locally in the worker. All encryption uses Web Crypto.
 'use strict';
 const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
-const xmlEscape = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+// XML 1.0 forbids most control characters, even when escaped.
+const xmlEscape = value => value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
   .replaceAll('"','&quot;').replaceAll("'",'&apos;');
 function packageXml(setup, size, fields, appName) {
   const name = xmlEscape(appName?.trim() || setup.split('/').pop());

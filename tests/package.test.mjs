@@ -84,6 +84,32 @@ test('a compressed archive over 2 GB stops with the limit',async()=>{
   const pack=new Function('fflate','self',read('core.js')+'\n'+read('worker.js')+'\nreturn createPackage')(huge,{});
   await assert.rejects(pack([item('setup.exe')],'setup.exe'),/exceed 2 GB/);
 });
+test('a file too large for a ZIP32 entry stops with the limit',()=>{
+  const sized=size=>[{path:'setup.exe',file:Object.defineProperty(new Blob(),'size',{value:size})}];
+  assert.equal(checkFiles(sized(2**32-1)),2**32-1);
+  assert.throws(()=>checkFiles(sized(2**32)),/4 GB.*setup\.exe/);
+});
+test('source paths leave room for the Files folder',()=>{
+  const path=n=>('a'.repeat(200)+'/').repeat(5)+'b'.repeat(n-1005);
+  checkFiles([item(path(1018))]);
+  assert.throws(()=>checkFiles([item(path(1019))]),/shorten/);
+  checkFiles([item('Files/'+path(1018))],true);
+});
+test('only names that Windows treats as equal count as duplicates',()=>{
+  for(const pair of [['strasse','stra\u00dfe'],['I','\u0131'],['S','\u017f'],['\u03c3','\u03c2']])checkFiles(pair.map(x=>item(x)));
+  for(const pair of [['\u00e9','\u00c9'],['\u03c9','\u03a9'],['\u044f','\u042f'],['\u00ff','\u0178'],['\u1f80','\u1f88']])assert.throws(()=>checkFiles(pair.map(x=>item(x))),/share/,pair.join());
+});
+test('every filename built from the package name fits in Windows',()=>{
+  const longest='x'.repeat(244);
+  assert.equal(outputName(longest),longest+'.intunewin');
+  assert.equal(('Detect-'+longest+'.ps1').length,255);
+  assert.throws(()=>outputName(longest+'x'),/valid Windows filename/);
+});
+test('package metadata omits characters that XML forbids',async()=>{
+  const {bytes}=await createPackage([item('setup.exe')],'setup.exe',()=>{},{appName:'Ed\u000bi\u0001t\ufffeor \ud83d\ude00 & Co'});
+  const name=python('sys.stdout.buffer.write(ET.fromstring(z.read("IntuneWinPackage/Metadata/Detection.xml")).find("Name").text.encode())',bytes);
+  assert.equal(name.toString(),'Editor \u{1f600} & Co');
+});
 test('invalid input and missing setup stop packaging',async()=>{
   for (const path of ['../bad','Apps/../file','x/./file','CON.txt','a//b','d:/file','f/COM1','NUL','bad\\file','f/.','a.','/bad'])assert.throws(()=>checkFiles([item(path)]));
   for(const pair of [['A','a'],['A','a/file'],['a/file','A'],['a/é','a/e\u0301']])assert.throws(()=>checkFiles(pair.map(x=>item(x))));
@@ -595,9 +621,11 @@ test('detection and removal follow the typed name when the file reports none',()
 })
 test('PowerShell actions need matching brackets and quotes',()=>{
   const issue=command=>runWizard('scriptIssue('+JSON.stringify(command)+')')
-  for(const command of ['if (Test-Path C:\\Temp) {',"if ($true) { 'unclosed",'Get-Item "a','}','foo)','"$(Get-Date"','<# note','@"\ntext','Get-Item |','Get-Item `'])
+  for(const command of ['if (Test-Path C:\\Temp) {',"if ($true) { 'unclosed",'Get-Item "a','}','foo)','"$(Get-Date"','<# note','@"\ntext','Get-Item |','Get-Item `',
+    "$x = @'\nhello\n  '@",'$x = @"\nhello\n  "@',"$x = @'\nhello\n'",'$x = $list[0','$x = $a.b[0','[int$x = 1','if ($x[0) { 1 }'])
     assert.match(issue(command),/bracket/,command)
-  for(const command of ['if ($a) { "b" }',"'it''s {'",'"a `" {"','"$("(")"','"${env:ProgramFiles(x86)}\\{"','# it\'s {','Get-Item a # (','<# { \' #>','@"\n{ " \'\n"@',"@'\n{ ' \"\n'@",'msiexec --% /i "a','Write-Output `{','Write-Output a#b','@{a=@(1,2)}','Write-Output \u2018a{\u2019'])
+  for(const command of ['if ($a) { "b" }',"'it''s {'",'"a `" {"','"$("(")"','"${env:ProgramFiles(x86)}\\{"','# it\'s {','Get-Item a # (','<# { \' #>','@"\n{ " \'\n"@',"@'\n{ ' \"\n'@",'msiexec --% /i "a','Write-Output `{','Write-Output a#b','@{a=@(1,2)}','Write-Output \u2018a{\u2019',
+    "$x = @'\nit's [\n'@\n$x[0]",'[int[]]$x = $y[$z[0]]','$x[[int]0]','[Parameter(Mandatory)][string]$x','Get-Item C:\\a[1','Write-Output a]','"$x["'])
     assert.equal(issue(command),'',command)
   const action=JSON.stringify({kind:'command',command:'if ($true) {'})
   assert.equal(runWizard('actionIssue('+action+')')[0],'command')
@@ -1537,4 +1565,57 @@ test('a project from a newer version asks for the latest version',()=>{
   const state=reopen(saved)
   assert.deepEqual([state.tone,state.count],['error',0])
   assert.match(state.message,/newer version of EZADT/)
+})
+test('a transform or patch replaced under another method never blocks reopening',()=>{
+  const files=['App.msi','Corp.mst','Fix.msp']
+  for(const [option,index] of [['transform',1],['patch',2]]){
+    const setup=`$('footer .primary').focus=()=>{};addFiles(${itemList(files)});selectTarget(0);${identified}draft().${option}=${index}
+      draft().method='custom';draft().custom='{file} /q';draft().uninstall.custom='Remove.cmd';syncTarget();`
+    const replace=`replaceSource(${index},new File(['x'],'settings.json'));`
+    const state=plain(runWizard(setup+replace+identified+packaged))
+    assert.deepEqual(state.issues,[])
+    assert.equal(state.project.draft[option],null)
+    // Selecting the MSI again must not pick up the replacement.
+    assert.equal(runWizard(setup+replace+"draft().method='msi';draft()."+option),null)
+    // Projects saved before the fix still hold the reference.
+    const saved=structuredClone(state.project),names=files.with(index,'settings.json')
+    saved.draft[option]='settings.json'
+    const opened=reopen({files:names,project:saved})
+    assert.equal(opened.tone,'info',opened.message)
+    assert.deepEqual(opened.settings,state.settings)
+    saved.draft.method='msi'
+    saved.draft.removals.msi={choice:0,files:{},args:{}}
+    assert.equal(reopen({files:names,project:saved}).tone,'error')
+  }
+})
+test('opening Uninstallation after a build keeps the download',()=>{
+  for(const [key,value] of [['Name','Editor Pro'],['Publisher','Contoso Ltd'],['Version','2.2']]){
+    const kept=runWizard(`addFiles([item('Setup.exe')]);${identified}draft().args.exe='/S';removal().args[2]='/x'
+      show(0);update({dataset:{key:'${key}'},value:'${value}'})
+      show(7);downloads={signature:buildSignature(),sha256:'',size:1,script:''}
+      clearBuild=()=>{downloads=null}
+      show(3);show(7);[downloadIssues().length,!!downloads]`)
+    assert.deepEqual(plain(kept),[0,true],key)
+  }
+})
+test('marker cleanup matches however the registry key or path is typed',()=>{
+  const blank={command:'',destination:'',path:'',target:'',key:'',name:'',type:'String',data:''}
+  const marker=(made,removed,rule)=>plain(runWizard(`addFiles([item('Setup.exe')]);${identified}draft().args.exe='/S';removal().args[2]='/x'
+    draft().stages[1].items.push(${JSON.stringify({...blank,...made})});draft().stages[3].items.push(${JSON.stringify({...blank,...removed})})
+    Object.assign(values,${JSON.stringify(rule)});const issues=downloadIssues();draft().linkedRule={};({issues,cleanup:deploymentStages()[3].length})`))
+  const value={kind:'set',key:'HKLM\\Software\\Contoso',name:'Ready',data:'1'}
+  const valueRule={'Detection method':'Registry value','Registry key':value.key,'Value name':'Ready','Expected data':'1'}
+  for(const key of ['HKLM\\Software\\Contoso','HKLM:\\Software\\Contoso','hklm\\SOFTWARE\\contoso'])
+    assert.deepEqual(marker(value,{kind:'unset',key,name:'READY'},valueRule),{issues:[],cleanup:1},key)
+  problem(marker(value,{kind:'unset',key:'HKLM\\Software\\Contoso2',name:'Ready'},valueRule),4,/marker will remain/)
+  const link={kind:'shortcut',path:'C:\\Contoso\\App.lnk',target:'C:\\Contoso\\App.exe'}
+  const linkRule={'Detection method':'File or folder','File or folder path':link.path}
+  assert.deepEqual(marker(link,{kind:'delete',path:'c:\\contoso\\app.lnk'},linkRule),{issues:[],cleanup:1})
+  problem(marker(link,{kind:'delete',path:'C:\\Contoso\\Other.lnk'},linkRule),4,/marker will remain/)
+})
+test('command previews escape typographic apostrophes like the generated script',()=>{
+  const shown=runWizard(`addFiles([item('App\u2019s.xml')]);selectTarget(0);${identified}draft().destination='C:\\\\X';syncRemoval();removeCommand()`)
+  assert.equal(shown,"Remove-ADTFile -LiteralPath 'C:\\X\\App\u2019\u2019s.xml'")
+  const script=runWizard(`addFiles([item('In\u2019s.ps1')]);selectTarget(0);powerShellCommand()`)
+  assert.match(script,/-File ".\\In\u2019\u2019s\.ps1"'$/)
 })
