@@ -2,7 +2,7 @@
 const {mkdirSync, readFileSync, readdirSync, writeFileSync} = require('node:fs')
 const {dirname, join} = require('node:path')
 const root = join(__dirname, '..')
-const source = 'mockups/homepage'
+const source = 'site'
 const origin = 'https://ezadt.app'
 const read = path => readFileSync(join(root, path))
 

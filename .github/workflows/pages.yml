@@ -7,7 +7,7 @@ on:
     paths:
       - '.github/workflows/pages.yml'
       - 'packaging/**'
-      - 'mockups/homepage/**'
+      - 'site/**'
       - 'tests/**'
       - 'preview.cjs'
       - 'docs/index.html'
