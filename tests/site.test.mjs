@@ -70,6 +70,19 @@ test('guides, About, packager, fragments and all public assets resolve from stat
   assert.ok(guide.includes(`<title>${title}</title>`) && guide.includes(`<h1>${title}</h1>`))
 })
 
+test('the 404 page stays out of search and its links work from any missing URL', () => {
+  const page = files.get('/404.html').toString()
+  assert.ok(page.includes('<meta name="robots" content="noindex">'))
+  assert.doesNotMatch(page, /rel="canonical"/)
+  assert.ok(!files.get('/sitemap.xml').includes('404'))
+  for (const [, link] of page.matchAll(/<(?:a|link|img|script)\b[^>]*?\b(?:href|src)="([^"]+)"/g)) {
+    if (/^(#|https:)/.test(link)) continue
+    assert.ok(link.startsWith('/'), link + ' is relative')
+    const {pathname} = new URL(link, origin)
+    assert.ok(files.has(pathname.endsWith('/') ? pathname + 'index.html' : pathname), '404 page links to missing ' + link)
+  }
+})
+
 test('About names the PSADT version bundled with the packager', () => {
   const version = html('/packager/').match(/const toolkitVersion='([^']+)'/)[1]
   assert.ok(html('/about/').includes(`<dd>${version}</dd>`))

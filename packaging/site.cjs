@@ -70,6 +70,8 @@ function siteFiles(verification = process.env.GOOGLE_SITE_VERIFICATION) {
 
   page('/')
   page('/about/')
+  // GitHub Pages serves this file for any missing URL, so it keeps noindex and has no canonical URL.
+  files.set('/404.html', Buffer.from(publicLinks(read(source + '/404.html').toString(), '/')))
   for (const entry of readdirSync(join(root, source, 'guides'), {withFileTypes: true})) {
     if (entry.isDirectory() && entry.name !== 'screenshots') page('/guides/' + entry.name + '/')
   }

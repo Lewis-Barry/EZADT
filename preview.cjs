@@ -23,7 +23,10 @@ function preview(){
     }
     const file=path.endsWith('/')?path+'index.html':path
     const body=files.get(file)
-    if(!body){res.writeHead(404);res.end();return}
+    if(!body){
+      res.writeHead(404,{'Content-Type':types['.html'],'Cache-Control':'no-store'})
+      return res.end(files.get('/404.html'))
+    }
     res.writeHead(200,{'Content-Type':types[extname(file)],'Cache-Control':'no-store','Content-Length':body.length})
     res.end(body)
   })

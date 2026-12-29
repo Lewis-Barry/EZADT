@@ -90,7 +90,18 @@ try {
   await page.goto('/')
   assert.equal(await page.getByLabel('Skip this page next time').isChecked(), false)
   assert.deepEqual(errors, [])
-  console.log('Homepage, About, six guides, 18 lightboxes and return visits passed.')
+  const missing = await page.goto('/guides/missing/page')
+  assert.equal(missing.status(), 404)
+  assert.deepEqual(errors.splice(0), [baseURL + '/guides/missing/page'])
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({width, height: 844})
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '404 page overflows at ' + width)
+  }
+  await page.getByRole('heading', {name: 'Page not found'}).waitFor()
+  await page.getByRole('link', {name: 'Go to homepage'}).click()
+  await page.waitForURL('/#home')
+  assert.deepEqual(errors, [])
+  console.log('Homepage, About, six guides, 18 lightboxes, return visits and the 404 page passed.')
 } finally {
   server.close()
   await browser.close()
