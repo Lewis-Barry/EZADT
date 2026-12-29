@@ -9,6 +9,15 @@
   <meta name="description" content="Package MSI and EXE installers for Microsoft Intune in your browser. Get an .intunewin file, a PowerShell detection script and install commands.">
   <link rel="icon" href="../../docs/assets/ezadt.svg">
   <script src="theme.js"></script>
+  <!-- Redirect before the first paint. The build rewrites data-href like any other link. -->
+  <script data-href="../../docs/index.html">
+    try {
+      if (localStorage.getItem('ezadt.skipHomepage') === 'true' && !location.hash) {
+        document.documentElement.setAttribute('data-redirecting', '')
+        location.replace(document.currentScript.dataset.href)
+      }
+    } catch {}
+  </script>
   <link rel="stylesheet" href="home.css">
   <script src="icons.js" defer></script>
   <script src="site.js" defer></script>

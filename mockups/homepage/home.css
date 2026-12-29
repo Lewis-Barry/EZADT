@@ -37,7 +37,7 @@
 }
 
 * {box-sizing: border-box}
-[hidden] {display: none !important}
+[hidden], [data-redirecting] body {display: none !important}
 html, body, dialog {background: var(--surface); color: var(--text)}
 body {margin: 0; font: 14px/1.45 "Segoe UI", Arial, sans-serif}
 b, h1, h2 {font-weight: 600}

@@ -3,10 +3,6 @@ const savedChoice = homepageChoice()
 const packager = find('.start')
 
 skip.checked = savedChoice !== 'false'
-if (savedChoice === 'true' && !location.hash) {
-  document.documentElement.setAttribute('data-redirecting', '')
-  location.replace(packager.href)
-}
 
 skip.addEventListener('change', () => rememberHomepageChoice(skip.checked))
 packager.addEventListener('click', () => {
