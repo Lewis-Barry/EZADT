@@ -5,6 +5,7 @@ const root = join(__dirname, '..')
 const source = 'mockups/homepage'
 const origin = 'https://ezadt.app'
 const read = path => readFileSync(join(root, path))
+const cleanPath = path => path.replace(/\/index\.html$/, '/')
 
 // Keep the source HTML usable from file://. Only the public build gets clean URLs.
 function publicLinks(html, route) {
@@ -13,7 +14,7 @@ function publicLinks(html, route) {
     const url = new URL(value, origin + route)
     if (url.origin !== origin) return original
     if (url.pathname === '/docs/index.html') url.pathname = '/packager/'
-    else url.pathname = url.pathname.replace(/^\/docs\/assets\//, '/assets/').replace(/\/index\.html$/, '/')
+    else url.pathname = cleanPath(url.pathname.replace(/^\/docs\/assets\//, '/assets/'))
     return `${attribute}="${url.pathname}${url.search}${url.hash}"`
   })
 }
@@ -86,7 +87,7 @@ function siteFiles(verification = process.env.GOOGLE_SITE_VERIFICATION) {
   const urls = []
   for (const path of files.keys()) {
     if (!path.endsWith('.html')) continue
-    const url = new URL(path.replace(/\/index\.html$/, '/'), origin).href
+    const url = new URL(cleanPath(path), origin).href
     urls.push(`  <url><loc>${url.replaceAll('&', '&amp;')}</loc></url>`)
   }
   files.set('/sitemap.xml', Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>

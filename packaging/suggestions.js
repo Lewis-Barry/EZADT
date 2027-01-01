@@ -25,7 +25,8 @@ function argumentsEdited(key){
 }
 function applyScan(state){
   if(!state.current())return false
-  if(wingetApply())return true
+  const removalRedrawn=applyRemovalSuggestion()
+  if(removalRedrawn)return true
   if(page===state.from&&!state.edited&&$('#scanFile')&&!scanArgs().trim()&&scanList()[0]?.standard){
     scanToggle(0,true,{automatic:true})
     if(page===3&&removal().choice===2)automaticRemovalArgs.add(removal())
@@ -35,7 +36,8 @@ function applyScan(state){
 function applyLookup(state,old,pick){
   if(winget()!==state)return
   if(!state.current())return wingetPaint()
-  if(wingetApply())return
+  const removalRedrawn=applyRemovalSuggestion()
+  if(removalRedrawn)return
   const args=state.result?.args
   if(state.from===2&&page===2&&!state.edited&&(args||old?.applied))wingetFill(args||state.previous,!!args)
   else wingetPaint()
@@ -43,8 +45,8 @@ function applyLookup(state,old,pick){
 }
 // The installer rarely removes its own app. An uninstall key finds the uninstaller Windows runs, so it becomes the default
 // until the user chooses a method. Names alone are unreliable: Signal registers as Signal 8.39.3.
-function wingetApply(){
-  const found=wingetFound(),r=removal()
+function applyRemovalSuggestion(){
+  const found=currentWingetResult(),r=removal()
   if(!found||!r||method()!=='exe'||r.source==='user'||scanned()?.step==='busy')return false
   const use=!!(found.sure&&found.key),before=r.source==='winget'
   if(before){

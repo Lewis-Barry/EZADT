@@ -517,6 +517,17 @@ test('summary platform and MSI identity drive family detection and removal',()=>
     assert.match(deployment(state),/matchedProducts.Count -gt 1[\s\S]*-ProductCode \$matchedProducts\[0\]/)
   }
 })
+test('a suggested MSI product code replaces Any version with the installed minimum',()=>{
+  const result=runWizard(base+`
+    draft().metadata={ProductCode:'${product}',Version:'2.1'}
+    values['Detection method']='Installed app'
+    values['Version comparison']='Any version'
+    useSuggestion()
+    ;[detectionSummaryText(),scriptText()]
+  `)
+  assert.match(result[0],/MSI product code.*2\.1.*This version or newer/)
+  assert.match(result[1],/-ge'2\.1\.0\.0'/)
+})
 test('target changes reset manual detection, label edits preserve installed identity',()=>{
   const state=wizard(base+`
     draft().metadata={Name:'Editor'}
@@ -1385,6 +1396,26 @@ test('cached WinGet arguments remain available after navigation and Undo restore
     if(wingetButton()[0]==='Undo')wingetAct()
     return [applied,args(),requests.length-before]`,pages)
   assert.deepEqual([...r],['-s -allusers -install -with-preview','/mine',0])
+})
+test('a new scan cannot apply a stale uninstall key after switching away and back',async()=>{
+  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('Anthropic.Claude.installer.yaml')}
+  const r=await scanPage('Claude.exe',{type:'',found:[]},`
+    addFiles([item('other.exe')])
+    values.Name='Claude'
+    let complete
+    Worker.prototype.postMessage=function(data){if(data.scan)complete=()=>this.onmessage({data:result})}
+    const pending=wingetLookup()
+    selectTarget(1)
+    selectTarget(0)
+    await pending
+    globalThis.fetch=async()=>{throw Error('offline')}
+    scanFile()
+    complete()
+    await settle()
+    return [removal().choice,removeCommand(),wingetPanel()]`,pages)
+  assert.equal(r[0],2)
+  assert.doesNotMatch(r[1],/AnthropicClaude/)
+  assert.match(r[2],/--silent/)
 })
 test('a late WinGet reply cannot overwrite typed arguments, a cleared field or a new target',async()=>{
   const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('SumatraPDF.SumatraPDF.installer.yaml')}

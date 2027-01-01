@@ -2055,11 +2055,12 @@ async function readCopyHash(){
 
 function detectionOptions(){
   const patch=patched(),method=patch?methods[6]:values['Detection method'],scope=automaticScope()
-  const comparison=patch?'This version or newer':values['Version comparison']
+  const auto=method===methods[0],registry=auto||method===methods[1]
+  const saved=values['Version comparison']
+  const comparison=patch||(!auto&&saved==='Any version')?'This version or newer':saved
   const exact=comparison==='Exact version'
   const operator=exact?'-eq':'-ge'
   const product=patch?productCode():values['Product code']?.trim()
-  const auto=method===methods[0],registry=auto||method===methods[1]
   const user=scope!==scopes[0],system=scope!==scopes[1]
   const bases=auto?[...(user&&values.Executable.trim()?selectedRoots:[]),...extraPaths.filter(p=>user||!userRoot.test(p))]:[]
   const flexible=auto&&removal()?.choice!==1
@@ -2932,18 +2933,25 @@ async function wingetResult(row,target,picked){
 }
 // A file scan also checks for a user install and an uninstall key. It reports nothing else, including a failed lookup.
 const wingetScopes=new WeakMap()
-const wingetFound=()=>winget()?.result||wingetScopes.get(sourceFiles[primary])
+const wingetFound=()=>winget()?.result||wingetScopes.get(sourceFiles[primary])?.result
+function currentWingetResult(){
+  const lookup=winget(),scope=wingetScopes.get(sourceFiles[primary])
+  if(lookup?.current()&&lookup.result)return lookup.result
+  if(scope?.current())return scope.result
+}
 async function wingetScopeCheck(scan){
   const file=sourceFiles[primary],target=wingetTarget()
-  if(winget()?.result)return
+  if(winget()?.current()&&winget().result)return
   try{
     const [row]=await wingetMatches(target)
     if(!row)return
     const result=await wingetResult(row,target)
     if(!scan.current())return
-    wingetScopes.set(file,result)
+    wingetScopes.set(file,{current:scan.current,result})
   }catch{return}
-  if(sourceFiles[primary]===file&&!wingetApply())wingetPaint()
+  if(sourceFiles[primary]!==file)return
+  const removalRedrawn=applyRemovalSuggestion()
+  if(!removalRedrawn)wingetPaint()
 }
 // One lookup serves Installation and Uninstallation. On Installation it fills the field, so the usual case takes one press.
 async function wingetLookup(pick){
@@ -3213,7 +3221,8 @@ function argumentsEdited(key){
 }
 function applyScan(state){
   if(!state.current())return false
-  if(wingetApply())return true
+  const removalRedrawn=applyRemovalSuggestion()
+  if(removalRedrawn)return true
   if(page===state.from&&!state.edited&&$('#scanFile')&&!scanArgs().trim()&&scanList()[0]?.standard){
     scanToggle(0,true,{automatic:true})
     if(page===3&&removal().choice===2)automaticRemovalArgs.add(removal())
@@ -3223,7 +3232,8 @@ function applyScan(state){
 function applyLookup(state,old,pick){
   if(winget()!==state)return
   if(!state.current())return wingetPaint()
-  if(wingetApply())return
+  const removalRedrawn=applyRemovalSuggestion()
+  if(removalRedrawn)return
   const args=state.result?.args
   if(state.from===2&&page===2&&!state.edited&&(args||old?.applied))wingetFill(args||state.previous,!!args)
   else wingetPaint()
@@ -3231,8 +3241,8 @@ function applyLookup(state,old,pick){
 }
 // The installer rarely removes its own app. An uninstall key finds the uninstaller Windows runs, so it becomes the default
 // until the user chooses a method. Names alone are unreliable: Signal registers as Signal 8.39.3.
-function wingetApply(){
-  const found=wingetFound(),r=removal()
+function applyRemovalSuggestion(){
+  const found=currentWingetResult(),r=removal()
   if(!found||!r||method()!=='exe'||r.source==='user'||scanned()?.step==='busy')return false
   const use=!!(found.sure&&found.key),before=r.source==='winget'
   if(before){
@@ -3654,13 +3664,13 @@ function cleanupNote(){
   return action?note('After uninstallation, PSADT removes '+esc(action.kind==='delete'?action.path:action.key+'\\'+action.name)+'.'):''
 }
 function detection(){
-  const {method,registry,auto,flexible,key,anyVersion,patch,product}=detectionOptions()
+  const {method,registry,auto,flexible,key,anyVersion,patch,product,comparison}=detectionOptions()
   if(patch)return (detectionError()?'':note('The patch requires product '+esc(product)+' at version '+esc(detectionVersion())+' or newer. Change these values in Installation.'))+preview()
   let html=field('Detection method',meta().UpgradeCode&&draft().method==='msi'&&meta().ProductCode?methods:methods.slice(0,7))+'<div id="suggestion">'+suggestedRule()+'</div>'
   const versionFields=()=>{
     const options=['This version or newer','Exact version']
     if(auto)options.push('Any version')
-    return field('Version comparison',options)+(anyVersion?'':field('Detection version',null,detectionVersion()))
+    return field('Version comparison',options,comparison)+(anyVersion?'':field('Detection version',null,detectionVersion()))
   }
   if(method===methods[5])html+=field('Registry key')+field('Value name')+field('Expected data')+field('Registry view',['Native','32-bit'],registryView())
   else if(method===methods[6])html+=field('Product code')+versionFields()

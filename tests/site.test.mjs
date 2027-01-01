@@ -47,7 +47,7 @@ test('a new guide appears in the sitemap with XML escaping', () => {
   const module = {}
   const fs = {
     readdirSync: () => [{name: 'apps&tools', isDirectory: () => true}],
-    readFileSync: path => readFileSync(path.replace('/apps&tools/', '/intune-app-packaging/'))
+    readFileSync: path => readFileSync(path.replace('apps&tools', 'intune-app-packaging'))
   }
   runInNewContext(readFileSync(build, 'utf8'), {
     module, __dirname: require('node:path').dirname(require.resolve('./site.cjs')),

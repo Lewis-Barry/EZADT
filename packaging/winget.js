@@ -102,18 +102,25 @@ async function wingetResult(row,target,picked){
 }
 // A file scan also checks for a user install and an uninstall key. It reports nothing else, including a failed lookup.
 const wingetScopes=new WeakMap()
-const wingetFound=()=>winget()?.result||wingetScopes.get(sourceFiles[primary])
+const wingetFound=()=>winget()?.result||wingetScopes.get(sourceFiles[primary])?.result
+function currentWingetResult(){
+  const lookup=winget(),scope=wingetScopes.get(sourceFiles[primary])
+  if(lookup?.current()&&lookup.result)return lookup.result
+  if(scope?.current())return scope.result
+}
 async function wingetScopeCheck(scan){
   const file=sourceFiles[primary],target=wingetTarget()
-  if(winget()?.result)return
+  if(winget()?.current()&&winget().result)return
   try{
     const [row]=await wingetMatches(target)
     if(!row)return
     const result=await wingetResult(row,target)
     if(!scan.current())return
-    wingetScopes.set(file,result)
+    wingetScopes.set(file,{current:scan.current,result})
   }catch{return}
-  if(sourceFiles[primary]===file&&!wingetApply())wingetPaint()
+  if(sourceFiles[primary]!==file)return
+  const removalRedrawn=applyRemovalSuggestion()
+  if(!removalRedrawn)wingetPaint()
 }
 // One lookup serves Installation and Uninstallation. On Installation it fills the field, so the usual case takes one press.
 async function wingetLookup(pick){

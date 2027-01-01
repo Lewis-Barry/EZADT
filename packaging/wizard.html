@@ -1018,13 +1018,13 @@ function cleanupNote(){
   return action?note('After uninstallation, PSADT removes '+esc(action.kind==='delete'?action.path:action.key+'\\'+action.name)+'.'):''
 }
 function detection(){
-  const {method,registry,auto,flexible,key,anyVersion,patch,product}=detectionOptions()
+  const {method,registry,auto,flexible,key,anyVersion,patch,product,comparison}=detectionOptions()
   if(patch)return (detectionError()?'':note('The patch requires product '+esc(product)+' at version '+esc(detectionVersion())+' or newer. Change these values in Installation.'))+preview()
   let html=field('Detection method',meta().UpgradeCode&&draft().method==='msi'&&meta().ProductCode?methods:methods.slice(0,7))+'<div id="suggestion">'+suggestedRule()+'</div>'
   const versionFields=()=>{
     const options=['This version or newer','Exact version']
     if(auto)options.push('Any version')
-    return field('Version comparison',options)+(anyVersion?'':field('Detection version',null,detectionVersion()))
+    return field('Version comparison',options,comparison)+(anyVersion?'':field('Detection version',null,detectionVersion()))
   }
   if(method===methods[5])html+=field('Registry key')+field('Value name')+field('Expected data')+field('Registry view',['Native','32-bit'],registryView())
   else if(method===methods[6])html+=field('Product code')+versionFields()

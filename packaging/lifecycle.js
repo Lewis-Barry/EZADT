@@ -317,11 +317,12 @@ async function readCopyHash(){
 
 function detectionOptions(){
   const patch=patched(),method=patch?methods[6]:values['Detection method'],scope=automaticScope()
-  const comparison=patch?'This version or newer':values['Version comparison']
+  const auto=method===methods[0],registry=auto||method===methods[1]
+  const saved=values['Version comparison']
+  const comparison=patch||(!auto&&saved==='Any version')?'This version or newer':saved
   const exact=comparison==='Exact version'
   const operator=exact?'-eq':'-ge'
   const product=patch?productCode():values['Product code']?.trim()
-  const auto=method===methods[0],registry=auto||method===methods[1]
   const user=scope!==scopes[0],system=scope!==scopes[1]
   const bases=auto?[...(user&&values.Executable.trim()?selectedRoots:[]),...extraPaths.filter(p=>user||!userRoot.test(p))]:[]
   const flexible=auto&&removal()?.choice!==1
