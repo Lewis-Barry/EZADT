@@ -2,7 +2,7 @@
 const {mkdirSync, readFileSync, readdirSync, writeFileSync} = require('node:fs')
 const {dirname, join} = require('node:path')
 const root = join(__dirname, '..')
-const source = 'mockups/homepage'
+const source = 'site'
 const origin = 'https://ezadt.app'
 const read = path => readFileSync(join(root, path))
 const cleanPath = path => path.replace(/\/index\.html$/, '/')
@@ -71,6 +71,8 @@ function siteFiles(verification = process.env.GOOGLE_SITE_VERIFICATION) {
 
   page('/')
   page('/about/')
+  // GitHub Pages serves this file for any missing URL, so it keeps noindex and has no canonical URL.
+  files.set('/404.html', Buffer.from(publicLinks(read(source + '/404.html').toString(), '/')))
   for (const entry of readdirSync(join(root, source, 'guides'), {withFileTypes: true})) {
     if (entry.isDirectory() && entry.name !== 'screenshots') page('/guides/' + entry.name + '/')
   }
@@ -86,7 +88,7 @@ function siteFiles(verification = process.env.GOOGLE_SITE_VERIFICATION) {
   files.set('/packager/index.html', read('docs/index.html'))
   const urls = []
   for (const path of files.keys()) {
-    if (!path.endsWith('.html')) continue
+    if (!path.endsWith('.html') || path === '/404.html') continue
     const url = new URL(cleanPath(path), origin).href
     urls.push(`  <url><loc>${url.replaceAll('&', '&amp;')}</loc></url>`)
   }

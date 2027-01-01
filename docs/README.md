@@ -86,7 +86,7 @@ Repeat with a previous version and a newer release. Test any MST and MSP on both
 
 ## Packaging limits
 
-- Add up to 4,000 source files. The toolkit files do not count towards this limit. The compressed files must fit within 2 GB. Available browser memory may impose a smaller limit. Peak memory can be several times the input size. Empty folders, links and file permissions are omitted.
+- Add up to 4,000 source files. The toolkit files do not count towards this limit. Each file must be 4 GB or smaller, and the compressed files must fit within 2 GB. Available browser memory may impose a smaller limit. Peak memory can be several times the input size. Empty folders, links and file permissions are omitted.
 - Check the app metadata, detection paths, installer arguments and process names yourself. The MSI reader skips transforms and patches. Enter missing details manually if the database or its text encoding is unsupported. The browser does not sign your generated script or run Windows installers. Test custom code, user-context installs, exit codes, prompts and restart behaviour on Windows before assigning the app.
 - Treat both downloads as sensitive. The Intune package includes its content keys. Keep credentials, private keys, logs and unrelated files out of the source folder.
 - The site uses the ProfileVersion1 format with the 1.8.7.0 metadata layout. It runs independently of Microsoft's Content Prep Tool.
@@ -99,7 +99,7 @@ The wizard source in `packaging/wizard.html` is a template. Run `node packaging/
 
 Run `node preview.cjs` from the repository root and open the URL it prints. Restart the server after edits because it reads the site files at startup. The homepage is at `/`, the About page is at `/about/` and the standalone wizard is at `/packager/`. Each guide has a URL under `/guides/`. Open `/#home` to change the return preference or `/#guides` to see the guides.
 
-Edit the homepage, About page and guides in `mockups/homepage/`. These files use local paths and `noindex` for direct file previews. Run `node packaging/site.cjs` to stage the public site in `_site/`. The build rewrites local links, replaces `noindex` with page metadata and includes the screenshots used by the guides. Add each new guide to the homepage. The build includes every published HTML page in `/sitemap.xml`. Keep installers and generated packages out of the repository.
+Edit the homepage, About page and guides in `site/`. These files use local paths and `noindex` for direct file previews. Run `node packaging/site.cjs` to stage the public site in `_site/`. The build rewrites local links, replaces `noindex` with page metadata and includes the screenshots used by the guides. GitHub Pages serves `404.html` for missing URLs. Add each new guide to the homepage. The build adds public pages to `/sitemap.xml` and excludes the error page. Keep installers and generated packages out of the repository.
 
 The [GitHub Pages workflow](../.github/workflows/pages.yml) rebuilds the wizard, checks it against Git, stages the site and runs the site, packaging, Chromium and Windows PowerShell tests. Only runs on `main` can deploy.
 

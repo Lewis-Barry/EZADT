@@ -69,7 +69,7 @@ test('guides, About, packager, fragments and all public assets resolve from stat
     for (const [, link] of page.matchAll(/<(?:a|link|img|script|video)\b[^>]*?\b(?:href|src|poster)="([^"]+)"/g)) {
       const url = new URL(link, origin + route)
       if (url.origin !== origin) continue
-      assert.doesNotMatch(url.pathname, /\/docs\/|\/mockups\/|index\.html/)
+      assert.doesNotMatch(url.pathname, /\/docs\/|\/site\/|index\.html/)
       const target = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname
       assert.ok(files.has(target), route + ' links to missing ' + link)
       if (url.hash) assert.ok(files.get(target).includes(`id="${url.hash.slice(1)}"`), route + ' links to missing ' + link)
@@ -86,6 +86,19 @@ test('guides, About, packager, fragments and all public assets resolve from stat
   const title = 'How to package Win32 apps for Intune with EZADT'
   const guide = html('/guides/intune-app-packaging/')
   assert.ok(guide.includes(`<title>${title}</title>`) && guide.includes(`<h1>${title}</h1>`))
+})
+
+test('the 404 page stays out of search and its links work from any missing URL', () => {
+  const page = files.get('/404.html').toString()
+  assert.ok(page.includes('<meta name="robots" content="noindex">'))
+  assert.doesNotMatch(page, /rel="canonical"/)
+  assert.ok(!files.get('/sitemap.xml').includes('404'))
+  for (const [, link] of page.matchAll(/<(?:a|link|img|script)\b[^>]*?\b(?:href|src)="([^"]+)"/g)) {
+    if (/^(#|https:)/.test(link)) continue
+    assert.ok(link.startsWith('/'), link + ' is relative')
+    const {pathname} = new URL(link, origin)
+    assert.ok(files.has(pathname.endsWith('/') ? pathname + 'index.html' : pathname), '404 page links to missing ' + link)
+  }
 })
 
 test('About names the PSADT version bundled with the packager', () => {
