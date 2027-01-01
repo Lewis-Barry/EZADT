@@ -25,7 +25,9 @@ function scanFile(){
     worker?.terminate()
     state.step=result.found||result.features?'done':'error'
     state.result=result
-    if(scanned()!==state||applyScan(state)||![2,3].includes(page)||!$('#scanFile'))return
+    if(scanned()!==state)return
+    const removalRedrawn=applyScan(state)
+    if(removalRedrawn||![2,3].includes(page)||!$('#scanFile'))return
     scanPaint()
     wingetPaint()
   }

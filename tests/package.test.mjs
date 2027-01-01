@@ -1142,6 +1142,11 @@ const scanPage=(name,result,body,pages=null)=>runWizard(`
   $('#removeMethod').focus=()=>{}
   const args=()=>draft().args[method()]||''
   const tick=label=>{const i=scanList().findIndex(x=>x.label===label);scanToggle(i,!scanChecked(scanList()[i]));return args()}
+  function deferScan(){
+    let worker
+    Worker.prototype.postMessage=function(data){if(data.scan)worker=this}
+    return ()=>worker.onmessage({data:result})
+  }
   const settle=()=>new Promise(done=>setTimeout(done))
   ;(async()=>{${body}})()`)
 test('scanning an EXE fills an empty field for a known type and keeps typed arguments',async()=>{
@@ -1284,8 +1289,7 @@ test('a scan checks WinGet for a user install and stays silent otherwise',async(
   assert.equal((await scanPage('Claude Setup.exe',found,body(2))).panel,'')
   // WinGet can answer first. The notice waits for the scan, even if the page is drawn again.
   const slow=await scanPage('Claude Setup.exe',found,`
-    let complete
-    Worker.prototype.postMessage=function(){complete=()=>this.onmessage({data:result})}
+    const complete=deferScan()
     values.Name='Claude'
     show(2)
     scanFile()
@@ -1305,8 +1309,7 @@ test('explicit WinGet arguments beat scan defaults in either order and Undo rest
   for(const timing of ['scan first','lookup first','undo first','clear','switch']){
     const r=await scanPage('SumatraPDF-3.6.1-64-install.exe',{type:'inno',found:[]},`
       values.Name='SumatraPDF'
-      let complete
-      Worker.prototype.postMessage=function(data){if(data.scan)complete=()=>this.onmessage({data:result})}
+      const complete=deferScan()
       scanFile()
       const lookup=wingetLookup()
       const timing='${timing}'
@@ -1369,8 +1372,7 @@ test('Burn removal uses a verified uninstall key in either completion order and 
   for(const order of ['scan first','lookup first','manual']){
     const r=await scanPage('Claude.exe',{type:'burn',found:[]},`
       values.Name='Claude'
-      let complete
-      Worker.prototype.postMessage=function(){complete=()=>this.onmessage({data:result})}
+      const complete=deferScan()
       show(3)
       scanFile()
       if('${order}'==='lookup first')await settle()
@@ -1402,8 +1404,7 @@ test('a new scan cannot apply a stale uninstall key after switching away and bac
   const r=await scanPage('Claude.exe',{type:'',found:[]},`
     addFiles([item('other.exe')])
     values.Name='Claude'
-    let complete
-    Worker.prototype.postMessage=function(data){if(data.scan)complete=()=>this.onmessage({data:result})}
+    const complete=deferScan()
     const pending=wingetLookup()
     selectTarget(1)
     selectTarget(0)
