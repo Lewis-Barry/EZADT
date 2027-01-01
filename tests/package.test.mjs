@@ -1129,9 +1129,16 @@ const scanPage=(name,result,body,pages=null)=>runWizard(`
   }
   let result=${JSON.stringify(result)}
   const posted=[]
+  let pendingScan
   globalThis.URL={createObjectURL:()=>'',revokeObjectURL(){}}
   globalThis.Worker=class{
-    postMessage(data){posted.push((data.scan?data.file.name:data.type)+(data.scan?' scan':''));if(data.scan)this.reply=Promise.resolve().then(()=>this.onmessage({data:result}))}
+    postMessage(data){
+      posted.push(data.scan?data.file.name+' scan':data.type)
+      if(!data.scan)return
+      const reply=()=>this.onmessage({data:result})
+      if(pendingScan)pendingScan.reply=reply
+      else Promise.resolve().then(reply)
+    }
     terminate(){}
   }
   clearSources()
@@ -1143,9 +1150,18 @@ const scanPage=(name,result,body,pages=null)=>runWizard(`
   const args=()=>draft().args[method()]||''
   const tick=label=>{const i=scanList().findIndex(x=>x.label===label);scanToggle(i,!scanChecked(scanList()[i]));return args()}
   function deferScan(){
-    let worker
-    Worker.prototype.postMessage=function(data){if(data.scan)worker=this}
-    return ()=>worker.onmessage({data:result})
+    pendingScan={}
+    return ()=>{
+      const {reply}=pendingScan
+      pendingScan=null
+      reply()
+    }
+  }
+  function deferManifest(){
+    const response=Promise.withResolvers()
+    const manifest=pages.manifest
+    pages.manifest=response.promise
+    return ()=>response.resolve(manifest)
   }
   const settle=()=>new Promise(done=>setTimeout(done))
   ;(async()=>{${body}})()`)
@@ -1309,7 +1325,7 @@ test('explicit WinGet arguments beat scan defaults in either order and Undo rest
   for(const timing of ['scan first','lookup first','undo first','clear','switch']){
     const r=await scanPage('SumatraPDF-3.6.1-64-install.exe',{type:'inno',found:[]},`
       values.Name='SumatraPDF'
-      const complete=deferScan()
+      const complete=deferScan(),manifestDone=deferManifest()
       scanFile()
       const lookup=wingetLookup()
       const timing='${timing}'
@@ -1323,6 +1339,7 @@ test('explicit WinGet arguments beat scan defaults in either order and Undo rest
         selectTarget(0)
       }
       if(timing==='scan first')complete()
+      manifestDone()
       await lookup
       if(timing==='undo first')wingetAct()
       if(timing!=='scan first')complete()
@@ -1334,6 +1351,27 @@ test('explicit WinGet arguments beat scan defaults in either order and Undo rest
     assert.ok(r.list)
     if(['clear','switch'].includes(timing))assert.match(r.panel,/-allusers/)
   }
+})
+test('a delayed WinGet reply preserves a cleared field after navigation and supports manual use and Undo',async()=>{
+  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('SumatraPDF.SumatraPDF.installer.yaml')}
+  const r=await scanPage('SumatraPDF.exe',{type:'inno',found:[]},`
+    values.Name='SumatraPDF'
+    const scanDone=deferScan(),manifestDone=deferManifest()
+    scanFile()
+    const lookup=wingetLookup()
+    scanDone()
+    const scannedArgs=args()
+    updateTarget('Installation arguments','')
+    show(4)
+    manifestDone()
+    await lookup
+    show(2)
+    const cleared=args(),before=requests.length
+    useWingetArguments()
+    const applied=args()
+    wingetAct()
+    return [scannedArgs,cleared,applied,args(),requests.length-before]`,pages)
+  assert.deepEqual([...r],['/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART','','-s -allusers -install -with-preview','',0])
 })
 test('clearing arguments during a local scan keeps the field empty on either step',async()=>{
   for(const step of [2,3]){
@@ -1424,14 +1462,12 @@ test('a late WinGet reply cannot overwrite typed arguments, a cleared field or a
     const r=await scanPage('SumatraPDF-3.6.1-64-install.exe',{},`
       values.Name='SumatraPDF'
       show(2)
-      let finish
-      const delayed=new Promise(resolve=>finish=resolve)
-      globalThis.fetch=async url=>({ok:true,text:()=>url.endsWith('.csv')?pages.index:delayed})
+      const finish=deferManifest()
       const lookup=wingetLookup()
       await settle()
       ${edit}
       const before=args()
-      finish(pages.manifest)
+      finish()
       await lookup
       return {before,after:args(),panel:wingetPanel()}`,pages)
     assert.equal(r.after,r.before)

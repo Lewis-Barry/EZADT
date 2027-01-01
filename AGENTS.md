@@ -1,5 +1,11 @@
 # EZADT
 
+## Preview and checks
+
+For [preview](docs/README.md#github-pages), rebuild wizard edits with `node packaging/build.mjs`, restart `node preview.cjs` and open the printed URL. For [module ownership and verification](docs/README.md#development), see the development guide and run `node check.mjs`.
+
+For multi-round work, keep agreed requirements in [docs/specs/](docs/specs/). Review follow-up commits against open findings, then review the complete change against the spec.
+
 ## UI copy
 
 All UI text in this project must follow [ClearCopy](https://github.com/Lewis-Barry/ai-skills/blob/main/skills/clearcopy/SKILL.md). Read the linked rules before writing or changing interface text and run their final review on each affected screen. This applies to mockups and production UI, including navigation, controls, placeholders, tooltips, accessibility labels, errors, empty states and status messages.

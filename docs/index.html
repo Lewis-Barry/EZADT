@@ -802,7 +802,7 @@ function msiMetadata(size,read,scan){
       return Array.from({length:count},(_,i)=>record(view,(offset,step=width)=>offset*count+i*step))
     }
     const values=new Map(Array.from({length:rows},(_,i)=>[cell(i),cell(rows+i)]))
-    const level=+values.get('INSTALLLEVEL')||1
+    const level=Number(values.get('INSTALLLEVEL'))||1
     const features=choices('Feature',5*width+6,(view,at)=>{
       const n=u16(view,at(4*width+2,2))-0x8000
       return {name:text(view,at(0)),title:text(view,at(2*width)),on:n>0&&n<=level}

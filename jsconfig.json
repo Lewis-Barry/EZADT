@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strictNullChecks": true,
+    "target": "ES2022",
+    "lib": ["ES2022", "WebWorker"],
+    "types": []
+  },
+  "files": [
+    "packaging/core.js",
+    "packaging/msi.js",
+    "packaging/metadata.js"
+  ]
+}

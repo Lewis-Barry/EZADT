@@ -9,6 +9,8 @@ on:
       - 'packaging/**'
       - 'mockups/homepage/**'
       - 'tests/**'
+      - 'check.mjs'
+      - 'jsconfig.json'
       - 'preview.cjs'
       - 'docs/index.html'
       - 'docs/robots.txt'
@@ -29,24 +31,16 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Rebuild and check committed page
+      - name: Install verification tools
         run: |
-          node packaging/build.mjs
-          git diff --exit-code -- docs/index.html
-      - name: Stage the homepage, guides and packager
+          npm install --no-save --package-lock=false typescript@5.9.3 playwright@1.66.1
+          npx playwright install --with-deps chromium
+      - name: Verify the site and packager
         env:
           GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
-        run: node packaging/site.cjs
-      - name: Test the public site and wizard
-        run: node --test tests/*.test.mjs
-      - name: Verify the wizard and downloads in Chromium
-        run: |
-          npm install --no-save --package-lock=false playwright@1.66.1
-          npx playwright install --with-deps chromium
-          node tests/site-browser.mjs
-          node tests/browser.mjs
-          node tests/lifecycle-browser.mjs
-          node tests/scan-browser.mjs
+        run: node check.mjs
+      - name: Check the committed wizard
+        run: git diff --exit-code -- docs/index.html
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main'
         with:

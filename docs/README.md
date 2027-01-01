@@ -95,7 +95,9 @@ Repeat with a previous version and a newer release. Test any MST and MSP on both
 
 ## GitHub Pages
 
-Run `node preview.cjs` and open the local URL it prints. Restart the server after edits. The homepage is at `/`, the About page is at `/about/` and the standalone wizard is at `/packager/`. Each guide has a URL under `/guides/`. Open `/#home` to change the return preference or `/#guides` to see the guides.
+The wizard source in `packaging/wizard.html` is a template. Run `node packaging/build.mjs` after editing the wizard to embed the scripts, workers and toolkit in `docs/index.html`.
+
+Run `node preview.cjs` from the repository root and open the URL it prints. Restart the server after edits because it reads the site files at startup. The homepage is at `/`, the About page is at `/about/` and the standalone wizard is at `/packager/`. Each guide has a URL under `/guides/`. Open `/#home` to change the return preference or `/#guides` to see the guides.
 
 Edit the homepage, About page and guides in `mockups/homepage/`. These files use local paths and `noindex` for direct file previews. Run `node packaging/site.cjs` to stage the public site in `_site/`. The build rewrites local links, replaces `noindex` with page metadata and includes the screenshots used by the guides. Add each new guide to the homepage. The build includes every published HTML page in `/sitemap.xml`. Keep installers and generated packages out of the repository.
 
@@ -113,28 +115,66 @@ For an existing verified Search Console property, keep the current verification 
 
 ## Development
 
-Edit `packaging/wizard.html` and `packaging/wizard.js` for the wizard. Shared detection and validation rules live in `packaging/lifecycle.js`. Project settings and file comparisons live in `packaging/project.js`. The file reader and file scan use `packaging/metadata.js` and `packaging/msi.js`. The scan results live in `packaging/scan.js`. The worker reads and writes project archives with `packaging/project-zip.js`. The PSADT generator lives in `packaging/psadt.js`. The packaging logic lives in `core.js` and `worker.js`. The build and packaging tests require Node.js 22 or later and Python 3.
+### Module ownership
+
+All paths in this table are relative to `packaging/`.
+
+| Module | Responsibility |
+|---|---|
+| `wizard.html`, `wizard.js` | Wizard screens and deployment settings |
+| `lifecycle.js` | Active detection rule and validation |
+| `project.js`, `project-zip.js` | Project settings, replacement comparisons and source ZIPs |
+| `msi.js`, `metadata.js` | Installer metadata and local file scanning |
+| `scan.js` | Scan results and argument selection |
+| `winget.js` | Package matching and manifest lookup |
+| `suggestions.js` | Suggestion precedence, edit protection, invalidation and Undo |
+| `psadt.js` | PSADT script generation |
+| `core.js`, `worker.js` | Package validation and creation |
+| `site.cjs` | Public routes, metadata and sitemap generation for preview and deployment |
+
+### Local verification
+
+Use Node.js 22 or later and Python 3. Run these commands from the repository root. The first two install the development tools.
 
 ```sh
-node packaging/build.mjs
-node --test tests/*.test.mjs
-LARGE=1 node --test tests/package.test.mjs
+npm install --no-save --package-lock=false typescript@5.9.3 playwright@1.66.1
+npx playwright install chromium
+node check.mjs
 ```
+
+The check command type-checks JavaScript, rebuilds `docs/index.html`, stages `_site/`, runs the Node tests and starts four Chromium suites with their own local servers. It stops at the first failed command. Review skipped tests in the Node summary. Commit the rebuilt wizard with its source changes. CI checks for a clean rebuild and runs Windows PowerShell separately.
+
+Run `node node_modules/typescript/bin/tsc -p jsconfig.json` for type checking alone. The [configuration](../jsconfig.json) covers the shared packaging core and the MSI and metadata worker scripts. Add modules to `files` as their diagnostics are resolved. The compiler checks JavaScript without emitting files.
 
 The PowerShell test runs when `pwsh` is on PATH or `PWSH` points to a PowerShell executable. It parses the generated scripts, checks file detection and uses stand-ins for installation and removal. On Windows it also queries the Windows Installer COM API. It never runs an installer.
 
-The Chromium tests start a local server and check the public pages, wizard and downloads. Run them from the repository root.
+### Focused tests
+
+Rebuild the wizard before testing source changes. The package tests read the published worker from `docs/index.html`. They use Python's ZIP and XML readers and Node's crypto functions to verify package integrity and contents.
 
 ```sh
-npm install --no-save --package-lock=false playwright
-npx playwright install chromium
-node tests/site-browser.mjs
-node tests/browser.mjs
-node tests/lifecycle-browser.mjs
+node packaging/build.mjs
+node --test --test-name-pattern="WinGet|Burn removal" tests/package.test.mjs
 node tests/scan-browser.mjs
 ```
 
-Commit the updated static page after building. Tests use the published worker, Python's zipfile and XML parser, and Node's crypto APIs to check package structure, metadata, integrity, file bytes and the source ZIP. They also check script generation, selected actions, detection, app settings and template rejection. The large test adds 161 MiB of random data.
+For an optional 161 MiB round trip, run `LARGE=1 node --test tests/package.test.mjs`.
+
+### Suggestion timing
+
+Use `scanPage` in [the package tests](../tests/package.test.mjs) with local [WinGet fixtures](../tests/fixtures/winget/). Inside the wizard scenario, call `deferScan()` and `deferManifest()` before starting the requests. Each returns a function that releases its result. The manifest control holds both the scan's background lookup and the explicit lookup.
+
+```js
+const finishScan = deferScan()
+const finishManifest = deferManifest()
+scanFile()
+const lookup = wingetLookup()
+finishManifest()
+await lookup
+finishScan()
+```
+
+For a scan that finishes first, move `finishScan()` before `finishManifest()`. Insert edits, navigation or a target switch before releasing the pending result. Check the final arguments, removal command, cached suggestions and Undo. The [packaging spec](specs/packaging.md) records the expected behaviour.
 
 ## Bundled dependencies
 
