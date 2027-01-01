@@ -198,7 +198,8 @@ function openProject(file,allowOrdinary=false){
 
 function packageFields(){
   const d=draft(),r=removal()
-  return {...values,'Target file':files[primary],'Package name':packageName(),
+  const rule=detectionOptions()
+  return {...values,'Detection method':rule.method,'Target file':files[primary],'Package name':packageName(),
     'MSI product code':productCode(),'MSI upgrade code':meta().UpgradeCode||'',
     'Detection version':detectionVersion(),'Installed publisher':installedPublisher(),
     Transform:files[transformIndex()],'MSI patch':files[d.patch],Uninstaller:files[r.files[r.choice]]}
@@ -299,7 +300,7 @@ function upgradeWarnings(){
   const prev=upgrade.metadata,now=meta(),d=draft(),warnings=[]
   const warn=(step,key,message)=>warnings.push({step,key,message})
   const changed=upgrade.replaced.has(primary),msi=changed&&method()==='msi'
-  const rule=values['Detection method']
+  const {method:rule,patch,product,versionField,byName,byPublisher}=detectionOptions()
   if(msi&&prev.UpgradeCode&&prev.UpgradeCode.toLowerCase()!==now.UpgradeCode?.toLowerCase())
     warn(4,'MSI upgrade code','The upgrade code changed. Check that both installers belong to the same app.')
   if(msi&&prev.Architecture&&now.Architecture&&prev.Architecture!==now.Architecture)
@@ -315,17 +316,17 @@ function upgradeWarnings(){
     warn(1,'Target file','Some MSI details are missing. Check the version, architecture and product code.')
   if(method()==='msi'&&d.transform!=null&&(changed||upgrade.replaced.has(d.transform)))
     warn(2,'Transform','Check that the transform works with this MSI.')
-  if(patched()&&(changed||upgrade.replaced.has(d.patch)))
+  if(patch&&(changed||upgrade.replaced.has(d.patch)))
     warn(2,'Patched version','Check the product code and installed version for this patch.')
   if(msi&&d.product&&d.product!==now.ProductCode)warn(3,'MSI product code','Check the saved uninstall code against the new MSI.')
-  if(msi&&rule===methods[6]&&values['Product code']!==now.ProductCode)
+  if(msi&&!patch&&rule===methods[6]&&product!==now.ProductCode)
     warn(4,'Product code','Check the saved detection code against the new MSI.')
-  if(changed&&values['Detection version']!=null&&detectionVersion()!==(installedMetadata().Version||values.Version)&&![methods[3],methods[4],methods[5]].includes(rule)&&!detectionOptions().anyVersion)
+  if(changed&&versionField==='Detection version'&&values['Detection version']!=null&&detectionVersion()!==(installedMetadata().Version||values.Version))
     warn(4,'Detection version','Check the saved detection version against the new file.')
   if(changed&&now.Publisher&&values.Publisher!==now.Publisher)warn(1,'Publisher','The file lists '+now.Publisher+' as its publisher. Check the saved publisher.')
-  if(changed&&now.Publisher&&[methods[0],methods[1],methods[7]].includes(rule)&&values['Installed publisher']!=null&&installedPublisher()!==now.Publisher)
+  if(changed&&now.Publisher&&byPublisher&&values['Installed publisher']!=null&&installedPublisher()!==now.Publisher)
     warn(4,'Installed publisher','Check the saved publisher against the new file.')
-  if(changed&&now.Name&&[methods[0],methods[1]].includes(rule)&&d.displayEdited&&installedName()!==now.Name)
+  if(changed&&now.Name&&byName&&d.displayEdited&&installedName()!==now.Name)
     warn(4,'Display name','Check the saved display name against the new file.')
   if(rule===methods[4])warn(4,'Custom script','Check the detection script for old paths, versions and product codes.')
   const stale=[...upgrade.replaced].filter(([i,path])=>path!==files[i]).map(([,path])=>path.split('\\').pop())
@@ -354,13 +355,12 @@ function upgradeReview(){
   const before=upgrade.before,after=packageFields(),warnings=upgradeWarnings()
   const keys=['Name','Publisher','Version','Architecture','Package name','MSI product code','MSI upgrade code','Detection method']
   if(method()==='copy')keys.push('File to remove')
-  if(patched())keys.push('Patched version')
-  const rule=values['Detection method']
-  if([methods[0],methods[1]].includes(rule))keys.push('Display name','Installed publisher')
-  if(rule===methods[7])keys.push('Installed publisher')
+  const {method:rule,versionField,byName,byPublisher}=detectionOptions()
+  if(byName)keys.push('Display name')
+  if(byPublisher)keys.push('Installed publisher')
   if(rule===methods[3])keys.push('File or folder path')
   if(rule===methods[2])keys.push('File path')
-  if(![methods[3],methods[4],methods[5]].includes(rule)&&!detectionOptions().anyVersion)keys.push('Detection version')
+  if(versionField)keys.push(versionField)
   const tint=k=>warnings.some(w=>w.key===k)?'file-check':after[k]===upgrade.automatic[k]?'file-updated':''
   const rows=[]
   for(const [i,original] of upgrade.replaced){

@@ -12,7 +12,6 @@ on:
       - 'preview.cjs'
       - 'docs/index.html'
       - 'docs/robots.txt'
-      - 'docs/sitemap.xml'
       - 'docs/assets/**'
       - '!**/*.md'
   workflow_dispatch:

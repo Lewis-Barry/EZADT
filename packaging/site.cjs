@@ -76,13 +76,24 @@ function siteFiles(verification = process.env.GOOGLE_SITE_VERIFICATION) {
   for (const asset of ['home.css', 'home.js', 'icons.js', 'package.svg', 'site.js', 'theme.js', 'about/about.css', 'guides/guide.css', 'guides/guide.js']) {
     files.set('/' + asset, read(source + '/' + asset))
   }
-  for (const asset of ['robots.txt', 'sitemap.xml', 'assets/ezadt.svg', 'assets/ezadt-demo.jpg',
+  for (const asset of ['robots.txt', 'assets/ezadt.svg', 'assets/ezadt-demo.jpg',
     'assets/intune.svg', 'assets/psadt-light-navheader.png', 'assets/psadt-dark-navheader.png']) {
     files.set('/' + asset, read('docs/' + asset))
   }
   files.set('/social-card.png', read('docs/assets/social-card.png'))
   files.set('/analytics.js', read('packaging/analytics.js'))
   files.set('/packager/index.html', read('docs/index.html'))
+  const urls = []
+  for (const path of files.keys()) {
+    if (!path.endsWith('.html')) continue
+    const url = new URL(path.replace(/\/index\.html$/, '/'), origin).href
+    urls.push(`  <url><loc>${url.replaceAll('&', '&amp;')}</loc></url>`)
+  }
+  files.set('/sitemap.xml', Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.join('\n')}
+</urlset>
+`))
   return files
 }
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {createRequire} from 'node:module'
 import {test} from 'node:test'
 import {runInNewContext} from 'node:vm'
 import siteFiles from '../packaging/site.cjs'
@@ -16,6 +17,7 @@ test('every public page is indexable, has a distinct title and uses its own clea
   const descriptions = new Set()
   const sitemap = files.get('/sitemap.xml').toString()
   const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1])
+  assert.equal(new Set(urls).size, urls.length)
   assert.deepEqual(urls.sort(), pages.map(path => origin + path).sort())
   assert.match(files.get('/robots.txt').toString(), /Allow: \/\s+Sitemap: https:\/\/ezadt\.app\/sitemap\.xml/)
   assert.ok(files.has('/social-card.png'))
@@ -37,6 +39,22 @@ test('every public page is indexable, has a distinct title and uses its own clea
   }
   assert.equal(titles.size, pages.length)
   assert.equal(descriptions.size, pages.length)
+})
+
+test('a new guide appears in the sitemap with XML escaping', () => {
+  const build = new URL('../packaging/site.cjs', import.meta.url)
+  const require = createRequire(build)
+  const module = {}
+  const fs = {
+    readdirSync: () => [{name: 'apps&tools', isDirectory: () => true}],
+    readFileSync: path => readFileSync(path.replace('/apps&tools/', '/intune-app-packaging/'))
+  }
+  runInNewContext(readFileSync(build, 'utf8'), {
+    module, __dirname: require('node:path').dirname(require.resolve('./site.cjs')),
+    require: name => name === 'node:fs' ? fs : require(name), URL, Buffer
+  })
+  const xml = module.exports('').get('/sitemap.xml').toString()
+  assert.ok(xml.includes('<loc>https://ezadt.app/guides/apps&amp;tools/</loc>'))
 })
 
 test('guides, About, packager, fragments and all public assets resolve from static HTML', () => {

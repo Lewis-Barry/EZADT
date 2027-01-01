@@ -808,6 +808,7 @@ function useSuggestion(){
   show(page)
 }
 function syncSuggestedRule(){
+  if(patched())return
   const d=draft(),previous=d?.linkedRule
   if(!previous){
     if(d&&method()==='copy'&&!d.manualDetection&&!installError()){
@@ -844,7 +845,7 @@ function suggestedRule(){
 function registryValuePath(){
   return values['Registry key'].trim().replace(/^(HKLM|HKCU):?/i,'$1:')
 }
-function extraDetection(method){
+function extraDetection({method,product,operator}){
   const q=psLiteral
   if(method===methods[5]){
     const path=registryValuePath(),expected=values['Expected data'],profile=/^HKCU/i.test(path)
@@ -857,78 +858,10 @@ function extraDetection(method){
     return [...(profile?[systemGuard]:[]),...read,'if('+test+')'+detected,'exit 1'].join('\n')
   }
   const user=values['Install behaviour']==='User'
-  const op=!patched()&&values['Version comparison']==='Exact version'?'-eq':'-ge'
-  return (user?systemGuard+'\n':'')+'if('+uninstallEntries(user?'HKCU':'HKLM',patched()?productCode():values['Product code'].trim())+
-    '|?{'+readVersion('$_.DisplayVersion')+op+q(comparisonVersion())+'})'+detected+'\nexit 1'
+  return (user?systemGuard+'\n':'')+'if('+uninstallEntries(user?'HKCU':'HKLM',product)+
+    '|?{'+readVersion('$_.DisplayVersion')+operator+q(comparisonVersion())+'})'+detected+'\nexit 1'
 }
 
-function detectionOptions(){
-  const method=patched()?methods[6]:values['Detection method'],scope=automaticScope()
-  const auto=method===methods[0],registry=auto||method===methods[1]
-  const user=scope!==scopes[0],system=scope!==scopes[1]
-  const bases=auto?[...(user&&values.Executable.trim()?selectedRoots:[]),...extraPaths.filter(p=>user||!userRoot.test(p))]:[]
-  const flexible=auto&&removal()?.choice!==1
-  const contains=flexible&&values['Name match']==='Contains'
-  const versioned=flexible&&values['Name match']==='Name with version'
-  // Installed app removal by key identifies the app the same way here.
-  const key=registry&&removal()?.choice===1&&removeKey()
-  const anyVersion=auto&&values['Version comparison']==='Any version'
-  return {method,scope,auto,registry,user,system,bases,flexible,contains,versioned,key,anyVersion}
-}
-const userRoot=/%(?:localappdata|appdata|userprofile|homepath|onedrive(?:consumer|commercial)?)%/i
-function detectionError(){
-  const {method,registry,user,bases,flexible,key,anyVersion}=detectionOptions()
-  if(patched())return patchError()
-  if(markerError())return markerError()
-  if(method===methods[4]){
-    const script=values['Custom script'].replace(/#.*$/gm,'').trim()
-    if(!script)return 'Paste a PowerShell detection script.'
-    if(/^(?:exit\s+0|return)\s*;?$/i.test(script))return 'This script writes no output. Write a message and exit with code 0 when the app is present.'
-    return ''
-  }
-  if(method===methods[0]&&systemInstall()&&extraPaths.some(path=>userRoot.test(path)))
-    return 'A custom path uses a user profile. Remove the path or choose User in Package information.'
-  if(registry&&systemInstall()&&values['Installation scope']===scopes[1])return 'System cannot check a user-only rule. Select System only or change Install behaviour to User.'
-  if(method===methods[7]&&(!meta().UpgradeCode||!meta().ProductCode||!installedPublisher()))return 'Select an MSI with an upgrade code and publisher or choose another detection method.'
-  if(draft()?.method==='copy'&&registry)return 'A file copy creates no Installed apps entry. Use the copied file or choose another detection rule.'
-  if(method===methods[7]&&removal()?.choice===1)return 'Installed app removal matches an exact name. Choose MSI removal or Registry detection.'
-  // An uninstall key replaces the name and publisher.
-  if(registry&&!key&&draft()?.method==='exe'&&/^(setup|installer|install)$/i.test(installedName()))
-    return 'Enter the installed app name from Windows Settings or choose a file rule.'
-  if(registry&&removal()?.choice===1){
-    if(!removeKey()&&(removeName().toLowerCase()!==installedName().toLowerCase()||removeVendor().toLowerCase()!==installedPublisher().toLowerCase()))
-      return 'The name or publisher differs from Uninstallation. Match both fields.'
-    if(values['Installation scope']!==scopes[systemInstall()?0:1])return 'Match the detection scope to the install account for Installed app removal.'
-  }
-  if(method===methods[5]){
-    if(!validKey(values['Registry key'].trim()))return 'Enter a registry key such as HKLM\\Software\\Contoso.'
-    if(!values['Value name'].trim())return 'Enter a registry value name.'
-    if(/^HKCU/i.test(registryValuePath())&&values['Install behaviour']==='System')return 'Choose User in Package information to check HKCU.'
-    return ''
-  }
-  if(method===methods[6]&&productCode()&&values['Product code'].trim().toLowerCase()!==productCode().toLowerCase())return 'The product code differs from the selected MSI. Use its product code or change the removal settings.'
-  if(method===methods[6]&&!validProductCode(values['Product code'].trim()))return 'Enter the MSI product code in braces.'
-  if(registry&&!key&&!flexible&&!installedPublisher())return 'Enter the publisher shown in Installed apps.'
-  if(registry&&!key&&!values['Display name'].trim())return 'Enter the app name shown in Windows Settings.'
-  if(!anyVersion&&method!==methods[3]&&!numericVersion(comparisonVersion())){
-    const parts=detectionVersion().split('.')
-    if(parts.some(part=>/^\d+$/.test(part)&&Number(part)>2147483647))return 'Use 2147483647 or less for each part of the version.'
-    return 'Enter a version such as 2, 2.1 or 2.1.3.4.'
-  }
-  if(method===methods[6]||method===methods[7])return ''
-  if(bases.length){
-    if(!/^[^\\/:*?"<>|]+\.exe$/i.test(values.Executable))return 'Enter an executable filename such as Reader.exe.'
-    if(/[:*?"<>|]|^[/\\]|(?:^|[/\\])\.\.(?:[/\\]|$)/.test(values['Folder name']))return 'Enter a folder relative to each search location.'
-  }
-  const paths=registry?bases:[values[method===methods[2]?'File path':'File or folder path']]
-  for(const path of paths){
-    if(!/^(?:[a-z]:\\|%[a-z0-9_()]+%(?:\\|$))/i.test(path)||/[<>*?"|\r\n]/.test(path))return 'Enter a full Windows path or remove the empty location.'
-    if(!registry&&userRoot.test(path)&&values['Install behaviour']==='System')return 'Choose User in Package information to check a profile folder.'
-    if(registry&&!user&&userRoot.test(path))return 'Select User only or Either to check a profile folder.'
-  }
-  if(verifyCopy()&&!draft().digest)return draft().hashError||'Wait for the file checksum.'
-  return ''
-}
 function scriptText(){
   if(detectionError())return ''
   return (markerOwner()?.script||'')+detectionBody()
@@ -938,12 +871,13 @@ function scriptText(){
 const versionedName=name=>'^'+name.replace(/[\\^$.|?*+()[\]{}]/g,'\\$&')+'(?:[\\s-]+v?\\d[\\w.+-]*)?(?:\\s*\\(.*\\))?$'
 const versionInName=()=>{const v=detectionVersion();return v.includes('.')&&installedName().includes(v)}
 function detectionBody(){
-  const {method,registry,user,system,bases,contains,versioned,key,anyVersion}=detectionOptions()
+  const options=detectionOptions()
+  const {method,registry,user,system,bases,contains,versioned,key,anyVersion,operator}=options
   if(method===methods[4])return values['Custom script']
-  if(method===methods[7])return msiDetection()
-  if(method===methods[5]||method===methods[6])return extraDetection(method)
+  if(method===methods[7])return msiDetection(operator)
+  if(method===methods[5]||method===methods[6])return extraDetection(options)
   const q=psLiteral,lines=[]
-  const version=(values['Version comparison']==='Exact version'?'-eq':'-ge')+q(comparisonVersion())
+  const version=operator+q(comparisonVersion())
   if(registry){
     const publisher=installedPublisher()
     const match=key?'$_.PSChildName -eq'+q(key):
@@ -1048,9 +982,9 @@ function advancedDetection(){
   return html+B('Restore defaults','restoreDetection()','link restore','Arrow Sync')+'</details>'
 }
 function detectionReport(){
-  const {method,registry,system,user,bases,contains,versioned,key,anyVersion}=detectionOptions()
+  const {method,registry,system,user,bases,contains,versioned,key,anyVersion,exact,product}=detectionOptions()
   if(detectionError()||method===methods[4])return ''
-  const version='version '+esc(detectionVersion())+(values['Version comparison']==='Exact version'?' only':' or newer')
+  const version='version '+esc(detectionVersion())+(exact?' only':' or newer')
   const lines=[]
   if(method===methods[5]){
     lines.push('The script checks <b>'+esc(registryValuePath())+'</b> for <b>'+v('Value name')+'</b>.',values['Expected data']?'The data must match <b>'+v('Expected data')+'</b>.':'Any data qualifies.')
@@ -1058,7 +992,7 @@ function detectionReport(){
     lines.push('The script checks for one MSI from '+esc(installedPublisher())+' with upgrade code '+esc(meta().UpgradeCode)+' and '+version+'.')
     if(editionText())lines.push('The installed name must include <b>'+esc(editionText())+'</b>.')
   }else if(method===methods[6]){
-    lines.push('The script checks the '+(values['Install behaviour']==='User'?'current user’s':'device’s')+' uninstall entries for <b>'+esc(patched()?productCode():values['Product code'])+'</b>.','It accepts '+version+' with the same product code.')
+    lines.push('The script checks the '+(values['Install behaviour']==='User'?'current user’s':'device’s')+' uninstall entries for <b>'+esc(product)+'</b>.','It accepts '+version+' with the same product code.')
   }else if(registry){
     const who=system?(user?'the device and the current user':'the device'):'the current user'
     lines.push('The script looks for '+(key?'the uninstall key <b>'+esc(key)+'</b>':(contains?'a name containing ':versioned?'':'the exact name ')+'<b>'+v('Display name')+'</b>'+(versioned?', with or without a version or architecture after it,':''))+
@@ -1084,8 +1018,8 @@ function cleanupNote(){
   return action?note('After uninstallation, PSADT removes '+esc(action.kind==='delete'?action.path:action.key+'\\'+action.name)+'.'):''
 }
 function detection(){
-  const {method,registry,auto,flexible,key,anyVersion}=detectionOptions()
-  if(patched())return (patchError()?'':note('The patch requires product '+esc(productCode())+' at version '+esc(detectionVersion())+' or newer. Change these values in Installation.'))+preview()
+  const {method,registry,auto,flexible,key,anyVersion,patch,product}=detectionOptions()
+  if(patch)return (detectionError()?'':note('The patch requires product '+esc(product)+' at version '+esc(detectionVersion())+' or newer. Change these values in Installation.'))+preview()
   let html=field('Detection method',meta().UpgradeCode&&draft().method==='msi'&&meta().ProductCode?methods:methods.slice(0,7))+'<div id="suggestion">'+suggestedRule()+'</div>'
   const versionFields=()=>{
     const options=['This version or newer','Exact version']
@@ -1119,18 +1053,18 @@ function scriptActions(){
   return '<div class="bar script-actions">'+(detectionError()?actions.replaceAll('<button ','<button disabled '):actions)+'</div>'
 }
 function detectionSummaryText(){
-  const {method,scope,registry,bases,contains,versioned,key,anyVersion}=detectionOptions()
+  const {method,scope,registry,bases,contains,versioned,key,anyVersion,comparison,product}=detectionOptions()
   if(detectionError())return method+' · '+detectionError()
   const parts=[method]
   const owner=markerOwner()
   if(owner)parts.push(owner.label)
   if(method===methods[5])parts.push(registryValuePath(),values['Value name'],values['Expected data']||'Any data',registryView())
-  if(method===methods[6])parts.push(patched()?productCode():values['Product code'],detectionVersion(),patched()?'This version or newer':values['Version comparison'])
-  if(method===methods[7])parts.push(meta().UpgradeCode,installedPublisher(),editionText(),detectionVersion(),values['Version comparison'])
+  if(method===methods[6])parts.push(product,detectionVersion(),comparison)
+  if(method===methods[7])parts.push(meta().UpgradeCode,installedPublisher(),editionText(),detectionVersion(),comparison)
   if(registry)parts.push(scope,key?'Uninstall key '+key:(contains?'Name contains ':versioned?'Name with version: ':'')+values['Display name'],key?'':installedPublisher())
   if(method===methods[2])parts.push(values['File path'])
   if(method===methods[3])parts.push(values['File or folder path'],verifyCopy()?'SHA-256':'Exists')
-  if(registry||method===methods[2])parts.push(anyVersion?'':detectionVersion(),values['Version comparison'])
+  if(registry||method===methods[2])parts.push(anyVersion?'':detectionVersion(),comparison)
   if(bases.length)parts.push(values.Executable+' in '+bases.join(', ')+(!anyVersion&&values['Check file version']==='No'?' (any file version)':''))
   return parts.filter(Boolean).join(' · ')
 }
@@ -1498,6 +1432,7 @@ function newDraft(file){
 function selectTarget(i){
   if(i===primary)return
   upgrade=null
+  invalidateSuggestions()
   primary=i
   if(i!=null&&!drafts.has(i))drafts.set(i,newDraft(files[i]))
   if(i!=null)values.Architecture=draft().architecture||draft().metadata?.Architecture||(extension(files[i])==='msi'?'x64':values.Architecture)
@@ -1531,6 +1466,7 @@ function targetPicker(){
 }
 function changeTarget(el){
   if(el.id==='removeMethod'||el.id==='removeFile'){
+    invalidateSuggestions()
     const r=removal()
     r.source='user'
     if(el.id==='removeMethod'){
@@ -1549,12 +1485,12 @@ function changeTarget(el){
   if(el.id==='targetFile'){
     selectTarget(el.value===''?null:+el.value)
   }
-  if(el.id==='installMethod'){draft().method=el.value;resetIdentity();syncTarget()}
+  if(el.id==='installMethod'){invalidateSuggestions();draft().method=el.value;resetIdentity();syncTarget()}
   if(el.id==='transformFile')draft().transform=el.value===''?null:+el.value
   show(page)
   $('#'+el.id).focus()
 }
-function updateTarget(k,value){
+function updateTarget(k,value,automatic=false){
   const d=draft()
   if(!d)return
   const r=removal()
@@ -1579,19 +1515,15 @@ function updateTarget(k,value){
     if(page===3&&$('#nameMatch')){$('#nameMatch').hidden=!!removeKey();$('#keySource').hidden=!keyFromWinget()}
   }
   else if(k==='File to remove')r.path=value.trim()
-  else if(k==='Uninstallation arguments'&&r.choice!==0){
-    r.args[r.choice]=value
-    scanSync()
-  }
-  else if(k==='Installation arguments'){
-    d.args[d.method]=value
-    if(winget()?.applied){winget().applied=false;wingetPaint()}
-    if(winget()?.step==='busy')winget().edited=true
+  else if(k==='Installation arguments'||k==='Uninstallation arguments'){
+    if(k==='Installation arguments')d.args[d.method]=value
+    else if(r.choice===0)d.removeArgs=value
+    else r.args[r.choice]=value
+    if(!automatic)argumentsEdited(k)
     scanSync()
   }
   else if(k==='PowerShell architecture')d.ps.architecture=value
   else if(k==='Execution policy')d.ps.policy=value
-  else if(k==='Uninstallation arguments'){d.removeArgs=value;scanSync()}
   else if(k==='Destination folder')d.destination=value
   else if(k==='Command template')d.custom=value
   else if(k==='Removal command')d.uninstall[d.method]=value
@@ -1906,7 +1838,7 @@ function removalPreview(){
   if(removal().choice===0&&familyRule()){
     const error=detectionError()
     if(error)return guidance('Check Detection. '+error,'error')
-    const version=detectionVersion()+(values['Version comparison']==='Exact version'?' only':' or newer')
+    const version=detectionVersion()+(detectionOptions().exact?' only':' or newer')
     return powerShellCode(removeCommand(options),'pre')+
       '<p>PSADT finds the product code automatically. Removal runs only if one release matches the detection rule (version '+esc(version)+').</p>'
   }

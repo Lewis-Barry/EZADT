@@ -86,7 +86,7 @@ function dependencyPicker(id,list,selected){
 // Resolve related MSI products in the chosen account and registry view. Return
 // only product codes matching the publisher and version for both operations.
 function familyLines(){
-  const m=meta(),q=psLiteral,op=values['Version comparison']==='Exact version'?'-eq':'-ge'
+  const m=meta(),q=psLiteral,op=detectionOptions().operator
   const roots=uninstallKeys(systemInstall()?'HKLM':'HKCU',m.Architecture)
   const edition=editionText()?' -and $entry.DisplayName -match [regex]::Escape('+q(editionText())+')':''
   return [
@@ -123,13 +123,13 @@ const uninstallPath=(root,name)=>'"'+root+'Microsoft\\Windows\\CurrentVersion\\U
 // Read entries from both registry views. The name is * or a validated product code.
 const uninstallEntries=(hive,name)=>"'','WOW6432Node\\'|%{gp "+uninstallPath(hive+':\\Software\\${_}',name)+' -EA 0}'
 // Same rule as familyLines: one related product matching the publisher and version.
-function msiDetection(){
+function msiDetection(operator){
   const m=meta(),q=psLiteral,hive=systemInstall()?'HKLM':'HKCU',both=bothViews(hive,m.Architecture)
   // The outer filter keeps a product when a view passes, so each view name must be a non-empty string.
   const root=hive+':\\Software'+(both?'${_}':m.Architecture==='x86'?"\\$('WOW6432Node\\'*[Environment]::Is64BitOperatingSystem)":'\\')
   const entry='($e=gp -L '+uninstallPath(root,'$p')+' -EA 0)-and$e.Publisher -eq'+q(installedPublisher())+
     (editionText()?'-and$e.DisplayName -match[regex]::Escape('+q(editionText())+')':'')+
-    '-and'+readVersion('$e.DisplayVersion')+(values['Version comparison']==='Exact version'?'-eq':'-ge')+q(comparisonVersion())
+    '-and'+readVersion('$e.DisplayVersion')+operator+q(comparisonVersion())
   return [...(systemInstall()?[]:[systemGuard]),
     '$w=New-Object -com WindowsInstaller.Installer -EA 1',
     '$c=,'+q(m.ProductCode),
@@ -313,4 +313,79 @@ async function readCopyHash(){
   if(d!==draft()||!verifyCopy()||job)return
   if(page===4)editDetection()
   if(page===6||page===7)show(page)
+}
+
+function detectionOptions(){
+  const patch=patched(),method=patch?methods[6]:values['Detection method'],scope=automaticScope()
+  const comparison=patch?'This version or newer':values['Version comparison']
+  const exact=comparison==='Exact version'
+  const operator=exact?'-eq':'-ge'
+  const product=patch?productCode():values['Product code']?.trim()
+  const auto=method===methods[0],registry=auto||method===methods[1]
+  const user=scope!==scopes[0],system=scope!==scopes[1]
+  const bases=auto?[...(user&&values.Executable.trim()?selectedRoots:[]),...extraPaths.filter(p=>user||!userRoot.test(p))]:[]
+  const flexible=auto&&removal()?.choice!==1
+  const contains=flexible&&values['Name match']==='Contains'
+  const versioned=flexible&&values['Name match']==='Name with version'
+  // Installed app removal by key identifies the app the same way here.
+  const key=registry&&removal()?.choice===1&&removeKey()
+  const byName=registry&&!key,byPublisher=byName||method===methods[7]
+  const anyVersion=auto&&comparison==='Any version'
+  const usesVersion=!anyVersion&&![methods[3],methods[4],methods[5]].includes(method)
+  const versionField=patch?'Patched version':usesVersion?'Detection version':null
+  return {method,patch,product,comparison,exact,operator,versionField,byName,byPublisher,scope,auto,registry,user,system,bases,flexible,contains,versioned,key,anyVersion}
+}
+const userRoot=/%(?:localappdata|appdata|userprofile|homepath|onedrive(?:consumer|commercial)?)%/i
+function detectionError(){
+  const {method,patch,product,registry,user,bases,flexible,key,versionField}=detectionOptions()
+  if(patch)return patchError()
+  if(markerError())return markerError()
+  if(method===methods[4]){
+    const script=values['Custom script'].replace(/#.*$/gm,'').trim()
+    if(!script)return 'Paste a PowerShell detection script.'
+    if(/^(?:exit\s+0|return)\s*;?$/i.test(script))return 'This script writes no output. Write a message and exit with code 0 when the app is present.'
+    return ''
+  }
+  if(method===methods[0]&&systemInstall()&&extraPaths.some(path=>userRoot.test(path)))
+    return 'A custom path uses a user profile. Remove the path or choose User in Package information.'
+  if(registry&&systemInstall()&&values['Installation scope']===scopes[1])return 'System cannot check a user-only rule. Select System only or change Install behaviour to User.'
+  if(method===methods[7]&&(!meta().UpgradeCode||!meta().ProductCode||!installedPublisher()))return 'Select an MSI with an upgrade code and publisher or choose another detection method.'
+  if(draft()?.method==='copy'&&registry)return 'A file copy creates no Installed apps entry. Use the copied file or choose another detection rule.'
+  if(method===methods[7]&&removal()?.choice===1)return 'Installed app removal matches an exact name. Choose MSI removal or Registry detection.'
+  // An uninstall key replaces the name and publisher.
+  if(registry&&!key&&draft()?.method==='exe'&&/^(setup|installer|install)$/i.test(installedName()))
+    return 'Enter the installed app name from Windows Settings or choose a file rule.'
+  if(registry&&removal()?.choice===1){
+    if(!removeKey()&&(removeName().toLowerCase()!==installedName().toLowerCase()||removeVendor().toLowerCase()!==installedPublisher().toLowerCase()))
+      return 'The name or publisher differs from Uninstallation. Match both fields.'
+    if(values['Installation scope']!==scopes[systemInstall()?0:1])return 'Match the detection scope to the install account for Installed app removal.'
+  }
+  if(method===methods[5]){
+    if(!validKey(values['Registry key'].trim()))return 'Enter a registry key such as HKLM\\Software\\Contoso.'
+    if(!values['Value name'].trim())return 'Enter a registry value name.'
+    if(/^HKCU/i.test(registryValuePath())&&values['Install behaviour']==='System')return 'Choose User in Package information to check HKCU.'
+    return ''
+  }
+  if(method===methods[6]&&productCode()&&product.toLowerCase()!==productCode().toLowerCase())return 'The product code differs from the selected MSI. Use its product code or change the removal settings.'
+  if(method===methods[6]&&!validProductCode(product))return 'Enter the MSI product code in braces.'
+  if(registry&&!key&&!flexible&&!installedPublisher())return 'Enter the publisher shown in Installed apps.'
+  if(registry&&!key&&!values['Display name'].trim())return 'Enter the app name shown in Windows Settings.'
+  if(versionField&&!numericVersion(comparisonVersion())){
+    const parts=detectionVersion().split('.')
+    if(parts.some(part=>/^\d+$/.test(part)&&Number(part)>2147483647))return 'Use 2147483647 or less for each part of the version.'
+    return 'Enter a version such as 2, 2.1 or 2.1.3.4.'
+  }
+  if(method===methods[6]||method===methods[7])return ''
+  if(bases.length){
+    if(!/^[^\\/:*?"<>|]+\.exe$/i.test(values.Executable))return 'Enter an executable filename such as Reader.exe.'
+    if(/[:*?"<>|]|^[/\\]|(?:^|[/\\])\.\.(?:[/\\]|$)/.test(values['Folder name']))return 'Enter a folder relative to each search location.'
+  }
+  const paths=registry?bases:[values[method===methods[2]?'File path':'File or folder path']]
+  for(const path of paths){
+    if(!/^(?:[a-z]:\\|%[a-z0-9_()]+%(?:\\|$))/i.test(path)||/[<>*?"|\r\n]/.test(path))return 'Enter a full Windows path or remove the empty location.'
+    if(!registry&&userRoot.test(path)&&values['Install behaviour']==='System')return 'Choose User in Package information to check a profile folder.'
+    if(registry&&!user&&userRoot.test(path))return 'Select User only or Either to check a profile folder.'
+  }
+  if(verifyCopy()&&!draft().digest)return draft().hashError||'Wait for the file checksum.'
+  return ''
 }

@@ -14,21 +14,18 @@ function scanArgs(){
 const scanButton=()=>'<button class="outline" id="scanFile" onclick="scanFile()"'+(scanSource()?'':' disabled')+'>Scan Local File</button>'
 
 function scanFile(){
-  const file=scanSource(),state={step:'busy'},from=page
+  const file=scanSource(),state={...pendingSuggestion(),key:scanKey()}
   if(!file||scanned()?.step==='busy')return
   const type=extension(files[scanTarget()])
   scanStates.set(file,state)
   scanPaint()
-  wingetScopeCheck()
+  wingetScopeCheck(state)
   let worker
   function finish(result){
     worker?.terminate()
     state.step=result.found||result.features?'done':'error'
     state.result=result
-    if(wingetApply())return
-    if(![2,3].includes(page)||scanSource()!==file||!$('#scanFile'))return
-    // Only a known installer type fills the field, and only an empty one.
-    if(page===from&&scanList()[0]?.standard&&!scanArgs().trim())scanToggle(0,true)
+    if(scanned()!==state||applyScan(state)||![2,3].includes(page)||!$('#scanFile'))return
     scanPaint()
     wingetPaint()
   }
@@ -81,7 +78,7 @@ function scanChecked(item){
 }
 // An empty ADDLOCAL would install the defaults, so the last feature stays selected.
 const scanLocked=item=>!!item.feature&&scanChecked(item)&&scanFeatures(item.features).length===1
-function scanToggle(i,on){
+function scanToggle(i,on,{automatic=false}={}){
   const item=scanList()[i]
   let {add,keys}=item
   if(item.feature){
@@ -97,7 +94,7 @@ function scanToggle(i,on){
   const value=on?(rest+' '+add).trim():rest
   const key=scanKey()
   $('[data-key="'+key+'"]').value=values[key]=value
-  updateTarget(key,value)
+  updateTarget(key,value,automatic)
 }
 function scanSync(){
   const items=scanList()

@@ -196,8 +196,18 @@ try{
     await page.locator('#scanStatus').filter({hasText:'Test them'}).waitFor()
     assert.equal(await method.locator('option:checked').innerText(),'Executable')
   }
-  // NSIS shows in the file itself, before any scan. The saved script gets the /S fallback.
+  await click('Ask WinGet for an uninstall method')
+  await page.getByRole('button',{name:'Use Installed app',exact:true}).waitFor()
+  await click('Installation')
   online=false
+  await args.fill('/mine')
+  await fits()
+  await click('Use arguments')
+  assert.equal(await args.inputValue(),'--silent')
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'wingetAct')
+  await click('Undo suggested arguments')
+  assert.equal(await args.inputValue(),'/mine')
+  // NSIS shows in the file itself, before any scan. The saved script gets the /S fallback.
   await open('Plain.exe',exeFixture(launcher,'nullsoft'))
   await click('Uninstallation')
   await page.locator('#removeMethod').selectOption({label:'Installed app'})
