@@ -11,6 +11,8 @@ on:
       - 'tests/**'
       - 'check.mjs'
       - 'jsconfig.json'
+      - 'package.json'
+      - 'package-lock.json'
       - 'preview.cjs'
       - 'docs/index.html'
       - 'docs/robots.txt'
@@ -33,7 +35,7 @@ jobs:
           node-version: 22
       - name: Install verification tools
         run: |
-          npm install --no-save --package-lock=false typescript@5.9.3 playwright@1.66.1
+          npm ci
           npx playwright install --with-deps chromium
       - name: Verify the site and packager
         env:

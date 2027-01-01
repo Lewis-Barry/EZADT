@@ -4,7 +4,7 @@
 
 For [preview](docs/README.md#github-pages), rebuild wizard edits with `node packaging/build.mjs`, restart `node preview.cjs` and open the printed URL. For [module ownership and verification](docs/README.md#development), see the development guide and run `node check.mjs`.
 
-For multi-round work, keep agreed requirements in [docs/specs/](docs/specs/). Review follow-up commits against open findings, then review the complete change against the spec.
+For multi-round work, use the GitHub issue as the spec. For work agreed in chat without an issue, record requirements in [docs/specs/](docs/specs/). Review follow-up commits against open findings, then review the complete change against the spec.
 
 ## UI copy
 

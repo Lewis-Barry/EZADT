@@ -19,7 +19,7 @@ function tool(name) {
   try {
     return require.resolve(name)
   } catch {
-    fail(`Missing ${name}. Run npm install --no-save --package-lock=false typescript@5.9.3 playwright@1.66.1`)
+    fail(`Missing ${name}. Run npm ci`)
   }
 }
 

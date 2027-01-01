@@ -919,6 +919,7 @@ test('custom removal expands the quoted target in the deployment and settings',(
   assert(result.report.includes('Removal\t'+command))
 })
 const wingetFixture=name=>readFileSync(new URL('fixtures/winget/'+name,import.meta.url),'utf8')
+const wingetPages=id=>({index:wingetFixture('index.v2.csv'),manifest:wingetFixture(id+'.installer.yaml')})
 test('winget lookup matches packages by name and reads silent arguments from manifests',()=>{
   const {wingetRows,wingetCandidates,wingetManifest,wingetChoice,wingetManifestUrl}=new Function(read('winget.js')+
     '\nreturn {wingetRows,wingetCandidates,wingetManifest,wingetChoice,wingetManifestUrl}')()
@@ -983,7 +984,7 @@ test('winget lookup matches packages by name and reads silent arguments from man
 test('winget suggestion fills installation arguments and offers Installed app for removal',async()=>{
   assert(wizardPage.includes("default-src 'none'")&&wizardPage.includes("connect-src https://raw.githubusercontent.com https://stats.conditionalaccess.uk;"))
   assert(wizardSource.includes(read('winget.js')))
-  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('SumatraPDF.SumatraPDF.installer.yaml')}
+  const pages=wingetPages('SumatraPDF.SumatraPDF')
   const run=(body,installer='SumatraPDF-3.6.1-64-install.exe')=>runWizard(`
     const pages=${JSON.stringify(pages)},requests=[]
     let fail=false
@@ -1031,7 +1032,7 @@ test('winget suggestion fills installation arguments and offers Installed app fo
   assert.equal(result.choice,1)
 
   const claude=await runWizard(`
-    const pages=${JSON.stringify({index:wingetFixture('index.v2.csv'),manifest:wingetFixture('Anthropic.Claude.installer.yaml')})}
+    const pages=${JSON.stringify(wingetPages('Anthropic.Claude'))}
     globalThis.fetch=async url=>({ok:true,status:200,text:async()=>url.endsWith('.csv')?pages.index:pages.manifest})
     clearSources()
     addFiles([item('Claude-be6e82c95ab7bafdada597dc61e8c231289b62a4.exe')])
@@ -1321,7 +1322,7 @@ test('a scan checks WinGet for a user install and stays silent otherwise',async(
   assert.match((await scanPage('Claude.msi',{features:[],properties:[]},body(2),{index,manifest:msi})).panel,note)
 })
 test('explicit WinGet arguments beat scan defaults in either order and Undo restores the original field',async()=>{
-  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('SumatraPDF.SumatraPDF.installer.yaml')}
+  const pages=wingetPages('SumatraPDF.SumatraPDF')
   for(const timing of ['scan first','lookup first','undo first','clear','switch']){
     const r=await scanPage('SumatraPDF-3.6.1-64-install.exe',{type:'inno',found:[]},`
       values.Name='SumatraPDF'
@@ -1353,7 +1354,7 @@ test('explicit WinGet arguments beat scan defaults in either order and Undo rest
   }
 })
 test('a delayed WinGet reply preserves a cleared field after navigation and supports manual use and Undo',async()=>{
-  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('SumatraPDF.SumatraPDF.installer.yaml')}
+  const pages=wingetPages('SumatraPDF.SumatraPDF')
   const r=await scanPage('SumatraPDF.exe',{type:'inno',found:[]},`
     values.Name='SumatraPDF'
     const scanDone=deferScan(),manifestDone=deferManifest()
@@ -1370,8 +1371,12 @@ test('a delayed WinGet reply preserves a cleared field after navigation and supp
     useWingetArguments()
     const applied=args()
     wingetAct()
-    return [scannedArgs,cleared,applied,args(),requests.length-before]`,pages)
-  assert.deepEqual([...r],['/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART','','-s -allusers -install -with-preview','',0])
+    return {scannedArgs,cleared,applied,afterUndo:args(),extraRequests:requests.length-before}`,pages)
+  assert.equal(r.scannedArgs,'/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART')
+  assert.equal(r.cleared,'')
+  assert.equal(r.applied,'-s -allusers -install -with-preview')
+  assert.equal(r.afterUndo,'')
+  assert.equal(r.extraRequests,0)
 })
 test('clearing arguments during a local scan keeps the field empty on either step',async()=>{
   for(const step of [2,3]){
@@ -1406,7 +1411,7 @@ test('pending WinGet matches stay with the original installer across target swit
   }
 })
 test('Burn removal uses a verified uninstall key in either completion order and respects manual arguments',async()=>{
-  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('Anthropic.Claude.installer.yaml')}
+  const pages=wingetPages('Anthropic.Claude')
   for(const order of ['scan first','lookup first','manual']){
     const r=await scanPage('Claude.exe',{type:'burn',found:[]},`
       values.Name='Claude'
@@ -1422,7 +1427,7 @@ test('Burn removal uses a verified uninstall key in either completion order and 
   }
 })
 test('cached WinGet arguments remain available after navigation and Undo restores later edits',async()=>{
-  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('SumatraPDF.SumatraPDF.installer.yaml')}
+  const pages=wingetPages('SumatraPDF.SumatraPDF')
   const r=await scanPage('SumatraPDF.exe',{},`
     values.Name='SumatraPDF'
     const lookup=wingetLookup()
@@ -1438,7 +1443,7 @@ test('cached WinGet arguments remain available after navigation and Undo restore
   assert.deepEqual([...r],['-s -allusers -install -with-preview','/mine',0])
 })
 test('a new scan cannot apply a stale uninstall key after switching away and back',async()=>{
-  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('Anthropic.Claude.installer.yaml')}
+  const pages=wingetPages('Anthropic.Claude')
   const r=await scanPage('Claude.exe',{type:'',found:[]},`
     addFiles([item('other.exe')])
     values.Name='Claude'
@@ -1457,7 +1462,7 @@ test('a new scan cannot apply a stale uninstall key after switching away and bac
   assert.match(r[2],/--silent/)
 })
 test('a late WinGet reply cannot overwrite typed arguments, a cleared field or a new target',async()=>{
-  const pages={index:wingetFixture('index.v2.csv'),manifest:wingetFixture('SumatraPDF.SumatraPDF.installer.yaml')}
+  const pages=wingetPages('SumatraPDF.SumatraPDF')
   for(const edit of ["updateTarget('Installation arguments','/manual')","updateTarget('Installation arguments','/manual');updateTarget('Installation arguments','')","addFiles([item('other.exe')]);selectTarget(1)"]){
     const r=await scanPage('SumatraPDF-3.6.1-64-install.exe',{},`
       values.Name='SumatraPDF'

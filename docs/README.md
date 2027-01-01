@@ -134,10 +134,10 @@ All paths in this table are relative to `packaging/`.
 
 ### Local verification
 
-Use Node.js 22 or later and Python 3. Run these commands from the repository root. The first two install the development tools.
+Use Node.js 22 or later and Python 3. Run these commands from the repository root.
 
 ```sh
-npm install --no-save --package-lock=false typescript@5.9.3 playwright@1.66.1
+npm ci
 npx playwright install chromium
 node check.mjs
 ```
